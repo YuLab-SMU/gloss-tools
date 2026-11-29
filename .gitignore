@@ -1,0 +1,12 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+.venv/
+showcase/output/
+showcase/output_natmed/
+evals/results/tamper_scratch/
+evals/results/views/

@@ -1,0 +1,42 @@
+# Changelog (`gloss-tools`)
+
+本文件记录 `gloss-tools` 从核心协议底座到产品化科学矢量工作台（Gloss Workbench）的阶段性工程实现与关键变更。
+
+---
+
+## [0.3.0] - 2026-11-29 — 产品化四模态工作台、两级编辑契约与图例⇄主图双向语义联动
+
+### 1. 图例 ⇄ 主图底层语义标尺图谱与同步编辑 (`packages/canvas/`, `packages/engine/`)
+- **语义标尺与图例解析器 (`scaleGraph` & `semanticGuides`)**：
+  - 在 `packages/canvas/index.html` 中完整接通 `.gloss/asset-map.json` 的 `ir.scales`（支持 `log-10`、`log2`、`log`、`sqrt`、`reverse`、`identity` 变换与分数字符串如 `GeneRatio`）、`ir.layers.aes` 通道映射及 `ir.guides.entries`（`swatch_elements`、`label_elements`、`bar_elements`、`tick_elements`）。
+  - 自动拟合不同绘图引擎（`ggplot2` / `clusterProfiler` vs `ComplexHeatmap`）连续色条的上下极性（`topIsHigh`），并将每个语义图例拆分为左侧图层树中的独立图层（`guide:G1`、`guide:G2` 等），支持实时矢量缩略图预览与单图例独立拖拽位移（`doc.guideOffsets`）。
+- **主图 ⇄ 图例双向实时交互**：
+  - **主图 → 图例**：悬停主图任意数据图元时，在绑定的连续色条上实时渲染刻度指针与精确数值胶囊，并在离散图例或尺寸图例上同步高亮对应分类/尺寸档位；悬停提示框（`#float-tip`）自动向光标左侧避让，保证右侧图例全程无遮挡。
+  - **图例 → 主图**：支持悬停图例条目预览对应数据图元、点击离散类别或尺寸档位聚光过滤主图、以及在连续色条上按住上下拖拽进行数值区间刷选（Range Brushing），过滤结果实时同步至跨图实体选中态与右侧属性滑块。
+- **100% 同步样式编辑与导出保真**：
+  - **连续色阶矢量同步**：切换预设双极/单调色阶、三段自定义色标或反转色阶方向时，同时重绘 `ggplot2` 连续散点/气泡、`ComplexHeatmap` 矩阵单元，并用动态 `<linearGradient>` 矢量 `<rect data-gloss-synth-cbar>` 替换 `ggplot2` 原始静态 PNG `<image>` 色条，确保画布与导出的 SVG / 600 DPI PNG 完全一致。
+  - **散点尺寸与图例圆同步缩放**：前端 `doc.pointScale` 与后端编译器 `packages/engine/src/gloss_tools/view_compiler.py`（`resize_points`）同步按比例缩放主图 `data_mark` `<circle>` 与 `size` 图例 `swatch_elements` `<circle>`。
+  - **离散色块与分类重命名联动**：单类别调色器与分类名称内联重命名（`doc.scaleLabelOverrides`）在图例色块、SVG 图例文本与主图图元之间实时联动。
+
+### 2. 两级可编辑契约显式化与原位交互打磨 (`packages/canvas/index.html`)
+- **两级编辑心智透明化（Two-Tier Safe Edit Contract）**：
+  - **自由布局层（蓝色四手柄选框 · `grab` 光标）**：标题、副标题、轴标题、数据标签、独立图例、引线批注与局部放大窗支持 1:1 跟手拖拽（拖拽期间保持 SVG DOM 原位挂载不重建，彻底消除坐标跳变）与画布双击原位改字（`#canvas-inline-editor`，自动清理固定 `textLength` 防止截断，并通过 `data-orig-tf` 保留旋转轴标题角度）。
+  - **数据护栏层（琥珀色虚线锁框 · `Data-Rail Δ = 0.000 pt`）**：散点、气泡、热图矩阵、进化树拓扑分支与坐标轴刻度严禁几何篡改，拖拽触发脉冲提示并一键引导至右侧合法样式通道（色板、半径倍率、误差棒线宽、刻度字号）。
+- **`shadowtext` 描边副本聚合与 `ComplexHeatmap` 文本角色归一**：
+  - 在 `packages/canvas/index.html` 与 `packages/engine/src/gloss_tools/view_compiler.py` 中自动识别 `enrichplot::cnetplot` / `ggrepel` 同坐标 `built_row_id` 的 16 层白边描边 `<text>` 克隆并绑定共移，消除防重叠避让时的放射性残影虚线。
+  - 兼容 `ComplexHeatmap` 中 `leaves.json` 缺失语义角色时的 `layout_slot` 回退识别，并实现 RFC-4180 多行引号 CSV 解析器以支持含换行的轴分类标签。
+
+### 3. 四模态产品架构与可插拔双侧边栏 (`packages/canvas/index.html`, `packages/engine/src/gloss_tools/serve.py`)
+- **四大明确工作模态**：
+  1. `静态成稿 PDF`：模拟论文排版纸面效果，内置定量图注自动对账（样本数、裁剪漏斗、统计口径一键修正）。
+  2. `单图探索`：顶部认知状态条（Prism Telemetry）、越界丢点透视（OOB X-Ray）、热图聚类树动态横切、进化支遍历与同名通路基因集解包。
+  3. `图层精修`：专业矢量图层面板、刊物级预设方案、自然语言协同改图与拉帘像素级保真对比（Curtain Diff）。
+  4. `多图联探`：双晶核并排联动投射与认识论假说账本（严格区分 `SUPPORTS` / `REFUTES` / `UNMEASURED`）。
+- **模块化工作台布局与纯矢量图标体系**：
+  - 左侧停靠栏升级为可独立开关、单独关闭及上下分屏的模块栈（项目晶核库 / 图层与图元树 / 视图快照与样本集）；右侧采用插件注册表架构（`inspector`、`lineage`、`data`、`topology`、`phylo`、`enrichment`、`investigation`、`ai_ui`）。
+  - 全仓前端实现零 Emoji，统一采用 1.75px 描边 `<svg class="ico">` 矢量图标与 Figma/Linear 级分割线排版；`serve.py` 支持多项目实时热切换（`/api/switch-project`）与 SSE 增量推送。
+
+### 4. 双标杆案例与受控实证评测 (`showcase/`, `evals/`)
+- **新增高分生信全链路标杆 (`showcase/run_natmed_case.py`)**：构建 *Nature Medicine* 2024 人脑边界与胶质瘤髓系谱系案例，打通 `ggtree`、`clusterProfiler::compareCluster`、`enrichplot::cnetplot`、`GOSemSim::treeplot` 与 `ComplexHeatmap` 五张晶核的四重命名空间穿透（进化支 ⇄ GO 通路 ⇄ 效应基因包 ⇄ 空间蛋白矩阵）。
+- **零门槛商业/统计多引擎标杆 (`showcase/run_showcase.py`)**：覆盖 `ggplot2`、`ComplexHeatmap`、`patchwork` 与 `Base R`，验证混杂因素证伪、跨图机制归因与增量数据视图无损重放。
+- **核心引擎、MCP Server、Skills 与四套基准评测 (`packages/engine/`, `packages/mcp/`, `packages/skills/`, `evals/run_evals.py`)**：单元测试全绿，四大评测套件（离群归因与认识论卫生、7 套样式编译与 5 类对抗篡改拦截、静默丢行召回、定量图注对账）全部 100% 通过。

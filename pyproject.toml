@@ -1,0 +1,11 @@
+[tool.pytest.ini_options]
+minversion = "7.0"
+pythonpath = [
+  "packages/engine/src",
+  "packages/mcp/src",
+]
+testpaths = [
+  "packages/engine/tests",
+  "packages/mcp/tests",
+]
+addopts = "-q"

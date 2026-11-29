@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "gloss-mcp": {
+      "command": "python3",
+      "args": ["-m", "gloss_mcp.server"],
+      "env": {
+        "PYTHONPATH": "packages/engine/src:packages/mcp/src"
+      }
+    }
+  }
+}

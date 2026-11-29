@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gloss-mcp"
+version = "0.1.0"
+description = "Semantic Gated MCP Server and Interactive MCP App Adapter for gloss-tools"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+  { name = "Yonghe Xia", email = "xiayh17@gmail.com" },
+]
+dependencies = [
+  "gloss-tools>=0.1.0",
+]
+
+[project.scripts]
+gloss-mcp = "gloss_mcp.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
