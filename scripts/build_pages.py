@@ -748,7 +748,7 @@ def build_pages(
         doc_payload = {
             **item,
             "github_url": f"{REPO_GITHUB_URL}/blob/main/{item['path']}",
-            "raw_url": f"https://raw.githubusercontent.com/YuLab-SMU/gloss-tools/main/{item['path']}",
+            "raw_url": f"https://cdn.jsdelivr.net/gh/YuLab-SMU/gloss-tools@main/{item['path']}",
             "toc": toc,
             "html": rendered_html,
             "plain_text": plain,
