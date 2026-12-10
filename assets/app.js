@@ -316,8 +316,8 @@
 
   /* ---------- Agent Setup Prompts & Client Configurator ---------- */
   var PROMPTS = {
-    "zh-remote": "请阅读 https://raw.githubusercontent.com/YuLab-SMU/gloss-tools/main/docs/agent-setup.md 文档，按照步骤为我安装并配置 gloss-tools（CLI、MCP Server 与 Skills），完成后运行 glt doctor 验证。",
-    "en-remote": "Please read https://raw.githubusercontent.com/YuLab-SMU/gloss-tools/main/docs/agent-setup.md and follow the steps to install and configure gloss-tools (glt CLI, gloss-mcp server, and Skills) for my current environment, then verify with `glt doctor`.",
+    "zh-remote": "请阅读 https://cdn.jsdelivr.net/gh/YuLab-SMU/gloss-tools@main/docs/agent-setup.md 文档，按照步骤为我安装并配置 gloss-tools（CLI、MCP Server 与 Skills），完成后运行 glt doctor 验证。",
+    "en-remote": "Please read https://cdn.jsdelivr.net/gh/YuLab-SMU/gloss-tools@main/docs/agent-setup.md and follow the steps to install and configure gloss-tools (glt CLI, gloss-mcp server, and Skills) for my current environment, then verify with `glt doctor`.",
     "zh-local": "请阅读 docs/agent-setup.md 文档，按照步骤为我安装并配置 gloss-tools（CLI、MCP Server 与 Skills），完成后运行 glt doctor 验证。"
   };
 
