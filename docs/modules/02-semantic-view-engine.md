@@ -12,7 +12,7 @@
 本模块的核心使命是落地**“硬事实保持稳定，视觉表达自由灵动”**的三层图形架构：
 1. **理解图的语义结构**：不把图形当作无意义的 `<path>` 和 `<text>` 集合，而是解析为带身份、带拓扑关系、带编辑契约的**语义场景图（Semantic Scene Graph）**；
 2. **自动化与人机共创双轮驱动**：既支持通过声明式主题和 Agent 语义指令一键完成期刊换装、避让排版与重点标注，也支持人类在画布上**受约束直接拖拽（Constrained Direct Manipulation）**；
-3. **一次美化，跨版本无损重放（View Replay）**：将所有排版与美化保存为面向语义选择器的声明式规则（`.gloss.view/specs/*.json`）。当上游补充样本或修正上游处理重跑出新版 `.gloss/` 时，无需重进 Illustrator 手修，一键即可将全套出版级排版重放到新晶核上；
+3. **一次美化，跨版本无损重放（View Replay）**：将所有排版与美化保存为面向语义选择器的声明式规则（`.gloss.view/specs/*.json`）。当上游补充样本或修正上游处理重跑出新版 `.gloss/` 时，无需重进 Illustrator 手修，一键即可将全套出版级排版重放到新Gloss 对象上；
 4. **数学级防走样守恒验证**：每次输出前强制运行独立保真门控（Fidelity Gate），签发可复核的 `receipt.json`。
 
 ---
@@ -68,7 +68,7 @@
 - 对面板内部所有数据几何元素施加**严格的保比例尺仿射变换（Affine Transform）**，保证每个数据点在新坐标轴刻度下的相对位置分毫不差，并严格尊重空间组学/PCA 图的 `aspect_lock`。
 
 ### 4.4 一核多态主题系统（Publication & Scenario Profiles）
-无需重跑上游分析代码，同一颗 `<fig>.gloss` 晶核可瞬间编译出面向不同场景的专业视图：
+无需重跑上游分析代码，同一颗 `<fig>.gloss` Gloss 对象可瞬间编译出面向不同场景的专业视图：
 - **`nature-single` / `nature-double` / `cell-press`**：严格遵循目标期刊物理毫米尺寸、Arial/Helvetica 6–8 pt 字号规范、0.5–0.75 pt 轴线宽与高紧凑图例；
 - **`slide-spotlight`（组会/学术报告版）**：放大字号至 14–18 pt、加粗主趋势、自动压暗非焦点分组（降低饱和度/透明度），将观众视线聚焦于核心发现；
 - **`supplement-annotated`（补充材料详注版）**：自动为所有统计偏离超阈值的离群样本挂上实体 ID 标签与精确数值注释；
@@ -104,7 +104,7 @@ fig1_response.gloss.view/
 ```bash
 glt view replay fig1_response.gloss.view/specs/nature-double.json --on fig1_response_v2.gloss
 ```
-编译器即可在新数据晶核上自动重新定位对应分组与目标样本、重新求解无碰撞排版，秒级产出风格完全一致的新版出版图！
+编译器即可在新数据Gloss 对象上自动重新定位对应分组与目标样本、重新求解无碰撞排版，秒级产出风格完全一致的新版出版图！
 
 ### 5.2 独立数学保真门控（`fidelity_gate`）
 无论是本引擎编译出的 SVG，还是外部工具/Agent 修改后的派生 SVG，`verify_view` 均独立对照源 `.gloss/` 执行五项硬核检验：
@@ -114,7 +114,7 @@ glt view replay fig1_response.gloss.view/specs/nature-double.json --on fig1_resp
 4. **语义色彩一致性**：同一 `color_token` 下的主图图元与对应图例项色值严格一致，且不同分组未发生未授权撞色合并；
 5. **文本无越界与严重遮挡检验**：校验最终视口内无文本被画布边缘截断、无数据标签完全盖死目标数据点。
 
-检验通过后签发包含源晶核哈希、派生输出哈希、仿射最大残差（`max_affine_residual_pt`）与已授权门控列表的 `receipt.json`。
+检验通过后签发包含源对象哈希、派生输出哈希、仿射最大残差（`max_affine_residual_pt`）与已授权门控列表的 `receipt.json`。
 
 ---
 
@@ -124,7 +124,7 @@ glt view replay fig1_response.gloss.view/specs/nature-double.json --on fig1_resp
 # 使用预设主题或声明式规范文件安全编译派生视图（自动运行保真门控并生成回执）
 glt view compile <fig>.gloss --profile nature-double [--spec custom_ops.json] [--out-dir <fig>.gloss.view]
 
-# 将既有视图排版规范无损重放到更新后的新版晶核上
+# 将既有视图排版规范无损重放到更新后的新版Gloss 对象上
 glt view replay <old_fig>.gloss.view/specs/nature-double.json --on <new_fig>.gloss
 
 # 对任意外部或手动微调后的 SVG 独立执行契约级零失真数学核验

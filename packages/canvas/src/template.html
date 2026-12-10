@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gloss — Object Space Container</title>
+<style>
+/*__GLOSS_CSS__*/
+</style>
+</head>
+<body>
+
+<header class="topbar" id="topbar">
+  <div class="tb-left">
+    <div class="brand-chip" title="Gloss Immutable Figure Object & Object Space">
+      <span class="brand-mark" id="brand-mark"></span>
+      <span class="brand-name">Gloss</span>
+    </div>
+
+    <div class="picker-wrap" id="project-picker-wrap" style="display:none;">
+      <span class="crumb-sep">/</span>
+      <button class="picker-btn" id="btn-project-picker" type="button" title="切换对象空间">
+        <span class="picker-lbl" id="lbl-project-name">Space</span>
+        <span class="picker-chev" data-ico="chevDown"></span>
+      </button>
+      <div class="popover-menu" id="menu-project-picker" role="menu"></div>
+    </div>
+
+    <span class="crumb-sep">/</span>
+    <div class="picker-wrap" id="figure-picker-wrap">
+      <button class="picker-btn primary-crumb" id="btn-figure-picker" type="button" title="切换主图对象或导入本地 .gloss">
+        <span class="picker-lbl" id="lbl-figure-name">未载入对象</span>
+        <span class="fig-count-txt" id="lbl-figure-count" style="display:none;"></span>
+        <span class="picker-chev" data-ico="chevDown"></span>
+      </button>
+      <div class="popover-menu wide" id="menu-figure-picker" role="menu"></div>
+    </div>
+    <input id="inp-dir-import" type="file" webkitdirectory multiple style="display:none;" />
+  </div>
+
+  <div class="tb-center">
+    <button class="cmd-trigger" id="btn-cmd-palette" type="button" title="搜索实体、对象、视图、产物或指令 (⌘K)">
+      <span data-ico="search"></span>
+      <span class="cmd-trigger-txt">搜索实体、对象、产物或指令…</span>
+      <kbd class="kbd">⌘K</kbd>
+    </button>
+  </div>
+
+  <div class="tb-right">
+    <button class="trust-pill" id="btn-trust-modal" type="button" title="查看 SHA-256 哈希锁、数据漏斗与保真回执">
+      <span class="trust-ico" data-ico="shield"></span>
+      <span id="trust-label">Δ=0.000pt</span>
+    </button>
+    <button class="icon-btn" id="btn-toggle-drawer" type="button" title="展开/收起底部产物抽屉" style="display:none;"></button>
+    <button class="icon-btn" id="btn-toggle-dock" type="button" title="展开/收起右侧检视与产物槽 (])"></button>
+    <button class="btn ink" id="btn-export-open" type="button"></button>
+    <button class="icon-btn" id="btn-theme" type="button" title="切换浅色/深色主题"></button>
+  </div>
+</header>
+
+<main class="container-shell" id="container-shell">
+  <section class="main-column" id="main-column">
+    <div class="stage-area" id="stage-area">
+      <div class="hover-hud" id="hover-hud" role="status" aria-live="polite"></div>
+
+      <div class="stage-viewport" id="stage-viewport">
+        <div class="stage-empty" id="stage-empty" style="display:none;">
+          <div class="empty-card">
+            <div class="empty-icon" id="empty-icon"></div>
+            <h2>载入 Gloss 对象空间</h2>
+            <p>拖入本地 <code>.gloss/</code> 目录或离线 <code>.gloss.html</code> 文件。底层锁死数据真值，上层由 Agent 自由生成并持久化专属微件与视图。</p>
+            <button class="btn ink" id="btn-empty-import" type="button">选择本地 .gloss 目录</button>
+          </div>
+        </div>
+        <div class="board-deck" id="board-deck"></div>
+      </div>
+
+      <!-- Optional Floating Overlay Artifact Slot -->
+      <div class="overlay-slot" id="overlay-slot" style="display:none;"></div>
+
+      <!-- Non-overlapping Stage Footer Bar: Multi-Figure Strip + Primitive Controls Pill -->
+      <div class="stage-footer">
+        <div class="object-strip-wrap" id="object-strip-wrap" style="display:none;">
+          <button class="strip-nav-btn" id="btn-strip-left" type="button" title="向左滚动图列表" style="display:none;">‹</button>
+          <div class="object-strip" id="object-strip"></div>
+          <button class="strip-nav-btn" id="btn-strip-right" type="button" title="向右滚动图列表" style="display:none;">›</button>
+        </div>
+        <div class="stage-pill" id="stage-pill">
+          <button class="sp-btn" id="btn-tool-comment" type="button" title="图面批注图钉 (M)：点击图中任意位置留下空间批注"></button>
+          <button class="sp-btn" id="btn-tool-brush" type="button" title="框选区域解码实体或批注 (B 或按住 Shift 拖框)"></button>
+          <button class="sp-btn" id="btn-tool-callout" type="button" title="点击数据点添加物理锚定引线标注 (C)"></button>
+          <button class="sp-btn" id="btn-tool-xray" type="button" title="显示越界/丢行透视" style="display:none;"></button>
+          <button class="sp-btn" id="btn-toggle-pins" type="button" title="显示/隐藏图面批注图钉" style="display:none;"></button>
+          <span class="sp-sep"></span>
+          <button class="sp-btn" id="btn-undo" type="button" title="撤销直接操纵 (⌘Z)" disabled></button>
+          <button class="sp-btn" id="btn-redo" type="button" title="重做直接操纵 (⌘⇧Z)" disabled></button>
+          <span class="sp-sep"></span>
+          <button class="sp-btn" id="btn-zoom-out" type="button" title="缩小 (−)">−</button>
+          <span class="sp-val" id="lbl-zoom-pct">100%</span>
+          <button class="sp-btn" id="btn-zoom-in" type="button" title="放大 (+)">+</button>
+          <button class="sp-btn text" id="btn-zoom-fit" type="button" title="适应视口 (0)">适应</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Resizable Bottom Drawer Slot for wide Agent-generated artifacts (slot="drawer") -->
+    <div class="drawer-resizer" id="drawer-resizer" style="display:none;" title="拖拽调节底部产物槽高度"></div>
+    <section class="drawer-slot" id="drawer-slot" style="display:none;" aria-label="Bottom Artifact Slot">
+      <div class="drawer-hdr" id="drawer-hdr"></div>
+      <div class="drawer-body" id="drawer-body"></div>
+    </section>
+  </section>
+
+  <div class="dock-resizer" id="dock-resizer" title="拖拽调节右侧槽宽度"></div>
+
+  <!-- Right Dock Slot: Universal Kernel Tabs (Artifacts / Inspect / Space) -->
+  <aside class="dock-pane" id="dock-pane" aria-label="Gloss Dock">
+    <nav class="dock-tabs" id="dock-tabs" role="tablist"></nav>
+    <div class="dock-scroll" id="dock-scroll"></div>
+  </aside>
+</main>
+
+<!-- INLINE TEXT EDITOR (Contract-Guarded Editable Text) -->
+<div class="inline-editor" id="inline-editor" style="display:none;">
+  <input id="inline-editor-input" class="input" type="text" />
+  <button id="inline-editor-ok" class="btn ink sm" type="button">确定</button>
+  <button id="inline-editor-cancel" class="btn sm" type="button">取消</button>
+</div>
+
+<!-- FLOATING CANVAS SELECTION ACTION PILL (Click / Marquee -> + Comment) -->
+<div class="canvas-action-pill" id="canvas-action-pill" style="display:none;"></div>
+
+<!-- IN-PLACE FLOATING SPATIAL COMMENT COMPOSER & THREAD POPOVER -->
+<div class="comment-popover" id="comment-popover" style="display:none;" role="dialog" aria-label="图面批注"></div>
+
+<!-- GLOBAL COMMAND & OBJECT PALETTE (⌘K) -->
+<div class="modal-backdrop" id="cmd-backdrop" style="display:none;">
+  <div class="cmd-dialog" id="cmd-dialog" role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="cmd-input-row">
+      <span data-ico="search" style="color:var(--text-muted);"></span>
+      <input id="cmd-input" class="cmd-input" type="text" placeholder="搜索实体、图表对象、视图、持久化产物或指令…" autocomplete="off" />
+      <kbd class="kbd">ESC</kbd>
+    </div>
+    <div class="cmd-results" id="cmd-results"></div>
+  </div>
+</div>
+
+<!-- MODAL: TRUST / EXPORT / ARTIFACT SOURCE -->
+<div class="modal-backdrop" id="modal-backdrop" style="display:none;">
+  <div class="modal-dialog" id="modal-dialog" role="dialog" aria-modal="true">
+    <div class="modal-hdr">
+      <h3 id="modal-title">详情</h3>
+      <button class="icon-btn" id="btn-modal-close" type="button" aria-label="关闭"></button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<div class="toast-msg" id="toast-msg"></div>
+
+<script id="gloss-crystal-payload" type="application/gloss+json"></script>
+<script>
+/*__GLOSS_JS__*/
+</script>
+</body>
+</html>

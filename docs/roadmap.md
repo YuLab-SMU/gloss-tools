@@ -1,66 +1,67 @@
-# `gloss-tools` 分阶段演进路线图（Roadmap）
+# `gloss-tools` 分阶段演进路线图与产品地图（Roadmap）
 
-> **演进总纲**：遵循讨论稿确立的落地节奏——不求一口气铺开庞杂大平台，而是**先打穿最小但完整的“双核心价值闭环”（结晶核探针回炉验真闭环 + 语义场景智能呈现与重放闭环），紧接着装上零后端双模交互画布与活研究单元导出，最后向零摩擦流水线与跨语言图形协议生态扩展。**
-
----
-
-## Milestone 0：架构升维与模块化契约冻结（当前已完成）
-
-- [x] 建立独立仓库 `gloss-tools`，完成从“窄化审稿插件”向**“结晶核认知锚点 + 语义智能呈现引擎 + 活研究单元”**的战略升维（[product-vision.md](product-vision.md)）
-- [x] 确立三层图形解耦模型、四元文件契约与四层认识论卫生架构（[architecture.md](architecture.md)）
-- [x] 完成六大核心子系统工程规范拆解（[`docs/modules/01..06`](modules/)）与内核承接清单（[migration-from-core.md](migration-from-core.md)）
-- [ ] 初始化 Python 工程骨架（`packages/engine`、`packages/mcp`）与前端静态工程骨架（`packages/canvas`）及自动化测试管线
+> **演进总纲**：坚持 **“核窄而硬、空间开放、主容器极简、载体原生融入 Agent 生态”**——先打穿确定性审计、语义保真呈现与认识论回炉验真闭环，再收敛为 **Gloss 对象空间 + 五大核心原语主容器 + 全栈 Agent 生态载体（CLI / MCP / Skills / Hooks）**，最终迈向跨语言科学图形开放生态。
 
 ---
 
-## Milestone 1：确定性核心底座 + 语义呈现引擎 + 结晶核认知工具面（双闭环引擎打通）
+## 全景产品地图（Four Product Surfaces）
 
-**核心目标**：让主流 AI 工作台（Claude Science / Claude Code / Codex / Antigravity）装上 `gloss-tools` 后，能够立即对任意 Schema `v1.2+` `.gloss/` 晶核完成**跨源破案回炉验真**与**零失真出版级智能换装**。
+```mermaid
+flowchart LR
+  Core["Gloss 对象空间确定性内核\n(packages/engine)"]
 
-- [ ] **落地 [模块 01：核心运行时与可信审计护栏](modules/01-engine-and-audit.md)**：
-  - 实现只读零侵入 `GlossBundle` 加载器（支持目录与压缩归档）与 `< 4 KB` `inspect_bundle` 渐进感知；
-  - 实现 SHA-256 完整性、全链路样本漏斗（`data_funnel` + `row_accounting` + `omitted`）、图注定量对账与 `parent_capture_id` 谱系比对。
-- [ ] **落地 [模块 02：语义场景与智能呈现引擎](modules/02-semantic-view-engine.md)**：
-  - 构建内存语义场景图（`SemanticSceneGraph`），完整消费 `scene.role_contracts`、`scale_id`/`color_token`、`text_block_id`/`target_anchor_pt` 与 `attached_to`/`aspect_lock`；
-  - 实现期刊/汇报/色盲安全主题系统、自动文字折行与碰撞避让补引线求解器、多面板自适应缩放重构、意图驱动高亮标注及**跨版本视图重放（`view replay`）**；
-  - 实现基于面板仿射不变性的数学保真校验器（`fidelity_gate`）与 `receipt.json` 签发。
-- [ ] **落地 [模块 03：结晶核探针与跨图证据网](modules/03-cognition-and-graph.md)**：
-  - 实现双向 `FocusProbe`（支持矢量图元、热图树分支及光栅层逆比例尺空间拾取，直出组内偏离、协变量共变与漏画同伴）；
-  - 实现严守四层认识论卫生的 `.gloss.work/` 账本（强制外部证据锚定与候选假说回炉硬数据 `supports / refutes / unmeasured` 校验）及 `.gloss-project.json` 跨图实体穿透索引。
-- [ ] **落地 [模块 04：MCP Server 与便携式 Skills](modules/04-agent-interfaces.md)**：
-  - 发布暴露 9 个高层语义门控工具的标准 MCP 服务端与 4 套重构版 `SKILL.md`（`gloss`、`gloss-investigate`、`gloss-view-design`、`gloss-audit-report`）。
-- **里程碑验收标准**：
-  1. 给定一张真实复杂科研图 `.gloss/`，零手改 R/XML 即可一键派生 4 套出版/汇报视图，仿射几何残差 100% `< 10^-3 pt`，人为注入任意数据点微偏或刻度篡改 100% 被硬拦截；
-  2. 更新上游数据生成 `v2.gloss/` 后，一条命令完成全套定制排版无损重放；
-  3. 框选离群点可自动穿透跨图实体并完成批次伪假说证伪与真实机制回炉核验。
+  Core --> S1["1. Agent 生态技术载体\nglt 统一 CLI · gloss-mcp (stdio/HTTP)\n6 套便携 SKILL.md · SessionStart Hook"]
+  Core --> S2["2. 极简五大原语主容器\n本地实时共创台 (glt open + SSE)\nMCP App (ui://gloss/canvas) · 本地拖入台"]
+  Core --> S3["3. 自包含活研究单元\n离线可交互 <fig>.gloss.html\n完整封存Gloss 对象 + 视图 + 证据 + 持久化 artifacts"]
+  Core --> S4["4. 可信度护栏与实证评测\n4-Gate 统计对账 · Fidelity Gate 保真回执\nevals/ 四维公开受控基准"]
+```
 
 ---
 
-## Milestone 2：双模交互画布（`packages/canvas`）与“活研究单元”交付（人机空间闭环）
+## Milestone 0：协议契约与模块化架构确立（已完成）
 
-**核心目标**：补齐通用 Agent 最缺的视觉空间操作界面，让“探索圈选汇流”与“人机共创受约束直接拖拽排版”触手可及，并打通全新交付物形态。
-
-- [ ] **落地 [模块 05：Investigation & Constrained Styling Canvas](modules/05-canvas-and-living-unit.md)**：
-  - **模式 A（探索汇流台）**：支持画布自由框选/聚类树点选 ↔ 右侧三源信息汇流（账本真相 + 本地现场 + 外部文献与已证实/已排除徽章）+ 跨图实体穿梭条 + 人类科学裁决记录；
-  - **模式 B（受约束智能排版台）**：支持物理锁死数据坐标前提下的标签弹性引线拖拽、语义令牌点击联动换色、图例停靠与实时保真绿灯监控，所有微调与 Agent 操作统一写入同一份声明式 `.gloss.view` 规范；
-  - 支持零后端浏览器本地拖入、作为 **MCP App**（`ui://gloss/canvas`）挂载进主流 AI 工作台侧栏，以及嵌入 Quarto/HTML 报告。
-- [ ] **实现自包含“活研究单元”（`.gloss.html`）一键导出**：支持离线双击交互阅读，同时保留完整机器可读载荷供后续 Agent 无损接力。
+- [x] 确立“窄核 × 宽出口”、“事实硬 × 表达活”与四层认识论卫生顶层愿景（[product-vision.md](product-vision.md)）
+- [x] 定义六大模块工程规范（[`docs/modules/01..06`](modules/)）与上游内核 Schema `v1.3` 协同契约（[kernel-contract-v1.3.md](kernel-contract-v1.3.md)）
+- [x] 建立零外部依赖 Python 引擎（`packages/engine`）、MCP 服务端（`packages/mcp`）、静态前端（`packages/canvas`）与自动化测试管线
 
 ---
 
-## Milestone 3：旗舰多图科研案例集与公开实证基准（行业影响力破圈）
+## Milestone 1：确定性核心底座、语义呈现引擎与认知探针（已完成）
 
-**核心目标**：用硬核可复现的科研故事与量化评测建立学术与工业界标杆信任（对应 [模块 06](modules/06-showcase-and-evals.md)）。
-
-- [ ] **发布 `showcase/` 双旗舰闭环**：完整上线“转化医学离群样本跨图破案与验证图繁衍”及“一核多态安全出版与跨版重放”交互演示（同步接入在线静态体验页）。
-- [ ] **发布 `evals/` 四维公开基准报告**：完成“扁平 PNG + 前沿多模态模型” vs “裸文件无门控” vs “`gloss-tools` 晶核门控管道”在异常归因准确率、伪假说排除率、排版零失真率与静默丢行召回率上的系统性对比评测。
+- [x] **模块 01（加载与四门控审计）**：只读 `GlossBundle`（支持目录、`.zip`、`.tar.gz`、`.gloss.html`）、`<4 KB` `inspect_bundle`、SHA-256 防篡改、`data_funnel` + `row_accounting` 静默丢行排查、定量图注对账与父子谱系差异比对
+- [x] **模块 02（语义场景与智能呈现）**：`SemanticSceneGraph`、三级编辑契约（`locked`/`editable`/`gated`）、出版主题 Profile、文字避让引线、语义色板与图例同步、跨版 `view replay` 及面板仿射不变性校验（`fidelity_gate`）
+- [x] **模块 03（视觉焦点探针与跨图证据网）**：双向 `FocusProbe`（含热图双轴与聚类树）、四层认识论账本（强制 `source_uri` / 锚点 / 回炉数据证伪 `supports|refutes|unmeasured`）、`.gloss-project.json` 与多层次语义图谱
 
 ---
 
-## Milestone 4：零摩擦日常流水线与跨语言 `.gloss` 协议生态（规模化扩展）
+## Milestone 2：范式收敛 — Gloss 对象空间、全栈 Agent 生态载体与五大原语主容器（已完成）
 
-**核心目标**：消灭研究者日常使用的“第 0 步摩擦”，并将 `.gloss` 从 R 首发推向跨语言科学图形通用标准。
+针对前期前端模板化膨胀与双轨状态割裂完成全面架构纠偏：
 
-- [ ] **无感融入主流分析管线**：联合上游 `gloss` 提供 Quarto / R Markdown / Nextflow / RStudio / Positron 自动捕获与一键嵌入活研究单元插件；补充可选的活体会话高速桥接模式（面向百万级单细胞超密探索）。
-- [ ] **跨语言协议编译器生态**：推动并验证 Python 科学绘图栈（`matplotlib` / `seaborn` / `plotnine` / `scanpy`）产出兼容 Schema `1.2+` 的 `.gloss/` 晶核，直接无缝接入本仓库的全套智能呈现引擎与探索画布。
-- [ ] **上游数据湖与长期工作记录深度互联**：打通与 LaminDB / AnnData 血缘哈希及 `Shared Working Record`（如 `Rho`）长期科研协作空间的双向标准接口。
+- [x] **Gloss 对象空间统一产物层与受控渐进查询**：
+  - 落地 `artifacts.py`（支持单图 `.gloss.work/artifacts/` 与项目 `.gloss-space/artifacts/`，无组件类型枚举限制，绑定源核哈希防过期）；
+  - 将 `mount_ai_ui` 直接合并代理到 `artifacts/`，一步消除 `ai_ui.json` 双写（保留对存量旧目录的只读自动提升）；
+  - 落地 `query.py`，支持跨目录/归档/`.gloss.html` 的有界表过滤排序、源码行切片与场景节点查询。
+- [x] **全栈 Agent 生态技术载体完善**：
+  - **CLI（`glt`）**：新增 `space`、`query`、`artifact`、`mcp serve|config`、`skills list|show|install`、`hook session-start|config`、`doctor` 及 `--format compact`；根目录 `pyproject.toml` 支持一键 `pip install -e .`；
+  - **MCP（`gloss-mcp`）**：15 个带标准 `annotations` 的门控工具 + 4 个 MCP Prompts + 动态 Resource Templates（`gloss://skill/{name}`、`gloss://space/{target}`、`gloss://artifact/{target}/{id}`）+ 二进制安全 `stdio`（修复 UTF-8 字节计数）+ 零依赖 Streamable HTTP；
+  - **Skills（`packages/skills/`）**：重构 6 套便携 `SKILL.md` 为 MCP + CLI 双载体对等与反模板 Agentic 产物编撰协议。
+- [x] **主容器（`packages/canvas`）彻底去模板化瘦身重构**：
+  - 将原 ~7,770 行双模式硬编码工作台收敛为 **~3,570 行（单文件 ~162 KB，压缩 54%）五大底层原语主容器**；
+  - 移除固定模式切换、组版模板与图型启发式；原生挂载 `dock` / `drawer` / `overlay` / `stage` 四大产物槽，上线完整 **`window.gloss` 运行时 SDK**（离线 `queryTable`、`saveArtifact`、`askAgent` 与双向选区联动，向下兼容 `window.glossUI`）。
+
+---
+
+## Milestone 3：后端瘦身收口、反模板标杆验证与公开基准（进行中）
+
+- [x] 落地 3 套多引擎科研与商业标杆案例（`showcase/`）与 4 维公开受控实证评测（`evals/run_evals.py`）
+- [ ] **MCP 工具面与图谱模块进一步收敛**：评估合并 `project_graph` 与 `semantic_graph` 的重复入口，把特定领域启发式下放至可选扩展或 Skill
+- [ ] **“零模板 Agent 生长”跨领域双标杆评测**：使用两类截然不同的异构可视化（如多组学图 vs 临床/商业队列图），端到端验证同一极简主容器靠 Agent 动态生成并持久维护专属微件、打包离线 `.gloss.html` 的完整闭环
+
+---
+
+## Milestone 4：零摩擦流水线与跨语言 `.gloss` 协议生态（规划中）
+
+- [ ] **无感融入日常科研流水线**：与上游 `gloss` 协同提供 Quarto / R Markdown / Nextflow / RStudio / Positron 自动伴随捕获与对象空间集成
+- [ ] **跨语言协议编译器生态**：推动 Python 绘图栈（`matplotlib` / `seaborn` / `plotnine` / `scanpy`）输出兼容 Schema `1.2+` 的 `.gloss/` Gloss 对象，零改造复用全套引擎、主容器与 Agent 生态载体
+- [ ] **与上游数据湖仓和长期工作记录互联**：打通与 LaminDB / AnnData 血缘哈希及长期共享工作记录体系的标准对象接口

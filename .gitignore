@@ -8,5 +8,8 @@ build/
 .venv/
 showcase/output/
 showcase/output_natmed/
+showcase/output_cellgemma/
+showcase/output_cellgemma_live/
 evals/results/tamper_scratch/
 evals/results/views/
+**/.gloss-cache/

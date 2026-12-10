@@ -1,0 +1,29 @@
+{
+  "mcpServers": {
+    "gloss-mcp": {
+      "command": "python3",
+      "args": ["-m", "gloss_mcp.server"],
+      "env": {
+        "PYTHONPATH": "packages/engine/src:packages/mcp/src"
+      }
+    },
+    "clusterProfiler": {
+      "command": "${CLUSTERPROFILER_AGENT_ROOT}/clusterProfiler-env/bin/python",
+      "args": ["${CLUSTERPROFILER_AGENT_ROOT}/src/project_mcp.py"],
+      "env": {
+        "P2A_DEVEL_RUNTIME": "1",
+        "P2A_EXTRA_PLOTS": "1",
+        "P2A_R_LIBRARY": "${CLUSTERPROFILER_AGENT_ROOT}/r-runtime-devel/library",
+        "R_LIBS": "${CLUSTERPROFILER_AGENT_ROOT}/r-runtime-devel/library:${CLUSTERPROFILER_AGENT_ROOT}/validation/r-lib"
+      }
+    },
+    "colab-mcp": {
+      "type": "http",
+      "url": "https://colaboratory.googleapis.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${COLAB_MCP_TOKEN}",
+        "X-Goog-User-Project": "${COLAB_GCP_PROJECT}"
+      }
+    }
+  }
+}

@@ -8,9 +8,11 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .artifacts import export_artifacts_bundle
 from .audit import audit_bundle
 from .bundle import GlossBundle, load_bundle, parse_float
 from .project_graph import build_project_index, lookup_project_entities
+from .semantic_graph import build_semantic_graph, export_compact_canvas_graph
 from .workspace import read_workspace
 
 TEXT_EXTENSIONS = {".json", ".svg", ".csv", ".md", ".txt", ".r", ".rmd", ".qmd", ".py", ".yaml", ".yml"}
@@ -150,6 +152,7 @@ def _build_single_figure_entry(
     ws = read_workspace(b, work_dir=wdir)
     aud = audit_bundle(b, claims=eff_claims)
     xray = _build_deduplicated_drop_xray(b)
+    arts = export_artifacts_bundle(b, work_dir=wdir)
 
     title_txt = figure_id
     for tx in b.texts:
@@ -166,6 +169,7 @@ def _build_single_figure_entry(
         "engine": (b.asset_map.get("page") or {}).get("engine"),
         "bundle_files": _serialize_bundle_files(b),
         "views": _collect_views(b, view_dir=view_dir),
+        "artifacts": arts,
         "workspace": {
             "active_focus_id": ws.get("active_focus_id"),
             "focus": ws.get("focus") or [],
@@ -176,6 +180,8 @@ def _build_single_figure_entry(
             "ai_ui": ws.get("ai_ui") or {"layout": {"bottom_dock_open": True, "active_bottom_view": None}, "controls": [], "views": []},
             "workbench_live": ws.get("workbench_live") or {"seq": 0, "last_command": None, "agent_feed": []},
             "agent_inbox": ws.get("agent_inbox") or [],
+            "comments": ws.get("comments") or [],
+            "canvas_edits": ws.get("canvas_edits"),
         },
         "drop_xray": xray,
         "audit_summary": {
@@ -258,6 +264,21 @@ def build_crystal_envelope(
                     except Exception:
                         continue
 
+    semantic_graph_compact: dict[str, Any] | None = None
+    if pdir.is_dir():
+        try:
+            sem_g = build_semantic_graph(pdir, write_cache=True, refresh=False)
+            semantic_graph_compact = export_compact_canvas_graph(sem_g)
+        except Exception:
+            semantic_graph_compact = None
+
+    project_artifacts: dict[str, Any] = {"format": "gloss-object-artifacts", "version": "1.0.0", "count": 0, "items": [], "contents": {}}
+    if pdir.is_dir() and (pdir / ".gloss-space" / "artifacts" / "manifest.json").is_file():
+        try:
+            project_artifacts = export_artifacts_bundle(pdir)
+        except Exception:
+            pass
+
     return {
         "format": "gloss-living-crystal",
         "exported_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -267,11 +288,14 @@ def build_crystal_envelope(
         # Root-level primary crystal fields preserve 100% round-trip compatibility with GlossBundle(html_path)
         "bundle_files": primary_entry["bundle_files"],
         "views": primary_entry["views"],
+        "artifacts": primary_entry["artifacts"],
+        "project_artifacts": project_artifacts,
         "workspace": primary_entry["workspace"],
         "drop_xray": primary_entry["drop_xray"],
         "audit_summary": primary_entry["audit_summary"],
         "project_slice": project_slice,
         "project_crystals": project_crystals,
+        "semantic_graph": semantic_graph_compact,
     }
 
 
@@ -333,7 +357,9 @@ def export_living_unit(
         "bytes": out_p.stat().st_size,
         "embedded_bundle_files": len(envelope["bundle_files"]),
         "embedded_views": sorted(envelope["views"].keys()),
+        "embedded_artifacts": [a["artifact_id"] for a in (envelope.get("artifacts") or {}).get("items") or []],
         "embedded_project_figures": sorted(envelope["project_crystals"].keys()),
         "embedded_hypotheses": len(envelope["workspace"]["hypotheses"]),
         "embedded_evidence": len(envelope["workspace"]["evidence"]),
+        "embedded_comments": len(envelope["workspace"].get("comments") or []),
     }

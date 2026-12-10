@@ -1,32 +1,53 @@
-"""Dependency-free JSON-RPC 2.0 MCP Server & MCP App UI Resource Adapter (`gloss-mcp`, Module 04)."""
+"""Dependency-free JSON-RPC 2.0 MCP Server & MCP App UI Resource Adapter (`gloss-mcp`, Module 04).
+
+Supports both binary-safe stdio (NDJSON & Content-Length framing) and zero-dependency Streamable HTTP,
+exposing annotated semantic tools, MCP Prompts, dynamic Gloss Object Space resources, and MCP App UI.
+"""
 
 from __future__ import annotations
 
+import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import sys
 from typing import Any
+from urllib.parse import unquote
 
 from gloss_tools import (
     THEME_PROFILES,
     __version__,
     accrete_context,
+    add_comment,
     add_evidence,
     audit_bundle,
     build_project_index,
     compile_view,
+    delete_artifact,
+    delete_comment,
     drive_workbench,
     export_living_unit,
     focus_decode,
     focus_locate,
+    get_artifact,
     init_workspace,
     inspect_bundle,
+    inspect_space,
+    list_artifacts,
+    list_comments,
+    list_skills,
     lookup_project_entities,
     mount_ai_ui,
+    put_artifact,
+    query_bundle,
     read_agent_inbox,
+    read_semantic_graph,
+    read_skill,
     read_workspace,
     record_decision,
     replay_view,
+    reply_comment,
     reverify_hypothesis,
+    set_comment_status,
     upsert_hypothesis,
     verify_view,
 )
@@ -35,21 +56,118 @@ from gloss_tools.living_unit import load_canvas_template
 CANVAS_RESOURCE_URI = "ui://gloss/canvas"
 MCP_PROTOCOL_VERSION = "2025-03-26"
 
+_READ_ONLY_ANNOTATIONS = {
+    "readOnlyHint": True,
+    "destructiveHint": False,
+    "idempotentHint": True,
+    "openWorldHint": False,
+}
+
+_MUTATING_SAFE_ANNOTATIONS = {
+    "readOnlyHint": False,
+    "destructiveHint": False,
+    "idempotentHint": True,
+    "openWorldHint": False,
+}
+
 TOOLS_MANIFEST: list[dict[str, Any]] = [
     {
         "name": "gloss_inspect",
-        "description": "Progressive <4 KB semantic overview of a .gloss figure crystal (panels, layers, scales, entities, trees, silent drop alerts).",
+        "title": "Inspect Gloss Figure Object",
+        "description": "Progressive <4 KB semantic overview of a .gloss figure object (panels, layers, scales, entities, trees, silent drop alerts).",
+        "annotations": _READ_ONLY_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
             "properties": {
-                "bundle_path": {"type": "string", "description": "Path to .gloss/, .gloss.zip, or .gloss.html"},
+                "bundle_path": {"type": "string", "description": "Path to .gloss/, .gloss.zip, .gloss.tar.gz, or .gloss.html"},
             },
             "required": ["bundle_path"],
         },
     },
     {
+        "name": "gloss_query",
+        "title": "Query Gloss Tables, Sources, Scene & Files",
+        "description": (
+            "Progressive bounded read-only query over an immutable .gloss crystal (dir, zip, tar, or .gloss.html). "
+            "Slice/filter/sort data tables (`kind='table'`), read embedded R/Python scripts (`kind='source'`), "
+            "inspect semantic scene elements/texts/scales/guides/contracts (`kind='scene'`), or list files (`kind='files'`)."
+        ),
+        "annotations": _READ_ONLY_ANNOTATIONS,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "bundle_path": {"type": "string", "description": "Path to .gloss/, .gloss.zip, .gloss.tar.gz, or .gloss.html"},
+                "kind": {
+                    "type": "string",
+                    "enum": ["table", "source", "scene", "files"],
+                    "description": "What to query (default 'table').",
+                },
+                "table_id": {"type": "string", "description": "Table ID for kind='table'; omit to list tables and schemas."},
+                "columns": {"type": "array", "items": {"type": "string"}, "description": "Optional subset of columns to project."},
+                "where": {"type": "object", "description": "Optional filter dict: exact value, list, or {gt,gte,lt,lte,eq,ne,in,contains}."},
+                "search": {"type": "string", "description": "Optional case-insensitive substring search across fields."},
+                "sort_by": {"type": "string", "description": "Column name to sort table rows by."},
+                "descending": {"type": "boolean", "description": "Sort descending when sort_by is set."},
+                "offset": {"type": "integer", "minimum": 0, "description": "Row pagination offset."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Max items/rows/lines to return (default 25)."},
+                "path": {"type": "string", "description": "Relative source path for kind='source' (omit to list sources)."},
+                "start_line": {"type": "integer", "minimum": 1, "description": "1-based start line for kind='source'."},
+                "section": {
+                    "type": "string",
+                    "enum": ["summary", "texts", "elements", "panels", "scales", "guides", "trees", "contracts"],
+                    "description": "Scene section for kind='scene'.",
+                },
+                "role": {"type": "string", "description": "Semantic role filter for kind='scene'."},
+                "panel_id": {"type": "string", "description": "Panel ID filter for kind='scene'."},
+                "prefix": {"type": "string", "description": "Path prefix filter for kind='files'."},
+            },
+            "required": ["bundle_path"],
+        },
+    },
+    {
+        "name": "gloss_artifact",
+        "title": "Manage Gloss Object Space Process Artifacts",
+        "description": (
+            "First-class Agentic persistence layer for a figure (.gloss) or project Gloss Object Space. "
+            "Use `action='space'` for a compact overview (crystal + views + work + artifacts); "
+            "`put` to save or iterate any bespoke Agent-authored artifact (interactive widget, lens, layout, script, view, note, data) "
+            "bound to source crystal hashes without mutating the read-only .gloss crystal; "
+            "`list` / `get` / `delete` to inspect, maintain, or remove persisted artifacts."
+        ),
+        "annotations": _MUTATING_SAFE_ANNOTATIONS,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["space", "list", "get", "put", "delete"],
+                    "default": "list",
+                },
+                "target_path": {"type": "string", "description": "Path to a .gloss bundle (figure scope) or project directory (project scope)."},
+                "artifact_id": {"type": "string", "description": "Stable slug ID for get/put/delete (e.g. 'cohort-survival-lens')."},
+                "kind": {"type": "string", "description": "Open artifact kind (e.g. widget, lens, layout, view, script, note, data, or custom)."},
+                "title": {"type": "string", "description": "Human-readable title."},
+                "summary": {"type": "string", "description": "Concise purpose of this artifact for future agents and humans."},
+                "content": {"type": "string", "description": "Text/HTML/JSON/SVG/Python/Markdown artifact content for action='put'."},
+                "mime_type": {"type": "string", "description": "Optional MIME type override."},
+                "filename": {"type": "string", "description": "Optional filename inside artifacts/files/."},
+                "slot": {"type": "string", "description": "Container mount hint: dock, stage, overlay, drawer, headless, or custom."},
+                "anchors": {"type": "object", "description": "Optional figure_ids / entity_ids / element_ids / focus_id anchors."},
+                "tags": {"type": "array", "items": {"type": "string"}},
+                "metadata": {"type": "object"},
+                "tag": {"type": "string", "description": "Optional tag filter for action='list'."},
+                "include_content": {"type": "boolean", "default": False, "description": "Include file contents when action='list'."},
+                "author": {"type": "string", "default": "agent"},
+            },
+            "required": ["target_path"],
+        },
+    },
+    {
         "name": "gloss_audit",
+        "title": "Audit Figure Integrity, Funnel, Drops & Claims",
         "description": "Run 4-Gate integrity, pre-plot funnel, silent NA/OOB row-drop, quantitative/errorbar claim, and parent lineage verification.",
+        "annotations": _READ_ONLY_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -63,7 +181,9 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     },
     {
         "name": "gloss_compile_view",
+        "title": "Compile Constraint-Safe Presentation View",
         "description": "Compile a constraint-safe publication/presentation view into .gloss.view with automatic mathematical fidelity gating.",
+        "annotations": _MUTATING_SAFE_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -79,7 +199,9 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     },
     {
         "name": "gloss_replay_view",
+        "title": "Replay View Spec onto Updated Figure",
         "description": "Replay an existing declarative .gloss.view spec JSON onto an updated .gloss bundle.",
+        "annotations": _MUTATING_SAFE_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -93,7 +215,9 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     },
     {
         "name": "gloss_verify_view",
+        "title": "Verify Mathematical Fidelity of Derived SVG",
         "description": "Independently verify data mark bijection, affine invariance, text conservation, and legend synchronization on any derived SVG.",
+        "annotations": _READ_ONLY_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -109,7 +233,14 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     },
     {
         "name": "gloss_focus_probe",
-        "description": "Bidirectional crystallization probe: `decode` a canvas box/elements/dendrogram branch into entities & covariates, or `locate` entities back onto the canvas.",
+        "title": "Bidirectional Visual-to-Entity Focus Probe",
+        "description": "Bidirectional visual focus probe: `decode` a canvas box/elements/dendrogram branch into entities & covariates, or `locate` entities back onto the canvas.",
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -131,7 +262,9 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     },
     {
         "name": "gloss_project_graph",
+        "title": "Index or Lookup Cross-Figure Entity Trajectories",
         "description": "Index or query cross-figure entity trajectories, feature values, drop statuses, and lineage across a project (.gloss-project.json).",
+        "annotations": _MUTATING_SAFE_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -145,8 +278,40 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "gloss_graph_read",
+        "title": "Read Multi-Level Scientific Semantic Graph",
+        "description": (
+            "Read-only progressive-disclosure projection of a project's four-layer scientific graph "
+            "(figures, variables, dendrogram clades, network edges, normalized entities, cross-figure "
+            "sign-flip contradictions, and dual-hash stale hypotheses). Pass project_dir alone for a compact "
+            "overview; pass node_id to expand 1-2 hops; pass source_id+target_id for cross-figure bridge; "
+            "pass query for bilingual CJK/English/gene BM25+ search."
+        ),
+        "annotations": _READ_ONLY_ANNOTATIONS,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "project_dir": {"type": "string", "maxLength": 1024, "description": "Project directory or .gloss bundle path."},
+                "mode": {
+                    "type": "string",
+                    "enum": ["overview", "node", "bridge", "search"],
+                    "description": "Auto-inferred if omitted: query->search, source_id+target_id->bridge, node_id->node, else overview.",
+                },
+                "node_id": {"type": "string", "maxLength": 256, "description": "Node ID or shorthand (fig:..., ent:..., PHGDH, HYP-1)."},
+                "source_id": {"type": "string", "maxLength": 256, "description": "Bridge source node ID or figure/entity shorthand."},
+                "target_id": {"type": "string", "maxLength": 256, "description": "Bridge target node ID or figure/entity shorthand."},
+                "query": {"type": "string", "maxLength": 200, "description": "Chinese/English keyword, gene symbol, variable, or alert query."},
+                "hops": {"type": "integer", "minimum": 1, "maximum": 2, "description": "Neighborhood depth for mode=node (1 or 2)."},
+            },
+            "required": ["project_dir"],
+        },
+    },
+    {
         "name": "gloss_work_ledger",
+        "title": "Read or Update Four-Tier Epistemic Sidecar",
         "description": "Read or update the four-tier epistemic sidecar (.gloss.work/): anchored evidence, data-reverified hypotheses (supports/refutes/unmeasured), and human decisions.",
+        "annotations": _MUTATING_SAFE_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -155,12 +320,13 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                     "enum": ["init", "read", "add_evidence", "upsert_hypothesis", "reverify_hypothesis", "record_decision"],
                 },
                 "bundle_path": {"type": "string"},
-                "domain": {"type": "string", "enum": ["local_field", "public_world"]},
+                "domain": {"type": "string", "enum": ["local_field", "public_world", "in_silico_model"]},
                 "category": {"type": "string"},
                 "title": {"type": "string"},
                 "claim_summary": {"type": "string"},
                 "source_uri": {"type": "string"},
                 "anchors": {"type": "object"},
+                "metadata": {"type": "object", "description": "Optional structured provenance (e.g. model_id, smiles, dose_um, compute_backend for in_silico_model)."},
                 "hypothesis_id": {"type": "string"},
                 "focus_id": {"type": "string"},
                 "statement": {"type": "string"},
@@ -177,7 +343,9 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     },
     {
         "name": "gloss_open_canvas",
-        "description": "Open the interactive Dual-Mode Investigation & Constrained Styling Canvas (MCP App UI + .gloss.html Living Research Unit).",
+        "title": "Open Gloss Interactive Container & Export Living Unit",
+        "description": "Export a self-contained .gloss.html Living Research Unit (embedding immutable crystal, views, epistemic work, and persisted artifacts) and mount the MCP App container UI.",
+        "annotations": _MUTATING_SAFE_ANNOTATIONS,
         "_meta": {"ui": {"resourceUri": CANVAS_RESOURCE_URI}},
         "inputSchema": {
             "type": "object",
@@ -191,7 +359,9 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     },
     {
         "name": "gloss_accrete_context",
-        "description": "Accrete rich external context onto a .gloss crystal seed: attach spatial `canvas_facet` badges tethered to visual clusters/axes or `entity_dossier` profiles onto specific entities.",
+        "title": "Attach Provenance-Tagged Context onto Figure Object",
+        "description": "Attach rich external context onto a .gloss figure object: spatial `canvas_facet` badges tethered to visual clusters/axes or `entity_dossier` profiles onto specific entities.",
+        "annotations": _MUTATING_SAFE_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -213,7 +383,9 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     },
     {
         "name": "gloss_drive_workbench",
+        "title": "Bidirectional Agent <-> Container Live Bridge",
         "description": "Bidirectional Agent <-> Workbench control: `read_inbox` to inspect human visual brush questions, `resolve_inbox` to mark answered, or `drive` to push live viewport/spotlight/split/stage updates over SSE.",
+        "annotations": _MUTATING_SAFE_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -229,19 +401,21 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     },
     {
         "name": "gloss_mount_ui",
-        "description": "Generative AI-UI Engine: dynamically author and mount figure-tailored reactive Companion View Components (`dossier_deck`, `facet_stream`, `parallel_metrics`, `cluster_explorer`, `matrix_lens`, or sandboxed `reactive_html` widgets bound to `window.glossUI`) and custom dynamic controls into `.gloss.work/ai_ui.json` without cluttering the pure graphic artboard.",
+        "title": "Mount Reactive Widget Artifact",
+        "description": "Convenience proxy that mounts open-ended reactive HTML/SVG/JS widgets (bound to `window.gloss` / `window.glossUI`) and controls directly into the unified `.gloss.work/artifacts/` store without writing a separate ai_ui.json.",
+        "annotations": _MUTATING_SAFE_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
             "properties": {
                 "bundle_path": {"type": "string"},
                 "views": {
                     "type": "array",
-                    "description": "Independent element-reactive companion view specs (mounted in `bottom` or `right` dock; react instantaneously to canvas hover/click/brush).",
+                    "description": "Element-reactive companion view specs (prefer type='reactive_html' with custom html/js bound to window.glossUI).",
                     "items": {"type": "object"},
                 },
                 "controls": {
                     "type": "array",
-                    "description": "Figure-grammar-tailored AI-UI control specs (`entity_filter_chips`, `metric_threshold_slider`, `cluster_cut_slider`, `quick_spotlight_buttons`, `style_preset_chips`).",
+                    "description": "Optional figure-grammar-tailored control specs.",
                     "items": {"type": "object"},
                 },
                 "layout": {"type": "object", "description": "Optional companion dock layout state, e.g. {'bottom_dock_open': True, 'active_bottom_view': '...'}"},
@@ -251,17 +425,268 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
             "required": ["bundle_path"],
         },
     },
+    {
+        "name": "gloss_comments",
+        "title": "Read, Reply To, or Resolve Spatial Comments",
+        "description": (
+            "Read, create, reply to, resolve, reopen, or delete spatial comments anchored directly onto figures "
+            "(`.gloss.work/comments.json`). Call action='list' with status='open' on a project directory or `.gloss` "
+            "bundle whenever the user asks to inspect their on-canvas annotations/comments, then reply with evidence "
+            "and optional linked_artifacts/linked_views."
+        ),
+        "annotations": _MUTATING_SAFE_ANNOTATIONS,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["list", "add", "reply", "resolve", "reopen", "delete"],
+                    "default": "list",
+                },
+                "target_path": {
+                    "type": "string",
+                    "description": "Path to a `.gloss` bundle (all actions) or a project directory (`action='list'` scans all figures).",
+                },
+                "status": {"type": "string", "enum": ["all", "open", "resolved"], "default": "all"},
+                "comment_id": {"type": "string", "description": "Comment ID (e.g. 'C1', '#1', or '1') for reply/resolve/reopen/delete."},
+                "body": {"type": "string", "description": "Comment or reply text."},
+                "author": {"type": "string", "default": "agent"},
+                "anchor": {
+                    "type": "object",
+                    "description": "Optional spatial anchor for action='add': {kind, point_pt, box_pt, element_ids, entities, view_id, label}.",
+                },
+                "resolve": {"type": "boolean", "default": False, "description": "If true on action='reply', also resolve the comment thread."},
+                "linked_artifacts": {"type": "array", "items": {"type": "string"}},
+                "linked_views": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["target_path"],
+        },
+    },
+]
+
+PROMPTS_MANIFEST: list[dict[str, Any]] = [
+    {
+        "name": "gloss_author_artifact",
+        "description": "Author and persist a bespoke interactive widget, lens, layout, or analysis artifact tailored to a .gloss object space without rigid templates.",
+        "arguments": [
+            {"name": "target_path", "description": "Path to a .gloss crystal or project directory.", "required": True},
+            {"name": "goal", "description": "What bespoke interactive tool, lens, or view the user needs.", "required": True},
+        ],
+    },
+    {
+        "name": "gloss_investigate_anomaly",
+        "description": "Run the 4-step open-world crystallization investigation loop with mandatory data reverification.",
+        "arguments": [
+            {"name": "bundle_path", "description": "Path to the primary .gloss bundle.", "required": True},
+            {"name": "question", "description": "Visual anomaly, outlier group, or biological/statistical question to investigate.", "required": False},
+        ],
+    },
+    {
+        "name": "gloss_design_publication",
+        "description": "Compile zero-distortion publication views with Fidelity Gate verification and cross-version replayability.",
+        "arguments": [
+            {"name": "bundle_path", "description": "Path to the .gloss bundle.", "required": True},
+            {"name": "target_medium", "description": "Journal spec or presentation medium (e.g. 'Nature double-column colorblind-safe').", "required": False},
+        ],
+    },
+    {
+        "name": "gloss_audit_manuscript",
+        "description": "Audit .gloss crystals against manuscript claims (SHA-256, funnel/OOB drops, stats) and export a self-contained Living Research Unit.",
+        "arguments": [
+            {"name": "bundle_path", "description": "Path to the .gloss bundle or project directory.", "required": True},
+            {"name": "caption_text", "description": "Figure caption or manuscript prose containing quantitative claims to verify.", "required": False},
+        ],
+    },
+]
+
+RESOURCE_TEMPLATES: list[dict[str, Any]] = [
+    {
+        "uriTemplate": "gloss://skill/{name}",
+        "name": "Gloss Portable Skill Protocol",
+        "mimeType": "text/markdown",
+        "description": "Read a bundled Gloss SKILL.md workflow protocol directly over MCP.",
+    },
+    {
+        "uriTemplate": "gloss://space/{target_path}",
+        "name": "Gloss Object Space Overview",
+        "mimeType": "application/json",
+        "description": "Compact overview of a figure or project Gloss Object Space (crystal, views, work, persisted artifacts).",
+    },
+    {
+        "uriTemplate": "gloss://artifact/{target_path}/{artifact_id}",
+        "name": "Gloss Persisted Process Artifact",
+        "mimeType": "text/plain",
+        "description": "Read a persisted Agent-authored artifact stored inside a Gloss Object Space.",
+    },
 ]
 
 
+def _render_prompt(name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
+    if name == "gloss_author_artifact":
+        target = str(arguments.get("target_path") or "<target_path>")
+        goal = str(arguments.get("goal") or "Build a figure-tailored interactive lens")
+        skill_doc = read_skill("gloss-workbench-copilot")
+        skill_hint = f"\n\nReference protocol (`gloss://skill/gloss-workbench-copilot`):\n{skill_doc['content']}" if skill_doc.get("ok") else ""
+        return {
+            "description": "Author and persist a bespoke interactive artifact in a Gloss Object Space.",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "text",
+                        "text": (
+                            f"Target Gloss Object Space: `{target}`\n"
+                            f"Goal: {goal}\n\n"
+                            "Follow the Agentic Gloss Object Space workflow:\n"
+                            "1. Call `gloss_artifact(action='space', target_path=...)` and `gloss_inspect` / `gloss_query` to understand the exact visual grammar, tables, entities, and any existing persisted artifacts.\n"
+                            "2. Do NOT force this visualization into a rigid preset template. Design a focused, bespoke artifact (e.g. sandboxed interactive HTML/SVG/JS widget bound to `window.glossUI`, custom layout spec, or analysis lens) tailored to this figure's real structure.\n"
+                            "3. Persist the artifact into the object space with `gloss_artifact(action='put', ...)` (and mount live via `gloss_mount_ui` if a container is open) so future sessions and `.gloss.html` exports preserve and can iteratively refine it.\n"
+                            "4. Keep the source `.gloss/` crystal strictly read-only."
+                            + skill_hint
+                        ),
+                    },
+                }
+            ],
+        }
+
+    if name == "gloss_investigate_anomaly":
+        bundle = str(arguments.get("bundle_path") or "<bundle_path>")
+        question = str(arguments.get("question") or "Inspect anomalies, drops, and candidate causal mechanisms.")
+        return {
+            "description": "Open-world crystallization investigation with mandatory data reverification.",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "text",
+                        "text": (
+                            f"Primary Crystal: `{bundle}`\n"
+                            f"Question: {question}\n\n"
+                            "Execute the 4-step crystallization loop:\n"
+                            "1. Run `gloss_inspect`, `gloss_query`, and `gloss_focus_probe` to decode visual anomalies and silent drops.\n"
+                            "2. Gather local field context and public literature, recording provenance-tagged items via `gloss_work_ledger(action='add_evidence', ...)`.\n"
+                            "3. Test every candidate hypothesis deterministically via `gloss_work_ledger(action='upsert_hypothesis' / 'reverify_hypothesis', ...)` and preserve `refutes` and `unmeasured` branches honestly.\n"
+                            "4. Persist any helpful custom investigation lens or summary report via `gloss_artifact(action='put', ...)`."
+                        ),
+                    },
+                }
+            ],
+        }
+
+    if name == "gloss_design_publication":
+        bundle = str(arguments.get("bundle_path") or "<bundle_path>")
+        medium = str(arguments.get("target_medium") or "Publication-grade colorblind-safe vector layout")
+        return {
+            "description": "Constraint-safe publication view design with Fidelity Gate verification.",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "text",
+                        "text": (
+                            f"Crystal: `{bundle}`\n"
+                            f"Target medium: {medium}\n\n"
+                            "1. Inspect scales, typography, panels, and `role_contracts` via `gloss_inspect` and `gloss_query(kind='scene', section='summary')`.\n"
+                            "2. Compile a zero-distortion view via `gloss_compile_view` without mutating locked data geometry.\n"
+                            "3. Verify mathematical fidelity (`gloss_verify_view`), honor any `retry_guidance` if gated, and never pass `authorize_gates` without explicit user approval."
+                        ),
+                    },
+                }
+            ],
+        }
+
+    if name == "gloss_audit_manuscript":
+        bundle = str(arguments.get("bundle_path") or "<bundle_path>")
+        caption = str(arguments.get("caption_text") or "")
+        cap_block = f"\nCaption / Manuscript Claims:\n{caption}\n" if caption else "\n"
+        return {
+            "description": "Pre-submission 4-Gate audit and Living Research Unit export.",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "text",
+                        "text": (
+                            f"Target: `{bundle}`{cap_block}\n"
+                            "1. Extract structured quantitative/methodological claims and run `gloss_audit`.\n"
+                            "2. Surface any SHA-256 errors, `data_funnel` exclusions, silent `NA`/`OOB` row drops, or claim mismatches loudly.\n"
+                            "3. Export a self-contained Living Research Unit (`.gloss.html`) via `gloss_open_canvas` preserving all views, epistemic work, and persisted artifacts."
+                        ),
+                    },
+                }
+            ],
+        }
+    return None
+
+
 def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Execute one of the 9 gated semantic tools and return structured MCP tool result."""
+    """Execute one of the gated semantic tools and return structured MCP tool result."""
     args = arguments or {}
     meta: dict[str, Any] | None = None
 
     try:
         if name == "gloss_inspect":
             payload = inspect_bundle(args["bundle_path"])
+        elif name == "gloss_query":
+            payload = query_bundle(
+                args["bundle_path"],
+                kind=str(args.get("kind") or "table"),
+                table_id=args.get("table_id"),
+                columns=args.get("columns"),
+                where=args.get("where"),
+                search=args.get("search"),
+                sort_by=args.get("sort_by"),
+                descending=bool(args.get("descending", False)),
+                offset=int(args.get("offset") or 0),
+                limit=int(args.get("limit") or 25),
+                path=args.get("path"),
+                start_line=int(args.get("start_line") or 1),
+                section=str(args.get("section") or "summary"),
+                role=args.get("role"),
+                panel_id=args.get("panel_id"),
+                prefix=args.get("prefix"),
+            )
+        elif name == "gloss_artifact":
+            act = str(args.get("action") or "list").strip().lower()
+            target = args["target_path"]
+            if act == "space":
+                payload = inspect_space(target)
+            elif act == "list":
+                payload = list_artifacts(
+                    target,
+                    kind=args.get("kind"),
+                    slot=args.get("slot"),
+                    tag=args.get("tag"),
+                    include_content=bool(args.get("include_content", False)),
+                )
+            elif act == "get":
+                payload = get_artifact(target, str(args.get("artifact_id") or ""))
+            elif act == "put":
+                payload = put_artifact(
+                    target,
+                    artifact_id=str(args.get("artifact_id") or ""),
+                    content=args.get("content", ""),
+                    kind=str(args.get("kind") or "widget"),
+                    title=args.get("title"),
+                    summary=str(args.get("summary") or ""),
+                    mime_type=args.get("mime_type"),
+                    filename=args.get("filename"),
+                    slot=str(args.get("slot") or "dock"),
+                    anchors=args.get("anchors"),
+                    tags=args.get("tags"),
+                    metadata=args.get("metadata"),
+                    author=str(args.get("author") or "agent"),
+                )
+            elif act == "delete":
+                payload = delete_artifact(target, str(args.get("artifact_id") or ""))
+            else:
+                payload = {
+                    "ok": False,
+                    "gate_status": "FAIL",
+                    "error_code": "UNKNOWN_ARTIFACT_ACTION",
+                    "summary": f"Unknown gloss_artifact action '{act}'.",
+                    "retry_guidance": "Use action in {'space', 'list', 'get', 'put', 'delete'}.",
+                }
         elif name == "gloss_audit":
             payload = audit_bundle(
                 args["bundle_path"],
@@ -342,6 +767,7 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
                     source_uri=args["source_uri"],
                     anchors=args["anchors"],
                     category=args.get("category", "note"),
+                    metadata=args.get("metadata"),
                 )
             elif act == "upsert_hypothesis":
                 payload = upsert_hypothesis(
@@ -413,6 +839,59 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
                 replace=bool(args.get("replace", False)),
                 added_by=args.get("added_by", "agent:ai-ui"),
             )
+        elif name == "gloss_comments":
+            act = str(args.get("action") or "list").strip().lower()
+            target = args["target_path"]
+            if act == "list":
+                payload = list_comments(target, status=str(args.get("status") or "all"))
+            elif act == "add":
+                payload = add_comment(
+                    target,
+                    body=str(args.get("body") or ""),
+                    author=str(args.get("author") or "agent"),
+                    anchor=args.get("anchor"),
+                )
+            elif act == "reply":
+                payload = reply_comment(
+                    target,
+                    comment_id=str(args.get("comment_id") or ""),
+                    body=str(args.get("body") or ""),
+                    author=str(args.get("author") or "agent"),
+                    resolve=bool(args.get("resolve", False)),
+                    linked_artifacts=args.get("linked_artifacts"),
+                    linked_views=args.get("linked_views"),
+                )
+            elif act == "resolve":
+                payload = set_comment_status(target, comment_id=str(args.get("comment_id") or ""), status="resolved")
+            elif act == "reopen":
+                payload = set_comment_status(target, comment_id=str(args.get("comment_id") or ""), status="open")
+            elif act == "delete":
+                payload = delete_comment(target, comment_id=str(args.get("comment_id") or ""))
+            else:
+                payload = {
+                    "ok": False,
+                    "gate_status": "FAIL",
+                    "error_code": "UNKNOWN_COMMENT_ACTION",
+                    "summary": f"Unknown gloss_comments action '{act}'.",
+                }
+        elif name == "gloss_graph_read":
+            def _clean_opt(val: Any) -> str | None:
+                if val is None:
+                    return None
+                s = str(val).strip()
+                return s if s else None
+
+            raw_hops = args.get("hops")
+            eff_hops = int(raw_hops) if isinstance(raw_hops, (int, float)) and raw_hops else 1
+            payload = read_semantic_graph(
+                str(args["project_dir"]),
+                mode=_clean_opt(args.get("mode")),
+                node_id=_clean_opt(args.get("node_id")),
+                source_id=_clean_opt(args.get("source_id")),
+                target_id=_clean_opt(args.get("target_id")),
+                query=_clean_opt(args.get("query")),
+                hops=eff_hops,
+            )
         else:
             payload = {
                 "ok": False,
@@ -429,9 +908,14 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
         }
 
     is_error = not payload.get("ok", True) or payload.get("gate_status") == "FAIL"
+    text_body = (
+        str(payload["tree_text"])
+        if name == "gloss_graph_read" and payload.get("tree_text")
+        else json.dumps(payload, indent=2, ensure_ascii=False)
+    )
     res: dict[str, Any] = {
         "isError": is_error,
-        "content": [{"type": "text", "text": json.dumps(payload, indent=2)}],
+        "content": [{"type": "text", "text": text_body}],
         "structuredContent": payload,
     }
     if meta:
@@ -439,13 +923,138 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
     return res
 
 
+def to_openai_strict_schema(tool_def: dict[str, Any]) -> dict[str, Any]:
+    """Wire-Schema normalizer adapting flat MCP schemas for OpenAI `strict: true` (all props required + nullable)."""
+    raw_schema = tool_def.get("inputSchema") or {}
+    props = raw_schema.get("properties") or {}
+    req_orig = set(raw_schema.get("required") or [])
+    strict_props: dict[str, Any] = {}
+    for k, v in props.items():
+        p = dict(v)
+        if k not in req_orig and isinstance(p.get("type"), str):
+            p["type"] = [p["type"], "null"]
+            if "enum" in p and None not in p["enum"]:
+                p["enum"] = list(p["enum"]) + [None]
+        strict_props[k] = p
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": strict_props,
+        "required": list(props.keys()),
+    }
+
+
+def _list_mcp_resources() -> list[dict[str, Any]]:
+    resources: list[dict[str, Any]] = [
+        {
+            "uri": CANVAS_RESOURCE_URI,
+            "name": "Gloss Main Container & Interactive Canvas",
+            "mimeType": "text/html;profile=mcp-app",
+            "description": "Interactive zero-backend container hosting immutable .gloss crystals, spatial selection, contract-guarded editing, and persisted Agent artifacts.",
+        }
+    ]
+    sk = list_skills()
+    if sk.get("ok"):
+        for item in sk.get("skills") or []:
+            resources.append(
+                {
+                    "uri": item["resource_uri"],
+                    "name": f"Skill: {item['name']}",
+                    "mimeType": "text/markdown",
+                    "description": item.get("description") or f"Portable SKILL.md protocol for {item['name']}",
+                }
+            )
+    return resources
+
+
+def _read_mcp_resource(uri: str) -> tuple[list[dict[str, Any]] | None, str | None]:
+    if uri == CANVAS_RESOURCE_URI:
+        return (
+            [
+                {
+                    "uri": CANVAS_RESOURCE_URI,
+                    "mimeType": "text/html;profile=mcp-app",
+                    "text": load_canvas_template(),
+                }
+            ],
+            None,
+        )
+
+    if uri.startswith("gloss://skill/"):
+        sname = unquote(uri[len("gloss://skill/") :]).strip("/")
+        res = read_skill(sname)
+        if not res.get("ok"):
+            return None, str(res.get("summary") or f"Unknown skill resource: {uri}")
+        return (
+            [
+                {
+                    "uri": uri,
+                    "mimeType": "text/markdown",
+                    "text": str(res["content"]),
+                }
+            ],
+            None,
+        )
+
+    if uri.startswith("gloss://space/"):
+        raw_target = unquote(uri[len("gloss://space/") :])
+        try:
+            sp = inspect_space(raw_target)
+            return (
+                [
+                    {
+                        "uri": uri,
+                        "mimeType": "application/json",
+                        "text": json.dumps(sp, indent=2, ensure_ascii=False),
+                    }
+                ],
+                None,
+            )
+        except Exception as exc:
+            return None, str(exc)
+
+    if uri.startswith("gloss://artifact/"):
+        rest = uri[len("gloss://artifact/") :]
+        if "/" not in rest:
+            return None, f"Invalid artifact URI (expected gloss://artifact/<target_path>/<artifact_id>): {uri}"
+        enc_target, enc_id = rest.rsplit("/", 1)
+        target_path = unquote(enc_target)
+        artifact_id = unquote(enc_id)
+        try:
+            art = get_artifact(target_path, artifact_id)
+            if not art.get("ok"):
+                return None, str(art.get("summary") or f"Artifact not found: {uri}")
+            mime = str((art.get("artifact") or {}).get("mime_type") or "text/plain")
+            return (
+                [
+                    {
+                        "uri": uri,
+                        "mimeType": mime,
+                        "text": str(art.get("content") or ""),
+                    }
+                ],
+                None,
+            )
+        except Exception as exc:
+            return None, str(exc)
+
+    return None, f"Unknown resource URI: {uri}"
+
+
 def handle_jsonrpc_request(req: dict[str, Any]) -> dict[str, Any] | None:
     """Process a single JSON-RPC 2.0 request or notification."""
+    if not isinstance(req, dict):
+        return {
+            "jsonrpc": "2.0",
+            "id": None,
+            "error": {"code": -32600, "message": "Invalid Request: expected JSON object."},
+        }
+
     method = req.get("method", "")
     req_id = req.get("id")
     params = req.get("params") or {}
 
-    if req_id is None or method.startswith("notifications/"):
+    if req_id is None or str(method).startswith("notifications/"):
         return None
 
     if method == "initialize":
@@ -457,6 +1066,7 @@ def handle_jsonrpc_request(req: dict[str, Any]) -> dict[str, Any] | None:
                 "capabilities": {
                     "tools": {"listChanged": False},
                     "resources": {"subscribe": False, "listChanged": False},
+                    "prompts": {"listChanged": False},
                 },
                 "serverInfo": {
                     "name": "gloss-mcp",
@@ -477,41 +1087,35 @@ def handle_jsonrpc_request(req: dict[str, Any]) -> dict[str, Any] | None:
         return {"jsonrpc": "2.0", "id": req_id, "result": call_mcp_tool(tname, targs)}
 
     if method == "resources/list":
-        return {
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "result": {
-                "resources": [
-                    {
-                        "uri": CANVAS_RESOURCE_URI,
-                        "name": "Gloss Dual-Mode Investigation & Constrained Styling Canvas",
-                        "mimeType": "text/html;profile=mcp-app",
-                        "description": "Interactive zero-backend canvas for spatial focus probes, tri-source evidence convergence, and data-rail-safe figure styling.",
-                    }
-                ]
-            },
-        }
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"resources": _list_mcp_resources()}}
+
+    if method == "resources/templates/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"resourceTemplates": RESOURCE_TEMPLATES}}
 
     if method == "resources/read":
         uri = str(params.get("uri") or "")
-        if uri == CANVAS_RESOURCE_URI:
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {
-                    "contents": [
-                        {
-                            "uri": CANVAS_RESOURCE_URI,
-                            "mimeType": "text/html;profile=mcp-app",
-                            "text": load_canvas_template(),
-                        }
-                    ]
-                },
-            }
+        contents, err_msg = _read_mcp_resource(uri)
+        if contents is not None:
+            return {"jsonrpc": "2.0", "id": req_id, "result": {"contents": contents}}
         return {
             "jsonrpc": "2.0",
             "id": req_id,
-            "error": {"code": -32602, "message": f"Unknown resource URI: {uri}"},
+            "error": {"code": -32602, "message": err_msg or f"Unknown resource URI: {uri}"},
+        }
+
+    if method == "prompts/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"prompts": PROMPTS_MANIFEST}}
+
+    if method == "prompts/get":
+        pname = str(params.get("name") or "")
+        pargs = params.get("arguments") or {}
+        rendered = _render_prompt(pname, pargs if isinstance(pargs, dict) else {})
+        if rendered is not None:
+            return {"jsonrpc": "2.0", "id": req_id, "result": rendered}
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32602, "message": f"Unknown prompt: {pname}"},
         }
 
     return {
@@ -521,32 +1125,194 @@ def handle_jsonrpc_request(req: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def main() -> int:
-    """Run MCP stdio server supporting newline-delimited JSON-RPC 2.0."""
-    for raw_line in sys.stdin:
-        line = raw_line.strip()
-        if not line:
-            continue
-        if line.lower().startswith("content-length:"):
-            length = int(line.split(":", 1)[1].strip())
-            # Consume blank header separator line
-            sys.stdin.readline()
-            body = sys.stdin.read(length)
-            req = json.loads(body)
-            resp = handle_jsonrpc_request(req)
-            if resp is not None:
-                encoded = json.dumps(resp).encode("utf-8")
-                sys.stdout.write(f"Content-Length: {len(encoded)}\r\n\r\n")
-                sys.stdout.write(encoded.decode("utf-8"))
-                sys.stdout.flush()
+def dispatch_jsonrpc_payload(payload: Any) -> Any:
+    """Handle single JSON-RPC 2.0 request object or JSON-RPC batch array."""
+    if isinstance(payload, list):
+        if not payload:
+            return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Empty JSON-RPC batch."}}
+        resps = [r for item in payload if (r := handle_jsonrpc_request(item)) is not None]
+        return resps if resps else None
+    return handle_jsonrpc_request(payload)
+
+
+def _write_stdio_frame(out_stream: Any, response: Any, framed: bool) -> None:
+    encoded = json.dumps(response, ensure_ascii=False).encode("utf-8")
+    if framed:
+        out_stream.write(f"Content-Length: {len(encoded)}\r\n\r\n".encode("ascii"))
+        out_stream.write(encoded)
+    else:
+        out_stream.write(encoded + b"\n")
+    out_stream.flush()
+
+
+def run_stdio_server(in_stream: Any = None, out_stream: Any = None) -> int:
+    """Binary-safe MCP stdio server supporting both NDJSON and byte-accurate Content-Length framing."""
+    inp = in_stream if in_stream is not None else sys.stdin.buffer
+    out = out_stream if out_stream is not None else sys.stdout.buffer
+
+    while True:
+        raw_line = inp.readline()
+        if not raw_line:
+            break
+        stripped = raw_line.strip()
+        if not stripped:
             continue
 
-        req = json.loads(line)
-        resp = handle_jsonrpc_request(req)
+        if stripped.lower().startswith(b"content-length:"):
+            try:
+                length = int(stripped.split(b":", 1)[1].strip())
+            except ValueError:
+                _write_stdio_frame(
+                    out,
+                    {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Invalid Content-Length header."}},
+                    framed=True,
+                )
+                continue
+            # Drain remaining headers until blank line
+            while True:
+                hdr = inp.readline()
+                if not hdr or hdr in (b"\r\n", b"\n"):
+                    break
+            body_bytes = inp.read(length)
+            if not body_bytes:
+                break
+            try:
+                req = json.loads(body_bytes.decode("utf-8"))
+            except Exception as exc:
+                _write_stdio_frame(
+                    out,
+                    {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}},
+                    framed=True,
+                )
+                continue
+            resp = dispatch_jsonrpc_payload(req)
+            if resp is not None:
+                _write_stdio_frame(out, resp, framed=True)
+            continue
+
+        try:
+            req = json.loads(stripped.decode("utf-8"))
+        except Exception as exc:
+            _write_stdio_frame(
+                out,
+                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}},
+                framed=False,
+            )
+            continue
+        resp = dispatch_jsonrpc_payload(req)
         if resp is not None:
-            sys.stdout.write(json.dumps(resp) + "\n")
-            sys.stdout.flush()
+            _write_stdio_frame(out, resp, framed=False)
+
     return 0
+
+
+def create_http_server(host: str = "127.0.0.1", port: int = 8766) -> ThreadingHTTPServer:
+    """Create a zero-dependency MCP Streamable HTTP JSON-RPC 2.0 server (`POST /mcp`, `GET /health`)."""
+
+    class MCPHttpHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, fmt: str, *args: Any) -> None:
+            return
+
+        def _cors_headers(self) -> None:
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Accept, Mcp-Session-Id")
+
+        def _send_json(self, status: int, data: Any) -> None:
+            body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self._cors_headers()
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_OPTIONS(self) -> None:  # noqa: N802
+            self.send_response(204)
+            self._cors_headers()
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def do_GET(self) -> None:  # noqa: N802
+            if self.path in ("/health", "/"):
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "server": "gloss-mcp",
+                        "version": __version__,
+                        "protocolVersion": MCP_PROTOCOL_VERSION,
+                        "endpoint": "/mcp",
+                        "tools": len(TOOLS_MANIFEST),
+                        "prompts": len(PROMPTS_MANIFEST),
+                    },
+                )
+                return
+            self._send_json(404, {"ok": False, "error": "Not found"})
+
+        def do_POST(self) -> None:  # noqa: N802
+            if self.path not in ("/mcp", "/"):
+                self._send_json(404, {"ok": False, "error": "Unknown endpoint; POST JSON-RPC 2.0 to /mcp"})
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length) if length > 0 else b""
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except Exception as exc:
+                self._send_json(
+                    400,
+                    {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}},
+                )
+                return
+            resp = dispatch_jsonrpc_payload(payload)
+            if resp is None:
+                self.send_response(202)
+                self._cors_headers()
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self._send_json(200, resp)
+
+    return ThreadingHTTPServer((host, port), MCPHttpHandler)
+
+
+def run_http_server(host: str = "127.0.0.1", port: int = 8766) -> int:
+    server = create_http_server(host=host, port=port)
+    actual_port = server.server_address[1]
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "server": "gloss-mcp",
+                "transport": "http",
+                "url": f"http://{host}:{actual_port}/mcp",
+                "health": f"http://{host}:{actual_port}/health",
+            }
+        ),
+        file=sys.stderr,
+        flush=True,
+    )
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Entrypoint for `gloss-mcp` (defaults to stdio; supports `--transport http`)."""
+    parser = argparse.ArgumentParser(prog="gloss-mcp", description="gloss-tools MCP Server (stdio / Streamable HTTP).")
+    parser.add_argument("--transport", choices=["stdio", "http"], default="stdio")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8766)
+    args = parser.parse_args(argv)
+    if args.transport == "http":
+        return run_http_server(host=args.host, port=args.port)
+    return run_stdio_server()
 
 
 if __name__ == "__main__":

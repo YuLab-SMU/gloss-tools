@@ -175,9 +175,14 @@ def build_project_index(project_dir: str | Path, write_index: bool = True) -> di
                         }
                     )
 
+    # Build v2.0 four-layer Semantic Graph & attach compact summary (backwards-compatible with v1.3.0 readers)
+    from .semantic_graph import build_semantic_graph, export_compact_canvas_graph
+
+    sem_graph = build_semantic_graph(pdir, write_cache=write_index, refresh=True)
+
     index_doc = {
         "format": "gloss-project-index",
-        "schema_version": "1.3.0",
+        "schema_version": "2.0.0",
         "project_dir": str(pdir),
         "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "n_figures": len(figures),
@@ -185,6 +190,7 @@ def build_project_index(project_dir: str | Path, write_index: bool = True) -> di
         "shared_domains": {k: v for k, v in domain_groups.items() if len(v) > 1},
         "lineage_edges": lineage_edges,
         "entity_index": entity_index,
+        "semantic_graph": export_compact_canvas_graph(sem_graph),
     }
 
     idx_path = pdir / ".gloss-project.json"

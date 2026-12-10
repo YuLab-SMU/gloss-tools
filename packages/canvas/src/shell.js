@@ -1,0 +1,713 @@
+  /* ===== SHELL BOOTSTRAP, LOCAL DROP-IN, SSE HOT-SYNC, ⌘K PALETTE & EXPORTS ===== */
+
+  var _toastTimer = null;
+  function showToast(msg) {
+    var el = document.getElementById("toast-msg");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2400);
+  }
+
+  function syncEnvelopeFromState() {
+    if (!state.envelope) return;
+    function packArtBundle(list) {
+      var items = [], contents = {};
+      (list || []).forEach(function (a) {
+        var copy = Object.assign({}, a);
+        contents[a.artifact_id] = copy.content || "";
+        delete copy.content;
+        items.push(copy);
+      });
+      return { format: "gloss-object-artifacts", version: "1.0.0", count: items.length, items: items, contents: contents };
+    }
+    state.figureOrder.forEach(function (fid) {
+      var c = state.crystals[fid];
+      if (!c) return;
+      if (!c.workspace) c.workspace = {};
+      c.workspace.canvas_edits = cloneJson(c.editDoc);
+      var packed = packArtBundle(c.artifacts);
+      if (state.envelope.project_crystals && state.envelope.project_crystals[fid]) {
+        state.envelope.project_crystals[fid].artifacts = packed;
+        state.envelope.project_crystals[fid].workspace = c.workspace;
+      }
+      if (fid === state.envelope.primary_figure_id) {
+        state.envelope.artifacts = packed;
+        state.envelope.workspace = c.workspace;
+      }
+    });
+    state.envelope.project_artifacts = packArtBundle(state.projectArtifacts);
+    var pEl = document.getElementById("gloss-crystal-payload");
+    if (pEl) pEl.textContent = JSON.stringify(state.envelope).replace(/<\/script/gi, "<\\/script");
+  }
+
+  function renderTopbar() {
+    var crys = getActiveCrystal();
+
+    var pWrap = document.getElementById("project-picker-wrap");
+    var pLbl = document.getElementById("lbl-project-name");
+    var pMenu = document.getElementById("menu-project-picker");
+    if (pWrap && state.availableProjects && state.availableProjects.length > 1) {
+      pWrap.style.display = "inline-flex";
+      var curP = state.availableProjects.find(function (p) { return p.active || p.id === state.activeProjectId; }) || state.availableProjects[0];
+      if (pLbl) pLbl.textContent = curP ? curP.label : "Space";
+      if (pMenu) {
+        pMenu.innerHTML = state.availableProjects.map(function (p) {
+          return '<button class="pop-item' + (p.active ? " active" : "") + '" data-sw-proj="' + escHtml(p.id) + '" type="button"><div class="pop-item-main"><div class="pop-item-title">' + escHtml(p.label) + '</div><div class="pop-item-sub">' + escHtml(p.id) + '</div></div><span class="pop-item-meta">' + p.n_figures + " 图</span></button>";
+        }).join("");
+        pMenu.querySelectorAll("[data-sw-proj]").forEach(function (b) {
+          b.addEventListener("click", function () { closeAllMenus(); switchLiveProject(b.getAttribute("data-sw-proj")); });
+        });
+      }
+    } else if (pWrap) {
+      pWrap.style.display = "none";
+    }
+
+    var fLbl = document.getElementById("lbl-figure-name");
+    var fCnt = document.getElementById("lbl-figure-count");
+    var fMenu = document.getElementById("menu-figure-picker");
+    if (fLbl) fLbl.textContent = crys ? getLiveDisplayName(crys) : "未载入对象";
+    if (fCnt) {
+      if (state.figureOrder.length > 1) {
+        fCnt.style.display = "inline-block";
+        fCnt.textContent = (state.figureOrder.indexOf(state.activeFigId) + 1) + " / " + state.figureOrder.length;
+      } else {
+        fCnt.style.display = "none";
+      }
+    }
+
+    if (fMenu) {
+      var items = state.figureOrder.map(function (fid) {
+        var fc = state.crystals[fid];
+        return '<button class="pop-item' + (fid === state.activeFigId ? " active" : "") + '" data-pick-fig="' + escHtml(fid) + '" type="button"><div class="pop-item-main"><div class="pop-item-title">' + escHtml(getLiveDisplayName(fc)) + '</div><div class="pop-item-sub mono">' + escHtml(fid) + '</div></div><span class="pop-item-meta">' + escHtml(fc.engine) + "</span></button>";
+      }).join("");
+      items += '<div class="pop-divider"></div><button class="pop-item" data-pick-import="1" type="button"><div class="pop-item-main"><div class="pop-item-title" style="display:flex;align-items:center;gap:6px;">' + ico("folderPlus", "sm") + "<span>导入本地 .gloss 目录…</span></div></div></button>";
+      fMenu.innerHTML = items;
+      fMenu.querySelectorAll("[data-pick-fig]").forEach(function (b) {
+        b.addEventListener("click", function () { closeAllMenus(); setActiveFigure(b.getAttribute("data-pick-fig"), false); });
+      });
+      var imp = fMenu.querySelector("[data-pick-import]");
+      if (imp) imp.addEventListener("click", function () { closeAllMenus(); var inp = document.getElementById("inp-dir-import"); if (inp) inp.click(); });
+    }
+
+    var trustBtn = document.getElementById("btn-trust-modal");
+    var trustLbl = document.getElementById("trust-label");
+    if (trustBtn && trustLbl && crys) {
+      var gate = (crys.auditSummary && crys.auditSummary.gate_status) || "PASS";
+      trustBtn.className = "trust-pill" + (gate === "FAIL" ? " fail" : gate === "WARN" ? " warn" : "");
+      if (gate === "FAIL") {
+        trustLbl.textContent = "核验告警";
+      } else if (gate === "WARN") {
+        var xr = crys.dropXray || {};
+        if (xr.n_unique_layer_drops > 0) trustLbl.textContent = "丢行提示 · " + xr.n_unique_layer_drops + " 项";
+        else if (xr.n_upstream && xr.n_plot_input && xr.n_upstream_excluded > 0) trustLbl.textContent = "筛选提示 · " + xr.n_upstream + "→" + xr.n_plot_input;
+        else trustLbl.textContent = "数据提示";
+      } else {
+        trustLbl.textContent = "数据锁定 · Δ=" + getActiveReceiptDelta(crys) + "pt";
+      }
+    }
+
+    var dockBtn = document.getElementById("btn-toggle-dock");
+    if (dockBtn) dockBtn.classList.toggle("active", state.dockOpen);
+  }
+
+  function renderAll() {
+    renderTopbar();
+    renderStage();
+    renderDrawerSlot();
+    renderOverlaySlot();
+    renderDock();
+  }
+
+  function closeAllMenus() {
+    document.querySelectorAll(".popover-menu.open").forEach(function (m) { m.classList.remove("open"); });
+    document.querySelectorAll(".picker-btn.open").forEach(function (b) { b.classList.remove("open"); });
+  }
+
+  /* ===== UNIVERSAL ⌘K COMMAND, ENTITY, VIEW & ARTIFACT PALETTE ===== */
+  var _cmdItems = [], _cmdIdx = 0;
+
+  function renderCmdPalette() {
+    var inp = document.getElementById("cmd-input");
+    var host = document.getElementById("cmd-results");
+    if (!inp || !host) return;
+    var q = (inp.value || "").trim().toLowerCase();
+    var groups = [];
+
+    // 1. Entities across space
+    var seenE = {}, entHits = [];
+    state.figureOrder.forEach(function (fid) {
+      var c = state.crystals[fid];
+      Object.keys(c.entityToMarks).forEach(function (ent) {
+        if (q && ent.toLowerCase().indexOf(q) < 0) return;
+        if (!seenE[ent]) { seenE[ent] = { ent: ent, figs: [] }; entHits.push(seenE[ent]); }
+        if (seenE[ent].figs.indexOf(fid) < 0) seenE[ent].figs.push(fid);
+      });
+    });
+    if (entHits.length) {
+      groups.push({
+        label: "实体寻址",
+        items: entHits.slice(0, 8).map(function (x) {
+          return {
+            title: x.ent,
+            meta: x.figs.length + " 图",
+            run: function () { setSelection([x.ent], { openInspect: true }); },
+          };
+        }),
+      });
+    }
+
+    // 2. Persisted Artifacts
+    var artHits = getAllVisibleArtifacts().filter(function (a) {
+      return !q || (a.title + " " + a.artifact_id + " " + a.kind).toLowerCase().indexOf(q) >= 0;
+    });
+    if (artHits.length) {
+      groups.push({
+        label: "持久化产物 (Artifacts)",
+        items: artHits.slice(0, 8).map(function (a) {
+          return {
+            title: a.title || a.artifact_id,
+            meta: a.kind + " · " + a.slot,
+            run: function () {
+              delete state.disabledArtifactIds[a.artifact_id];
+              if (a.slot === "drawer") { state.activeDrawerArtifactId = a.artifact_id; state.drawerOpen = true; }
+              else if (a.slot === "dock") { state.activeDockArtifactId = a.artifact_id; state.dockOpen = true; state.dockTab = "artifacts"; }
+              renderAll();
+            },
+          };
+        }),
+      });
+    }
+
+    // 3. Contract-signed Views (.gloss.view) on active figure
+    var actCrys = getActiveCrystal();
+    if (actCrys && actCrys.views) {
+      var viewEntries = [{ id: "__original__", title: "原始源图 (original)" }].concat(
+        Object.keys(actCrys.views).map(function (vid) { return { id: vid, title: vid }; })
+      ).filter(function (v) { return !q || (v.id + " " + v.title + " view 视图").toLowerCase().indexOf(q) >= 0; });
+      if (viewEntries.length > 1 || (q && viewEntries.length)) {
+        groups.push({
+          label: "受契约签核视图 (.gloss.view)",
+          items: viewEntries.slice(0, 6).map(function (v) {
+            return {
+              title: v.title,
+              meta: actCrys.editDoc.activeViewId === v.id ? "当前激活" : "切换视图",
+              run: function () { actCrys.editDoc.activeViewId = v.id; scheduleSaveCanvasEdits(actCrys); renderAll(); },
+            };
+          }),
+        });
+      }
+    }
+
+    // 4. Figures in space
+    var figHits = state.figureOrder.filter(function (fid) {
+      var c = state.crystals[fid];
+      return !q || (fid + " " + getLiveDisplayName(c)).toLowerCase().indexOf(q) >= 0;
+    });
+    if (figHits.length) {
+      groups.push({
+        label: "图表对象 (.gloss)",
+        items: figHits.slice(0, 8).map(function (fid) {
+          var c = state.crystals[fid];
+          return { title: getLiveDisplayName(c), meta: fid, run: function () { setActiveFigure(fid, false); } };
+        }),
+      });
+    }
+
+    // 5. Quick Canvas Commands
+    var cmds = [
+      { title: "一键智能避让防重叠", kw: "deoverlap layout 避让 防重叠 排版", meta: "矢量排版", run: function () { var c = getActiveCrystal(); var svg = c ? _svgMountCache[c.figure_id] : null; if (c && svg) autoDeoverlapEditableLabels(c, svg); } },
+      { title: "复制 300 DPI 高清图到剪贴板", kw: "copy png clipboard 复制 高清图", meta: "PNG", run: copyActivePngToClipboard },
+      { title: "导出纯净出版级矢量 SVG", kw: "export svg download 导出 矢量", meta: ".svg", run: downloadActiveSvg },
+      { title: "导出离线交互图 (.gloss.html)", kw: "export html living 离线 交互图", meta: ".gloss.html", run: downloadLivingHtml },
+      { title: state.theme === "dark" ? "切换至浅色画布主题" : "切换至深色画布主题", kw: "theme dark light 主题 深色 浅色", meta: "Theme", run: function () { var b = document.getElementById("btn-theme"); if (b) b.click(); } },
+      { title: "适应视口 (100%)", kw: "zoom fit reset 缩放 复位", meta: "0", run: function () { state.panX = 0; state.panY = 0; setZoom(1.0); } },
+      { title: "查看画布快捷键速查", kw: "shortcuts help keys 快捷键 帮助 ?", meta: "?", run: openShortcutsModal },
+    ].filter(function (c) { return !q || (c.title + " " + c.kw).toLowerCase().indexOf(q) >= 0; });
+    if (cmds.length) {
+      groups.push({ label: "画布快捷指令", items: cmds.slice(0, 7) });
+    }
+
+    _cmdItems = [];
+    var html = "";
+    groups.forEach(function (g) {
+      html += '<div class="cmd-group-lbl">' + escHtml(g.label) + "</div>";
+      g.items.forEach(function (it) {
+        var idx = _cmdItems.length;
+        _cmdItems.push(it);
+        html += '<button class="cmd-item' + (idx === _cmdIdx ? " selected" : "") + '" data-cmd-idx="' + idx + '" type="button"><span>' + escHtml(it.title) + '</span><span class="mono" style="font-size:11px;color:var(--text-muted);">' + escHtml(it.meta || "") + "</span></button>";
+      });
+    });
+    host.innerHTML = html || '<div class="muted-empty">无匹配项</div>';
+    host.querySelectorAll("[data-cmd-idx]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var chosen = _cmdItems[Number(b.getAttribute("data-cmd-idx"))];
+        closeCmdPalette();
+        if (chosen && chosen.run) chosen.run();
+      });
+    });
+  }
+
+  function openCmdPalette() {
+    var bd = document.getElementById("cmd-backdrop");
+    var inp = document.getElementById("cmd-input");
+    if (!bd || !inp) return;
+    _cmdIdx = 0;
+    inp.value = "";
+    bd.style.display = "flex";
+    renderCmdPalette();
+    inp.focus();
+  }
+
+  function closeCmdPalette() {
+    var bd = document.getElementById("cmd-backdrop");
+    if (bd) bd.style.display = "none";
+  }
+
+  /* ===== EXPORTS (SVG / 300 DPI PNG / LIVING .gloss.html) ===== */
+  function triggerDownload(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+
+  function getCleanActiveSvgString() {
+    var crys = getActiveCrystal();
+    if (!crys) return "";
+    var svg = _svgMountCache[crys.figure_id];
+    if (!svg) return getActiveSvgMarkup(crys);
+    var clone = svg.cloneNode(true);
+    ["#gloss-ui-overlay", "#gloss-comments-overlay", "#gloss-snap-guides"].forEach(function (sel) {
+      var n = clone.querySelector(sel);
+      if (n) n.remove();
+    });
+    // Strip temporary selection underline / dashed line on user callouts when exporting while one is selected
+    clone.querySelectorAll("#gloss-user-callouts line").forEach(function (ln) {
+      ln.removeAttribute("stroke-dasharray");
+      ln.setAttribute("stroke-width", "0.95");
+    });
+    clone.querySelectorAll("#gloss-user-callouts circle").forEach(function (ci) { ci.setAttribute("r", "2.2"); });
+    clone.querySelectorAll("#gloss-user-callouts text").forEach(function (tx) {
+      tx.removeAttribute("text-decoration");
+      tx.setAttribute("font-weight", "600");
+    });
+    // Strip temporary hover/selection dimming & rings while preserving every user vector edit (font, color, hide, offset, leader, callout)
+    clone.querySelectorAll("[data-gloss-el]").forEach(function (node) {
+      var eid = node.getAttribute("data-gloss-el");
+      var em = crys.elMeta[eid];
+      if (node.getAttribute("data-hl-stroked")) {
+        node.style.stroke = node.getAttribute("data-orig-stroke") || "";
+        node.style.strokeWidth = node.getAttribute("data-orig-sw") || "";
+        node.style.filter = "";
+        node.removeAttribute("data-hl-stroked");
+      }
+      if (node.style.opacity) node.style.opacity = "";
+      if (em && em.tag === "text" && !isWhiteHaloText(node)) {
+        var uSty = (crys.editDoc && crys.editDoc.textStyles && crys.editDoc.textStyles[eid]) || null;
+        node.style.fontWeight = (uSty && uSty.fontWeight) ? uSty.fontWeight : (node.getAttribute("data-orig-fw") || "");
+        node.style.fill = (uSty && uSty.fill) ? uSty.fill : (node.getAttribute("data-orig-fill") || "");
+      }
+    });
+    var vbParts = String(clone.getAttribute("viewBox") || "").trim().split(/\s+/).map(Number);
+    var outW = (vbParts.length === 4 && isFinite(vbParts[2]) && vbParts[2] > 0) ? vbParts[2] : crys.widthPt;
+    var outH = (vbParts.length === 4 && isFinite(vbParts[3]) && vbParts[3] > 0) ? vbParts[3] : crys.heightPt;
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    clone.setAttribute("width", outW.toFixed(2) + "pt");
+    clone.setAttribute("height", outH.toFixed(2) + "pt");
+    return new XMLSerializer().serializeToString(clone);
+  }
+
+  function downloadActiveSvg() {
+    var crys = getActiveCrystal();
+    if (!crys) return;
+    triggerDownload(new Blob([getCleanActiveSvgString()], { type: "image/svg+xml;charset=utf-8" }), crys.figure_id + ".svg");
+    showToast("已导出无失真出版级矢量 SVG");
+  }
+
+  function renderActivePngBlob(cb) {
+    var crys = getActiveCrystal();
+    if (!crys) return;
+    var svgStr = getCleanActiveSvgString();
+    var svg = _svgMountCache[crys.figure_id];
+    var vbParts = svg ? String(svg.getAttribute("viewBox") || "").trim().split(/\s+/).map(Number) : [];
+    var outW = (vbParts.length === 4 && isFinite(vbParts[2]) && vbParts[2] > 0) ? vbParts[2] : crys.widthPt;
+    var outH = (vbParts.length === 4 && isFinite(vbParts[3]) && vbParts[3] > 0) ? vbParts[3] : crys.heightPt;
+    var scale = 300 / 72;
+    var w = Math.round(outW * scale), h = Math.round(outH * scale);
+    var img = new Image();
+    var url = URL.createObjectURL(new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" }));
+    img.onload = function () {
+      var cv = document.createElement("canvas");
+      cv.width = w; cv.height = h;
+      var ctx = cv.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      cv.toBlob(function (blob) { if (cb) cb(blob, crys); }, "image/png");
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); showToast("位图渲染失败，请改用矢量 SVG 导出"); };
+    img.src = url;
+  }
+
+  function downloadActivePng() {
+    renderActivePngBlob(function (blob, crys) {
+      if (blob) triggerDownload(blob, crys.figure_id + "_300dpi.png");
+      showToast("已导出 300 DPI PNG");
+    });
+  }
+
+  function copyActivePngToClipboard() {
+    if (!(navigator.clipboard && navigator.clipboard.write && typeof ClipboardItem !== "undefined")) {
+      showToast("当前浏览器不支持直接写入图像剪贴板，已改为您下载 300 DPI PNG");
+      downloadActivePng();
+      return;
+    }
+    renderActivePngBlob(function (blob) {
+      if (!blob) return;
+      navigator.clipboard.write([new ClipboardItem({ "image/png": blob })])
+        .then(function () { showToast("已复制 300 DPI 高清图到剪贴板，可直接粘贴至 PPT / Word / 飞书"); })
+        .catch(function () { showToast("剪贴板授权受限，请改用「下载 300 DPI 高清位图」"); });
+    });
+  }
+
+  function downloadLivingHtml() {
+    var crys = getActiveCrystal();
+    if (!crys) return;
+    syncEnvelopeFromState();
+    var docHtml = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+    triggerDownload(new Blob([docHtml], { type: "text/html;charset=utf-8" }), crys.figure_id + ".gloss.html");
+    showToast("已导出离线交互图 (.gloss.html)");
+  }
+
+  /* ===== LOCAL .gloss/ FOLDER & .gloss.html DROP-IN LOADER ===== */
+  function importLocalFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    if (files.length === 1 && /\.html?$/i.test(files[0].name)) {
+      files[0].text().then(function (txt) {
+        var m = txt.match(/<script[^>]*id=["']gloss-crystal-payload["'][^>]*>([\s\S]*?)<\/script>/i);
+        if (!m) { showToast("该 HTML 未包含 gloss-crystal-payload"); return; }
+        hydrateEnvelope(JSON.parse(m[1].trim()));
+        renderAll();
+        showToast("已载入离线交互图：" + files[0].name);
+      });
+      return;
+    }
+
+    var bundleFiles = {};
+    var rootName = "local_crystal";
+    Promise.all(files.map(function (f) {
+      var rel = (f.webkitRelativePath || f.name).replace(/^\/+/, "");
+      var parts = rel.split("/");
+      if (parts.length > 1) { rootName = parts[0].replace(/\.gloss$/i, ""); rel = parts.slice(1).join("/"); }
+      return f.text().then(function (t) { bundleFiles[rel] = { text: t }; }).catch(function () {});
+    })).then(function () {
+      if (!bundleFiles["asset-map.json"]) {
+        showToast("未找到 asset-map.json，请选择完整的 .gloss 目录");
+        return;
+      }
+      hydrateEnvelope({
+        format: "gloss-living-crystal",
+        primary_figure_id: rootName,
+        bundle_files: bundleFiles,
+        views: {},
+        artifacts: { items: [], contents: {} },
+        workspace: {},
+      });
+      renderAll();
+      showToast("已本地载入只读源图：" + rootName);
+    });
+  }
+
+  function switchLiveProject(pid) {
+    if (!state.liveServer) return;
+    fetch("/api/switch-project", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project_id: pid }),
+    }).then(function (r) { return r.json(); }).then(function (env) {
+      state.activeFigId = null;
+      state.stageFigIds = [];
+      hydrateEnvelope(env);
+      renderAll();
+      showToast("已切换对象空间：" + pid);
+    }).catch(function () {});
+  }
+
+  function connectLiveSse() {
+    if (!state.liveServer || typeof EventSource === "undefined") return;
+    try {
+      var es = new EventSource("/api/events");
+      es.addEventListener("crystal_update", function (ev) {
+        try {
+          var prevFig = state.activeFigId, prevStage = state.stageFigIds.slice();
+          hydrateEnvelope(JSON.parse(ev.data));
+          if (prevFig && state.crystals[prevFig]) state.activeFigId = prevFig;
+          var validStage = prevStage.filter(function (f) { return Boolean(state.crystals[f]); });
+          if (validStage.length) state.stageFigIds = validStage;
+          renderAll();
+          broadcastRuntimeState();
+          if (Date.now() > (state._suppressSseToastUntil || 0)) {
+            showToast("对象空间已热同步更新");
+          }
+        } catch (e) {}
+      });
+    } catch (e) {}
+  }
+
+  function wireShellEvents() {
+    // Hydrate static icons
+    document.querySelectorAll("[data-ico]").forEach(function (el) { el.innerHTML = ico(el.getAttribute("data-ico"), "sm"); });
+    var bm = document.getElementById("brand-mark"); if (bm) bm.innerHTML = ico("prism", "sm");
+    var ei = document.getElementById("empty-icon"); if (ei) ei.innerHTML = ico("prism", "lg");
+    var ex = document.getElementById("btn-export-open"); if (ex) ex.innerHTML = ico("download", "sm") + "<span>导出</span>";
+    var td = document.getElementById("btn-toggle-dock"); if (td) td.innerHTML = ico("sidebarRight");
+    var tdr = document.getElementById("btn-toggle-drawer"); if (tdr) tdr.innerHTML = ico("panelBottom");
+    var th = document.getElementById("btn-theme"); if (th) th.innerHTML = ico("moon");
+    var mc = document.getElementById("btn-modal-close"); if (mc) mc.innerHTML = ico("close");
+    var bcm = document.getElementById("btn-tool-comment"); if (bcm) bcm.innerHTML = ico("comment", "sm");
+    var bb = document.getElementById("btn-tool-brush"); if (bb) bb.innerHTML = ico("boxSelect", "sm");
+    var bc = document.getElementById("btn-tool-callout"); if (bc) bc.innerHTML = ico("pin", "sm");
+    var bx = document.getElementById("btn-tool-xray"); if (bx) bx.innerHTML = ico("eye", "sm");
+    var bp = document.getElementById("btn-toggle-pins"); if (bp) bp.innerHTML = ico("check", "sm");
+    var bu = document.getElementById("btn-undo"); if (bu) bu.innerHTML = ico("undo", "sm");
+    var br = document.getElementById("btn-redo"); if (br) br.innerHTML = ico("redo", "sm");
+
+    // Pickers
+    [
+      ["btn-project-picker", "menu-project-picker"],
+      ["btn-figure-picker", "menu-figure-picker"],
+    ].forEach(function (pair) {
+      var btn = document.getElementById(pair[0]), menu = document.getElementById(pair[1]);
+      if (!btn || !menu) return;
+      btn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        var wasOpen = menu.classList.contains("open");
+        closeAllMenus();
+        if (!wasOpen) { menu.classList.add("open"); btn.classList.add("open"); }
+      });
+    });
+    document.addEventListener("click", closeAllMenus);
+
+    // Stage tools
+    if (bcm) bcm.addEventListener("click", function () { state.commentTool = !state.commentTool; state.brushTool = false; state.calloutTool = false; updateStageToolButtons(); if (state.commentTool) showToast("批注模式：点击图中任意位置留下空间批注"); });
+    if (bb) bb.addEventListener("click", function () { state.brushTool = !state.brushTool; state.calloutTool = false; state.commentTool = false; updateStageToolButtons(); });
+    if (bc) bc.addEventListener("click", function () { state.calloutTool = !state.calloutTool; state.brushTool = false; state.commentTool = false; updateStageToolButtons(); });
+    if (bx) bx.addEventListener("click", function () { state.showOobXray = !state.showOobXray; updateStageToolButtons(); updateAllStageHighlights(); });
+    if (bp) bp.addEventListener("click", function () { state.hideResolvedPins = !state.hideResolvedPins; updateStageToolButtons(); updateAllStageHighlights(); renderDock(); });
+    if (bu) bu.addEventListener("click", undoEdit);
+    if (br) br.addEventListener("click", redoEdit);
+
+    document.getElementById("btn-zoom-out").addEventListener("click", function () { setZoom(state.zoom - 0.15); });
+    document.getElementById("btn-zoom-in").addEventListener("click", function () { setZoom(state.zoom + 0.15); });
+    document.getElementById("btn-zoom-fit").addEventListener("click", function () { state.panX = 0; state.panY = 0; setZoom(1.0); });
+
+    // Object strip horizontal scroll arrows
+    var stripEl = document.getElementById("object-strip");
+    var sLeft = document.getElementById("btn-strip-left");
+    var sRight = document.getElementById("btn-strip-right");
+    if (stripEl) stripEl.addEventListener("scroll", updateStripNavButtons);
+    if (sLeft && stripEl) sLeft.addEventListener("click", function () { stripEl.scrollBy({ left: -220, behavior: "smooth" }); });
+    if (sRight && stripEl) sRight.addEventListener("click", function () { stripEl.scrollBy({ left: 220, behavior: "smooth" }); });
+
+    document.getElementById("btn-cmd-palette").addEventListener("click", openCmdPalette);
+    document.getElementById("btn-trust-modal").addEventListener("click", openTrustModal);
+    ex.addEventListener("click", openExportModal);
+    td.addEventListener("click", function () { state.dockOpen = !state.dockOpen; renderDock(); renderTopbar(); renderStage(); });
+    tdr.addEventListener("click", function () { state.drawerOpen = !state.drawerOpen; state._drawerUserToggled = true; renderDrawerSlot(); renderStage(); });
+    th.addEventListener("click", function () {
+      state.theme = state.theme === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", state.theme);
+      th.innerHTML = ico(state.theme === "dark" ? "sun" : "moon");
+      broadcastRuntimeState();
+    });
+
+    mc.addEventListener("click", closeModal);
+    document.getElementById("modal-backdrop").addEventListener("click", function (ev) { if (ev.target.id === "modal-backdrop") closeModal(); });
+
+    // Command palette
+    document.getElementById("cmd-backdrop").addEventListener("click", function (ev) { if (ev.target.id === "cmd-backdrop") closeCmdPalette(); });
+    var cmdInp = document.getElementById("cmd-input");
+    cmdInp.addEventListener("input", function () { _cmdIdx = 0; renderCmdPalette(); });
+    cmdInp.addEventListener("keydown", function (ev) {
+      if (ev.key === "ArrowDown") { ev.preventDefault(); _cmdIdx = Math.min(_cmdItems.length - 1, _cmdIdx + 1); renderCmdPalette(); }
+      else if (ev.key === "ArrowUp") { ev.preventDefault(); _cmdIdx = Math.max(0, _cmdIdx - 1); renderCmdPalette(); }
+      else if (ev.key === "Enter") { ev.preventDefault(); var c = _cmdItems[_cmdIdx]; closeCmdPalette(); if (c && c.run) c.run(); }
+      else if (ev.key === "Escape") closeCmdPalette();
+    });
+
+    // Inline editor
+    document.getElementById("inline-editor-ok").addEventListener("click", function () { closeInlineEditor(true); });
+    document.getElementById("inline-editor-cancel").addEventListener("click", function () { closeInlineEditor(false); });
+    document.getElementById("inline-editor-input").addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") closeInlineEditor(true);
+      else if (ev.key === "Escape") closeInlineEditor(false);
+    });
+
+    // Stage viewport pan, wheel zoom, background deselect & drag-drop
+    var vp = document.getElementById("stage-viewport");
+    vp.addEventListener("wheel", function (ev) {
+      if (!ev.ctrlKey && !ev.metaKey) return;
+      ev.preventDefault();
+      var step = ev.deltaY < 0 ? 0.14 : -0.14;
+      zoomAtClientPoint(state.zoom + step, ev.clientX, ev.clientY);
+    }, { passive: false });
+    vp.addEventListener("mousedown", function (ev) {
+      if (ev.button !== 0) return;
+      if ((state.spacePressed || state.zoom > 1.01) && !state.brushTool && !state.commentTool) {
+        if (state.spacePressed) ev.preventDefault();
+        var sx = ev.clientX, sy = ev.clientY, ox = state.panX, oy = state.panY;
+        vp.classList.add("panning");
+        function onM(mv) { state.panX = ox + (mv.clientX - sx); state.panY = oy + (mv.clientY - sy); applyViewportTransform(); }
+        function onU() { vp.classList.remove("panning"); window.removeEventListener("mousemove", onM); window.removeEventListener("mouseup", onU); }
+        window.addEventListener("mousemove", onM); window.addEventListener("mouseup", onU);
+      } else if (ev.target === vp || ev.target.id === "board-deck") {
+        clearSelection();
+      }
+    });
+    vp.addEventListener("dblclick", function (ev) {
+      if (ev.target === vp || ev.target.id === "board-deck") {
+        state.panX = 0; state.panY = 0; setZoom(1.0);
+        showToast("画布视图已复位至 100%");
+      }
+    });
+    vp.addEventListener("dragover", function (ev) { ev.preventDefault(); });
+    vp.addEventListener("drop", function (ev) { ev.preventDefault(); if (ev.dataTransfer && ev.dataTransfer.files) importLocalFiles(ev.dataTransfer.files); });
+
+    // Resizers (Right Dock & Bottom Drawer)
+    var dRes = document.getElementById("dock-resizer");
+    dRes.addEventListener("mousedown", function (ev) {
+      ev.preventDefault(); dRes.classList.add("dragging");
+      var sx = ev.clientX, sw = state.dockWidth;
+      function onM(mv) { state.dockWidth = Math.max(280, Math.min(600, sw - (mv.clientX - sx))); document.getElementById("dock-pane").style.width = state.dockWidth + "px"; }
+      function onU() { dRes.classList.remove("dragging"); window.removeEventListener("mousemove", onM); window.removeEventListener("mouseup", onU); renderStage(); }
+      window.addEventListener("mousemove", onM); window.addEventListener("mouseup", onU);
+    });
+    var bRes = document.getElementById("drawer-resizer");
+    bRes.addEventListener("mousedown", function (ev) {
+      ev.preventDefault(); bRes.classList.add("dragging");
+      var sy = ev.clientY, sh = state.drawerHeight;
+      function onM(mv) { state.drawerHeight = Math.max(130, Math.min(window.innerHeight * 0.55, sh - (mv.clientY - sy))); document.getElementById("drawer-slot").style.height = state.drawerHeight + "px"; }
+      function onU() { bRes.classList.remove("dragging"); window.removeEventListener("mousemove", onM); window.removeEventListener("mouseup", onU); renderStage(); }
+      window.addEventListener("mousemove", onM); window.addEventListener("mouseup", onU);
+    });
+
+    // File import triggers
+    var inpImp = document.getElementById("inp-dir-import");
+    inpImp.addEventListener("change", function () { importLocalFiles(inpImp.files); });
+    document.getElementById("btn-empty-import").addEventListener("click", function () { inpImp.click(); });
+
+    // Global keyboard shortcuts (Spacebar pan, Arrow precision nudging, Delete hide/remove, Undo/Redo, Tools)
+    document.addEventListener("keydown", function (ev) {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") { ev.preventDefault(); openCmdPalette(); return; }
+      var tag = ev.target && ev.target.tagName ? ev.target.tagName.toLowerCase() : "";
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "z" && tag !== "input" && tag !== "textarea") {
+        ev.preventDefault();
+        if (ev.shiftKey) redoEdit(); else undoEdit();
+        return;
+      }
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if (ev.code === "Space" && !ev.repeat) {
+        ev.preventDefault();
+        state.spacePressed = true;
+        applyViewportTransform();
+        return;
+      }
+      if (state.selectedTextEl && (ev.key === "ArrowUp" || ev.key === "ArrowDown" || ev.key === "ArrowLeft" || ev.key === "ArrowRight")) {
+        ev.preventDefault();
+        var step = ev.shiftKey ? 5 : 1;
+        var dx = ev.key === "ArrowLeft" ? -step : (ev.key === "ArrowRight" ? step : 0);
+        var dy = ev.key === "ArrowUp" ? -step : (ev.key === "ArrowDown" ? step : 0);
+        nudgeSelectedText(dx, dy);
+        return;
+      }
+      if ((ev.key === "Delete" || ev.key === "Backspace") && (state.selectedTextEl || state.selectedCalloutId)) {
+        ev.preventDefault();
+        var actC = getActiveCrystal();
+        if (state.selectedTextEl && actC && state.selectedTextEl.figId === actC.figure_id) {
+          var delIds = getSelectedTextIds(actC);
+          pushEditHistory(actC);
+          if (!actC.editDoc.textStyles) actC.editDoc.textStyles = {};
+          delIds.forEach(function (eid) {
+            if (!actC.editDoc.textStyles[eid]) actC.editDoc.textStyles[eid] = {};
+            actC.editDoc.textStyles[eid].hidden = true;
+          });
+          state.selectedTextEl = null;
+          state.selectedTextIds = [];
+          hideCanvasActionPill();
+          var svg = _svgMountCache[actC.figure_id];
+          if (svg) { applyEditDocToSvg(actC, svg); renderSvgOverlays(actC, svg); }
+          updateUndoRedoButtons();
+          scheduleSaveCanvasEdits(actC);
+          renderDock();
+          showToast("已隐藏 " + delIds.length + " 个选中标签及关联白边描边（⌘Z 可撤销）");
+        } else if (state.selectedCalloutId && actC) {
+          pushEditHistory(actC);
+          actC.editDoc.callouts = (actC.editDoc.callouts || []).filter(function (x) { return x.id !== state.selectedCalloutId; });
+          state.selectedCalloutId = null;
+          scheduleSaveCanvasEdits(actC);
+          renderStage();
+          renderDock();
+          showToast("已删除锚定引线标注");
+        }
+        return;
+      }
+      if (ev.key === "m" || ev.key === "M") { state.commentTool = !state.commentTool; state.brushTool = false; state.calloutTool = false; updateStageToolButtons(); }
+      else if (ev.key === "b" || ev.key === "B") { state.brushTool = !state.brushTool; state.calloutTool = false; state.commentTool = false; updateStageToolButtons(); }
+      else if (ev.key === "c" || ev.key === "C") { state.calloutTool = !state.calloutTool; state.brushTool = false; state.commentTool = false; updateStageToolButtons(); }
+      else if (ev.key === "]") { state.dockOpen = !state.dockOpen; renderDock(); renderTopbar(); renderStage(); }
+      else if (ev.key === "=" || ev.key === "+") { setZoom(state.zoom + 0.15); }
+      else if (ev.key === "-") { setZoom(state.zoom - 0.15); }
+      else if (ev.key === "0" || ev.key === "1") { state.panX = 0; state.panY = 0; setZoom(1.0); }
+      else if (ev.key === "?") { openShortcutsModal(); }
+      else if (ev.key === "Escape") { state.commentTool = false; updateStageToolButtons(); closeCmdPalette(); closeModal(); closeAllMenus(); closeInlineEditor(false); clearSelection(); }
+    });
+    document.addEventListener("keyup", function (ev) {
+      if (ev.code === "Space" && state.spacePressed) {
+        state.spacePressed = false;
+        applyViewportTransform();
+      }
+    });
+    window.addEventListener("blur", function () {
+      if (state.spacePressed) {
+        state.spacePressed = false;
+        applyViewportTransform();
+      }
+    });
+
+    var rzTimer = null;
+    window.addEventListener("resize", function () { clearTimeout(rzTimer); rzTimer = setTimeout(function () { renderStage(); updateStripNavButtons(); }, 90); });
+    wireRuntimeMessageBridge();
+  }
+
+  function bootstrap() {
+    wireShellEvents();
+    var pEl = document.getElementById("gloss-crystal-payload");
+    if (pEl && pEl.textContent && pEl.textContent.trim()) {
+      try {
+        hydrateEnvelope(JSON.parse(pEl.textContent));
+        renderAll();
+        connectLiveSse();
+        return;
+      } catch (e) {
+        console.error("Failed to parse gloss crystal payload:", e);
+      }
+    }
+    renderAll();
+  }
+
+  // Expose top-level container runtime handle for host scripts & tests
+  window.glossContainer = {
+    version: "2.0",
+    getState: buildRuntimeStateSnapshot,
+    selectEntities: function (ids) { setSelection(ids || [], {}); },
+    clearSelection: clearSelection,
+    queryTable: function (tid, opts) { return queryCrystalTable(getActiveCrystal(), tid, opts); },
+    getCleanSvg: getCleanActiveSvgString,
+  };
+
+  bootstrap();

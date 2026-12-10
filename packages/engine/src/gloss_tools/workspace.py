@@ -12,24 +12,9 @@ from typing import Any
 
 from .bundle import GlossBundle, load_bundle, parse_float, quantile_r7
 
-VALID_DOMAINS = {"local_field", "public_world"}
+VALID_DOMAINS = {"local_field", "public_world", "in_silico_model"}
 VALID_VERDICTS = {"pending_check", "supports", "refutes", "unmeasured"}
 VALID_DISPOSITIONS = {"accepted", "ruled_out", "parked", "spawn_verification"}
-VALID_AI_UI_VIEW_TYPES = {
-    "dossier_deck",
-    "facet_stream",
-    "parallel_metrics",
-    "cluster_explorer",
-    "matrix_lens",
-    "reactive_html",
-}
-VALID_AI_UI_CONTROL_TYPES = {
-    "entity_filter_chips",
-    "metric_threshold_slider",
-    "cluster_cut_slider",
-    "quick_spotlight_buttons",
-    "style_preset_chips",
-}
 
 
 def _now_utc() -> str:
@@ -97,13 +82,12 @@ def init_workspace(bundle_or_path: GlossBundle | str | Path, work_dir: str | Pat
             "capture_id": b.capture_id,
             "requests": [],
         },
-        "ai_ui.json": {
-            "format": "gloss-ai-ui-spec",
+        "comments.json": {
+            "format": "gloss-spatial-comments",
+            "version": "1.0.0",
             "capture_id": b.capture_id,
-            "layout": {"bottom_dock_open": True, "active_bottom_view": None},
-            "controls": [],
-            "views": [],
-            "updated_at": None,
+            "next_number": 1,
+            "items": [],
         },
     }
     for fname, tmpl in defaults.items():
@@ -127,6 +111,9 @@ def read_workspace(bundle_or_path: GlossBundle | str | Path, work_dir: str | Pat
             "evidence": [],
             "hypotheses": [],
             "decisions": [],
+            "comments": [],
+            "canvas_edits": None,
+            "artifacts": [],
         }
 
     ws_meta = _read_json_or(wdir / "workspace.json", {})
@@ -137,10 +124,10 @@ def read_workspace(bundle_or_path: GlossBundle | str | Path, work_dir: str | Pat
     acc_doc = _read_json_or(wdir / "accretions.json", {"facets": [], "entity_dossiers": {}, "timeline": []})
     live_doc = _read_json_or(wdir / "workbench_live.json", {"seq": 0, "last_command": None, "agent_feed": []})
     inbox_doc = _read_json_or(wdir / "agent_inbox.json", {"requests": []})
-    ai_ui_doc = _read_json_or(
-        wdir / "ai_ui.json",
-        {"layout": {"bottom_dock_open": True, "active_bottom_view": None}, "controls": [], "views": []},
-    )
+    comments_doc = _read_json_or(wdir / "comments.json", {"items": []})
+    canvas_edits_doc = _read_json_or(wdir / "canvas_edits.json", {}) if (wdir / "canvas_edits.json").is_file() else {}
+    artifacts_doc = _read_json_or(wdir / "artifacts" / "manifest.json", {"items": []})
+    legacy_ai_ui = _read_json_or(wdir / "ai_ui.json", {}) if (wdir / "ai_ui.json").is_file() else {}
 
     hyps = hyp_doc.get("items") or []
     by_verdict = dict(Counter(h.get("reverification_status", "pending_check") for h in hyps))
@@ -162,14 +149,18 @@ def read_workspace(bundle_or_path: GlossBundle | str | Path, work_dir: str | Pat
             "entity_dossiers": acc_doc.get("entity_dossiers") or {},
             "timeline": acc_doc.get("timeline") or [],
         },
-        "ai_ui": {
-            "layout": ai_ui_doc.get("layout") or {"bottom_dock_open": True, "active_bottom_view": None},
-            "controls": ai_ui_doc.get("controls") or [],
-            "views": ai_ui_doc.get("views") or [],
-            "updated_at": ai_ui_doc.get("updated_at"),
-        },
         "workbench_live": live_doc,
         "agent_inbox": inbox_doc.get("requests") or [],
+        "comments": comments_doc.get("items") or [],
+        "canvas_edits": canvas_edits_doc.get("edit_doc") if isinstance(canvas_edits_doc, dict) else None,
+        "artifacts": artifacts_doc.get("items") or [],
+        # Legacy read-only projection kept only if an untouched pre-vNext ai_ui.json exists on disk
+        "ai_ui": {
+            "layout": legacy_ai_ui.get("layout") or {},
+            "controls": legacy_ai_ui.get("controls") or [],
+            "views": legacy_ai_ui.get("views") or [],
+            "updated_at": legacy_ai_ui.get("updated_at"),
+        },
     }
 
 
@@ -183,16 +174,20 @@ def add_evidence(
     category: str = "note",
     added_by: str = "agent",
     evidence_id: str | None = None,
+    metadata: dict[str, Any] | None = None,
     work_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Record provenance-tagged external evidence (`local_field` or `public_world`) anchored to entities/marks."""
+    """Record provenance-tagged external evidence (`local_field`, `public_world`, or `in_silico_model`) anchored to entities/marks."""
     if domain not in VALID_DOMAINS:
         return {
             "ok": False,
             "gate_status": "FAIL",
             "error_code": "INVALID_EVIDENCE_DOMAIN",
             "summary": f"domain must be one of {sorted(VALID_DOMAINS)}, got {domain!r}.",
-            "retry_guidance": "Use 'local_field' for lab notes/clinical metadata/git or 'public_world' for literature/databases.",
+            "retry_guidance": (
+                "Use 'local_field' for lab notes/clinical metadata/git, 'public_world' for literature/databases, "
+                "or 'in_silico_model' for foundation-model simulations (e.g. CellGemma)."
+            ),
         }
     if not str(source_uri).strip():
         return {
@@ -235,6 +230,8 @@ def add_evidence(
         "added_by": added_by,
         "anchors": anchors,
     }
+    if metadata:
+        entry["metadata"] = dict(metadata)
     items = [it for it in items if it.get("evidence_id") != ev_id] + [entry]
     doc["items"] = items
     _write_json(ev_path, doc)
@@ -795,6 +792,28 @@ def read_agent_inbox(
     return {"ok": True, "gate_status": "PASS", "requests": filtered, "total_count": len(reqs)}
 
 
+def _normalize_mount_slot(raw_slot: str | None) -> str:
+    s = str(raw_slot or "dock").strip().lower()
+    if s == "bottom":
+        return "drawer"
+    if s in ("right", "side"):
+        return "dock"
+    return s or "dock"
+
+
+def _compose_widget_html(view_spec: dict[str, Any]) -> str:
+    if isinstance(view_spec.get("content"), str) and view_spec["content"].strip():
+        return view_spec["content"]
+    parts: list[str] = []
+    if view_spec.get("css"):
+        parts.append(f"<style>\n{view_spec['css']}\n</style>")
+    if view_spec.get("html"):
+        parts.append(str(view_spec["html"]))
+    if view_spec.get("js"):
+        parts.append(f"<script>\n{view_spec['js']}\n</script>")
+    return "\n".join(parts)
+
+
 def mount_ai_ui(
     bundle_or_path: GlossBundle | str | Path,
     views: list[dict[str, Any]] | None = None,
@@ -804,19 +823,17 @@ def mount_ai_ui(
     added_by: str = "agent:ai-ui",
     work_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Mount generative AI-UI reactive companion view components & figure-tailored controls into `.gloss.work/ai_ui.json`."""
+    """Mount bespoke reactive widgets/controls by proxying directly into the unified `.gloss.work/artifacts/` store."""
+    from .artifacts import delete_artifact, list_artifacts, put_artifact
+
     for idx, v in enumerate(views or []):
-        vtype = str(v.get("type") or "").strip()
-        if vtype not in VALID_AI_UI_VIEW_TYPES:
+        if not isinstance(v, dict):
             return {
                 "ok": False,
                 "gate_status": "FAIL",
-                "error_code": "INVALID_AI_UI_VIEW_TYPE",
-                "summary": f"views[{idx}].type={vtype!r} is not in {sorted(VALID_AI_UI_VIEW_TYPES)}.",
-                "retry_guidance": (
-                    "Use 'dossier_deck', 'facet_stream', 'parallel_metrics', 'cluster_explorer', "
-                    "'matrix_lens', or 'reactive_html' (with html/css/js using window.glossUI)."
-                ),
+                "error_code": "INVALID_WIDGET_SPEC",
+                "summary": f"views[{idx}] must be a JSON object.",
+                "retry_guidance": "Pass an object with at least 'title' and 'content' (or 'html'/'js').",
             }
         if not str(v.get("title") or "").strip():
             return {
@@ -824,107 +841,122 @@ def mount_ai_ui(
                 "gate_status": "FAIL",
                 "error_code": "MISSING_AI_UI_VIEW_TITLE",
                 "summary": f"views[{idx}] requires a non-empty 'title'.",
-                "retry_guidance": "Provide a concise view title such as '门店多维瓶颈雷达' or '热图聚类切片器'.",
+                "retry_guidance": "Provide a concise widget title such as 'Cohort Stratified Lens' or 'Outlier Inspector'.",
             }
-        if vtype == "reactive_html" and not (v.get("html") or v.get("js")):
+        vtype = str(v.get("type") or "reactive_html").strip()
+        if vtype == "reactive_html" and not (v.get("content") or v.get("html") or v.get("js")):
             return {
                 "ok": False,
                 "gate_status": "FAIL",
                 "error_code": "EMPTY_REACTIVE_HTML_WIDGET",
-                "summary": f"views[{idx}] of type 'reactive_html' must provide 'html' and/or 'js'.",
-                "retry_guidance": "Include compact HTML/SVG/Canvas markup in 'html' and reactive logic in 'js' via window.glossUI.",
-            }
-
-    for idx, ctrl in enumerate(controls or []):
-        ctype = str(ctrl.get("type") or "").strip()
-        if ctype not in VALID_AI_UI_CONTROL_TYPES:
-            return {
-                "ok": False,
-                "gate_status": "FAIL",
-                "error_code": "INVALID_AI_UI_CONTROL_TYPE",
-                "summary": f"controls[{idx}].type={ctype!r} is not in {sorted(VALID_AI_UI_CONTROL_TYPES)}.",
-                "retry_guidance": f"Choose one of {sorted(VALID_AI_UI_CONTROL_TYPES)}.",
+                "summary": f"views[{idx}] must provide 'content', 'html', and/or 'js'.",
+                "retry_guidance": "Include self-contained HTML/SVG/JS using window.gloss (or window.glossUI).",
             }
 
     b = bundle_or_path if isinstance(bundle_or_path, GlossBundle) else load_bundle(bundle_or_path)
     init_res = init_workspace(b, work_dir=work_dir)
     wdir = Path(init_res["work_dir"])
-
-    ui_path = wdir / "ai_ui.json"
-    doc = _read_json_or(
-        ui_path,
-        {
-            "format": "gloss-ai-ui-spec",
-            "capture_id": b.capture_id,
-            "layout": {"bottom_dock_open": True, "active_bottom_view": None},
-            "controls": [],
-            "views": [],
-        },
-    )
     ts = _now_utc()
 
-    cur_views: list[dict[str, Any]] = [] if replace else list(doc.get("views") or [])
-    cur_ctrls: list[dict[str, Any]] = [] if replace else list(doc.get("controls") or [])
+    if replace:
+        existing = list_artifacts(b, tag="mounted-ui", work_dir=wdir).get("artifacts") or []
+        for art in existing:
+            delete_artifact(b, str(art["artifact_id"]), work_dir=wdir)
+        legacy_file = wdir / "ai_ui.json"
+        if legacy_file.is_file():
+            legacy_file.unlink()
 
     mounted_view_ids: list[str] = []
     for i, v in enumerate(views or []):
-        vid = str(v.get("view_id") or f"AIUI-V{len(cur_views) + i + 1:02d}")
-        entry = {
-            **v,
-            "view_id": vid,
-            "slot": str(v.get("slot") or "bottom"),
-            "added_by": str(v.get("added_by") or added_by),
-            "updated_at": ts,
-        }
-        cur_views = [x for x in cur_views if x.get("view_id") != vid] + [entry]
+        vid = str(v.get("view_id") or v.get("artifact_id") or f"widget-{i + 1:02d}")
+        vtype = str(v.get("type") or "reactive_html").strip()
+        slot = _normalize_mount_slot(v.get("slot") or "dock")
+        has_markup = bool(v.get("content") or v.get("html") or v.get("js"))
+        tags = ["mounted-ui", "widget"]
+        if vtype and vtype not in tags:
+            tags.append(vtype)
+
+        if has_markup:
+            content_val: str | dict[str, Any] = _compose_widget_html(v)
+            mime = "text/html"
+        else:
+            content_val = {**v, "view_id": vid, "slot": slot}
+            mime = "application/json"
+
+        put_res = put_artifact(
+            b,
+            artifact_id=vid,
+            content=content_val,
+            kind=str(v.get("kind") or "widget"),
+            title=str(v.get("title") or vid),
+            summary=str(v.get("summary") or v.get("subtitle") or f"Mounted interactive widget ({vtype})"),
+            mime_type=mime,
+            slot=slot,
+            anchors=v.get("anchors"),
+            tags=tags,
+            metadata={"widget_type": vtype, "source": "mount_ai_ui"},
+            author=str(v.get("added_by") or added_by),
+            work_dir=wdir,
+        )
+        if not put_res.get("ok"):
+            return put_res
         mounted_view_ids.append(vid)
 
     mounted_ctrl_ids: list[str] = []
     for i, ctrl in enumerate(controls or []):
-        cid = str(ctrl.get("control_id") or f"AIUI-C{len(cur_ctrls) + i + 1:02d}")
-        entry = {
-            **ctrl,
-            "control_id": cid,
-            "added_by": str(ctrl.get("added_by") or added_by),
-            "updated_at": ts,
-        }
-        cur_ctrls = [x for x in cur_ctrls if x.get("control_id") != cid] + [entry]
+        if not isinstance(ctrl, dict):
+            continue
+        cid = str(ctrl.get("control_id") or ctrl.get("artifact_id") or f"control-{i + 1:02d}")
+        ctype = str(ctrl.get("type") or "custom_control").strip()
+        put_res = put_artifact(
+            b,
+            artifact_id=cid,
+            content={**ctrl, "control_id": cid},
+            kind="control",
+            title=str(ctrl.get("label") or ctrl.get("title") or cid),
+            summary=f"Interactive control ({ctype})",
+            mime_type="application/json",
+            slot="dock",
+            tags=["mounted-ui", "control", ctype],
+            metadata={"control_type": ctype, "source": "mount_ai_ui"},
+            author=str(ctrl.get("added_by") or added_by),
+            work_dir=wdir,
+        )
+        if not put_res.get("ok"):
+            return put_res
         mounted_ctrl_ids.append(cid)
 
-    merged_layout = dict(doc.get("layout") or {"bottom_dock_open": True, "active_bottom_view": None})
     if layout:
-        merged_layout.update(layout)
-    if mounted_view_ids and not merged_layout.get("active_bottom_view"):
-        bottom_ids = [v["view_id"] for v in cur_views if v.get("slot", "bottom") == "bottom"]
-        if bottom_ids:
-            merged_layout["active_bottom_view"] = bottom_ids[0]
+        put_artifact(
+            b,
+            artifact_id="mounted-ui-layout",
+            content=dict(layout),
+            kind="layout",
+            title="Container Slot Layout",
+            summary="Slot visibility and active widget preferences.",
+            mime_type="application/json",
+            slot="headless",
+            tags=["mounted-ui", "layout"],
+            author=added_by,
+            work_dir=wdir,
+        )
 
-    doc["layout"] = merged_layout
-    doc["views"] = cur_views
-    doc["controls"] = cur_ctrls
-    doc["updated_at"] = ts
-    _write_json(ui_path, doc)
+    all_mounted = list_artifacts(b, tag="mounted-ui", work_dir=wdir).get("artifacts") or []
+    total_views = sum(1 for a in all_mounted if a.get("kind") != "control" and a.get("kind") != "layout")
+    total_controls = sum(1 for a in all_mounted if a.get("kind") == "control")
 
-    # Record live telemetry so open Workbench sessions auto-refresh AI-UI over SSE
+    # Record live telemetry so open Container sessions auto-refresh over SSE
     live_path = wdir / "workbench_live.json"
     live_doc = _read_json_or(live_path, {"format": "gloss-workbench-live", "capture_id": b.capture_id, "seq": 0, "agent_feed": []})
     seq = int(live_doc.get("seq") or 0) + 1
     feed = list(live_doc.get("agent_feed") or [])
     summary_parts = []
     if mounted_view_ids:
-        summary_parts.append(f"{len(mounted_view_ids)} 个响应式伴生视图 ({', '.join(mounted_view_ids)})")
+        summary_parts.append(f"{len(mounted_view_ids)} widgets ({', '.join(mounted_view_ids)})")
     if mounted_ctrl_ids:
-        summary_parts.append(f"{len(mounted_ctrl_ids)} 组动态专属控件 ({', '.join(mounted_ctrl_ids)})")
-    msg = "AI-UI 已自动生成并挂载：" + (" + ".join(summary_parts) if summary_parts else "布局已更新")
-    feed.append(
-        {
-            "seq": seq,
-            "agent": added_by,
-            "tool": "gloss_mount_ui",
-            "message": msg,
-            "at": ts,
-        }
-    )
+        summary_parts.append(f"{len(mounted_ctrl_ids)} controls ({', '.join(mounted_ctrl_ids)})")
+    msg = "Mounted artifacts in object space: " + (" + ".join(summary_parts) if summary_parts else "layout updated")
+    feed.append({"seq": seq, "agent": added_by, "tool": "gloss_mount_ui", "message": msg, "at": ts})
     live_doc["seq"] = seq
     live_doc["agent_feed"] = feed[-50:]
     _write_json(live_path, live_doc)
@@ -932,10 +964,64 @@ def mount_ai_ui(
     return {
         "ok": True,
         "gate_status": "PASS",
+        "proxied_to": "artifacts",
         "mounted_views": mounted_view_ids,
         "mounted_controls": mounted_ctrl_ids,
-        "total_views": len(cur_views),
-        "total_controls": len(cur_ctrls),
-        "layout": merged_layout,
+        "total_views": total_views,
+        "total_controls": total_controls,
+        "layout": dict(layout or {}),
         "work_dir": str(wdir),
+    }
+
+
+def save_canvas_edits(
+    bundle_or_path: GlossBundle | str | Path,
+    edit_doc: dict[str, Any],
+    *,
+    work_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Persist contract-safe canvas direct-manipulation edits into `<fig>.gloss.work/canvas_edits.json`."""
+    b = bundle_or_path if isinstance(bundle_or_path, GlossBundle) else load_bundle(bundle_or_path)
+    wdir = Path(work_dir).resolve() if work_dir else b.default_work_dir()
+    if b.container_kind == "dir" and (wdir == b.path or b.path in wdir.parents):
+        return {
+            "ok": False,
+            "gate_status": "FAIL",
+            "error_code": "ERR_MUTATE_READONLY_CRYSTAL",
+            "summary": f"Refused to write canvas edits inside read-only bundle directory {b.path}.",
+            "retry_guidance": f"Write to sibling work directory '{b.default_work_dir()}'.",
+        }
+    if not isinstance(edit_doc, dict):
+        return {
+            "ok": False,
+            "gate_status": "FAIL",
+            "error_code": "INVALID_EDIT_DOC",
+            "summary": "edit_doc must be a JSON object.",
+        }
+
+    init_workspace(b, work_dir=wdir)
+    clean_doc = {
+        "activeViewId": str(edit_doc.get("activeViewId") or "__original__"),
+        "textOffsets": dict(edit_doc.get("textOffsets") or {}),
+        "textOverrides": dict(edit_doc.get("textOverrides") or {}),
+        "textStyles": dict(edit_doc.get("textStyles") or {}),
+        "translations": dict(edit_doc.get("translations") or {}),
+        "translationActive": bool(edit_doc.get("translationActive", False)),
+        "callouts": list(edit_doc.get("callouts") or []),
+    }
+    payload = {
+        "format": "gloss-canvas-edits",
+        "version": "1.0.0",
+        "capture_id": b.capture_id,
+        "updated_at": _now_utc(),
+        "edit_doc": clean_doc,
+    }
+    out_p = wdir / "canvas_edits.json"
+    _write_json(out_p, payload)
+    return {
+        "ok": True,
+        "gate_status": "PASS",
+        "figure_id": b.stem_path().stem,
+        "path": str(out_p),
+        "updated_at": payload["updated_at"],
     }

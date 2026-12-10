@@ -1,0 +1,3162 @@
+{
+  "ok": true,
+  "model_id": "google/cellgemma-e4b",
+  "dtype": "float32",
+  "compute_backend": "https://colaboratory.googleapis.com/mcp",
+  "runtime_name": "runtimes/r-c04c0a63-563d-4807-bbb1-ada287a0abb2",
+  "runtime_spec": {
+    "variant": "VARIANT_CPU",
+    "accelerator": "NONE",
+    "shape": "SHAPE_HIGHMEM"
+  },
+  "records": [
+    {
+      "perturbation_id": "Trametinib_1uM",
+      "dataset": "tahoe",
+      "cell_id": "95_006_105-lib_1873",
+      "k_source": 250,
+      "input_tokens": 1165,
+      "generated_tokens": 60,
+      "elapsed_s": 96.3,
+      "tok_per_s": 0.62,
+      "raw_residual_text": "+HSP90AA1 -GPATCH2L +ALDH1A1 -DGKD +TGFBI -STC1 +RPL4 -TNFAIP8 +KRT18 -ETNK1 +KRT7 -FBXL2 +EIF4G2 -CAST +MAP3K8 -COPA +ACTB -GRB10 +HSPD1 -ATP2B1 +TRAM1 -SEMA4B +ENO1 -FMNL2 +KRT8 -GPATCH2L +RPL7A -RICTOR +FLNA -P4HB",
+      "residual_up_genes": [
+        "HSP90AA1",
+        "ALDH1A1",
+        "TGFBI",
+        "RPL4",
+        "KRT18",
+        "KRT7",
+        "EIF4G2",
+        "MAP3K8",
+        "ACTB",
+        "HSPD1",
+        "TRAM1",
+        "ENO1",
+        "KRT8",
+        "RPL7A",
+        "FLNA"
+      ],
+      "residual_down_genes": [
+        "GPATCH2L",
+        "DGKD",
+        "STC1",
+        "TNFAIP8",
+        "ETNK1",
+        "FBXL2",
+        "CAST",
+        "COPA",
+        "GRB10",
+        "ATP2B1",
+        "SEMA4B",
+        "FMNL2",
+        "GPATCH2L",
+        "RICTOR",
+        "P4HB"
+      ],
+      "residual_delta": {
+        "KRT18": 0.0907,
+        "ETNK1": -0.1032,
+        "ATP2B1": -0.0664,
+        "RPL7A": 0.0592,
+        "CAST": -0.0731,
+        "MAP3K8": 0.0733,
+        "STC1": -0.1056,
+        "COPA": -0.0802,
+        "ALDH1A1": 0.1262,
+        "EIF4G2": 0.0897,
+        "TNFAIP8": -0.1019,
+        "FBXL2": -0.0864,
+        "FLNA": 0.0578,
+        "P4HB": -0.0566,
+        "RPL4": 0.1031,
+        "ENO1": 0.0702,
+        "TRAM1": 0.0644,
+        "GPATCH2L": -0.0545,
+        "RICTOR": -0.0676,
+        "SEMA4B": -0.0489,
+        "TGFBI": 0.0996,
+        "DGKD": -0.1094,
+        "KRT8": 0.0542,
+        "ACTB": 0.0806,
+        "HSP90AA1": 0.1087,
+        "FMNL2": -0.0906,
+        "GRB10": -0.1,
+        "HSPD1": 0.0789,
+        "KRT7": 0.0823
+      },
+      "residual_lfc": {
+        "KRT18": 0.1061,
+        "ETNK1": -0.1087,
+        "ATP2B1": -0.0435,
+        "RPL7A": 0.0762,
+        "CAST": -0.0759,
+        "MAP3K8": 0.0774,
+        "STC1": -0.1067,
+        "COPA": -0.0866,
+        "ALDH1A1": 0.1258,
+        "EIF4G2": 0.1162,
+        "TNFAIP8": -0.1048,
+        "FBXL2": -0.1085,
+        "FLNA": 0.1072,
+        "P4HB": -0.0942,
+        "RPL4": 0.1528,
+        "ENO1": 0.1091,
+        "TRAM1": 0.0448,
+        "GPATCH2L": -0.0555,
+        "RICTOR": -0.0839,
+        "SEMA4B": -0.0684,
+        "TGFBI": 0.0934,
+        "DGKD": -0.1057,
+        "KRT8": 0.0571,
+        "ACTB": 0.0026,
+        "HSP90AA1": 0.1902,
+        "FMNL2": -0.0858,
+        "GRB10": -0.1129,
+        "HSPD1": 0.1224,
+        "KRT7": 0.0729
+      },
+      "top_up_lfc": [
+        {
+          "gene": "HSP90AA1",
+          "lfc": 0.1902,
+          "residual": 0.1087
+        },
+        {
+          "gene": "RPL4",
+          "lfc": 0.1528,
+          "residual": 0.1031
+        },
+        {
+          "gene": "PPP1R15A",
+          "lfc": 0.1442,
+          "residual": 0.0
+        },
+        {
+          "gene": "MYH9",
+          "lfc": 0.142,
+          "residual": 0.0
+        },
+        {
+          "gene": "HSP90AB1",
+          "lfc": 0.1387,
+          "residual": 0.0
+        },
+        {
+          "gene": "ALDH1A1",
+          "lfc": 0.1258,
+          "residual": 0.1262
+        },
+        {
+          "gene": "NCL",
+          "lfc": 0.1238,
+          "residual": 0.0
+        },
+        {
+          "gene": "HSPD1",
+          "lfc": 0.1224,
+          "residual": 0.0789
+        },
+        {
+          "gene": "NPM1",
+          "lfc": 0.1219,
+          "residual": 0.0
+        },
+        {
+          "gene": "EIF4G2",
+          "lfc": 0.1162,
+          "residual": 0.0897
+        },
+        {
+          "gene": "HSPA8",
+          "lfc": 0.114,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPS12",
+          "lfc": 0.114,
+          "residual": 0.0
+        },
+        {
+          "gene": "EEF2",
+          "lfc": 0.1108,
+          "residual": 0.0
+        },
+        {
+          "gene": "ENO1",
+          "lfc": 0.1091,
+          "residual": 0.0702
+        },
+        {
+          "gene": "FLNA",
+          "lfc": 0.1072,
+          "residual": 0.0578
+        },
+        {
+          "gene": "KRT18",
+          "lfc": 0.1061,
+          "residual": 0.0907
+        },
+        {
+          "gene": "RPL3",
+          "lfc": 0.1023,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPS3",
+          "lfc": 0.1,
+          "residual": 0.0
+        },
+        {
+          "gene": "HNRNPA1",
+          "lfc": 0.0953,
+          "residual": 0.0
+        },
+        {
+          "gene": "TGFBI",
+          "lfc": 0.0934,
+          "residual": 0.0996
+        },
+        {
+          "gene": "EEF1A1",
+          "lfc": 0.0899,
+          "residual": 0.0
+        },
+        {
+          "gene": "TPM3",
+          "lfc": 0.0843,
+          "residual": 0.0
+        },
+        {
+          "gene": "SET",
+          "lfc": 0.0806,
+          "residual": 0.0
+        },
+        {
+          "gene": "MAP3K8",
+          "lfc": 0.0774,
+          "residual": 0.0733
+        },
+        {
+          "gene": "PLEC",
+          "lfc": 0.077,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL7A",
+          "lfc": 0.0762,
+          "residual": 0.0592
+        },
+        {
+          "gene": "KRT7",
+          "lfc": 0.0729,
+          "residual": 0.0823
+        },
+        {
+          "gene": "EIF3A",
+          "lfc": 0.0709,
+          "residual": 0.0
+        },
+        {
+          "gene": "NFE2L1",
+          "lfc": 0.0692,
+          "residual": 0.0
+        },
+        {
+          "gene": "APLP2",
+          "lfc": 0.0676,
+          "residual": 0.0
+        },
+        {
+          "gene": "SPTBN1",
+          "lfc": 0.0661,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPS2",
+          "lfc": 0.065,
+          "residual": 0.0
+        },
+        {
+          "gene": "MYL6",
+          "lfc": 0.0648,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPS17",
+          "lfc": 0.0611,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL37A",
+          "lfc": 0.0605,
+          "residual": 0.0
+        },
+        {
+          "gene": "EIF4B",
+          "lfc": 0.0595,
+          "residual": 0.0
+        },
+        {
+          "gene": "HNRNPH1",
+          "lfc": 0.059,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL13A",
+          "lfc": 0.0589,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPS18",
+          "lfc": 0.0583,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT2A",
+          "lfc": 0.0578,
+          "residual": 0.0
+        },
+        {
+          "gene": "B2M",
+          "lfc": 0.0577,
+          "residual": 0.0
+        },
+        {
+          "gene": "KRT8",
+          "lfc": 0.0571,
+          "residual": 0.0542
+        },
+        {
+          "gene": "TNIP1",
+          "lfc": 0.0555,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL23",
+          "lfc": 0.0552,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL26",
+          "lfc": 0.0551,
+          "residual": 0.0
+        },
+        {
+          "gene": "HNRNPA2B1",
+          "lfc": 0.0544,
+          "residual": 0.0
+        },
+        {
+          "gene": "ARRDC3",
+          "lfc": 0.0544,
+          "residual": 0.0
+        },
+        {
+          "gene": "HIVEP2",
+          "lfc": 0.0543,
+          "residual": 0.0
+        },
+        {
+          "gene": "OGA",
+          "lfc": 0.0543,
+          "residual": 0.0
+        },
+        {
+          "gene": "PSAP",
+          "lfc": 0.0539,
+          "residual": 0.0
+        },
+        {
+          "gene": "PNN",
+          "lfc": 0.0532,
+          "residual": 0.0
+        },
+        {
+          "gene": "EEF1G",
+          "lfc": 0.053,
+          "residual": 0.0
+        },
+        {
+          "gene": "HNRNPU",
+          "lfc": 0.0527,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL7",
+          "lfc": 0.0522,
+          "residual": 0.0
+        },
+        {
+          "gene": "SUPT5H",
+          "lfc": 0.052,
+          "residual": 0.0
+        },
+        {
+          "gene": "DSP",
+          "lfc": 0.0515,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ND6",
+          "lfc": 0.0508,
+          "residual": 0.0
+        },
+        {
+          "gene": "CHD2",
+          "lfc": 0.0506,
+          "residual": 0.0
+        }
+      ],
+      "top_down_lfc": [
+        {
+          "gene": "MT-CO3",
+          "lfc": -0.2026,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ND1",
+          "lfc": -0.1685,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ATP6",
+          "lfc": -0.1499,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-CO1",
+          "lfc": -0.1219,
+          "residual": 0.0
+        },
+        {
+          "gene": "GAPDH",
+          "lfc": -0.115,
+          "residual": 0.0
+        },
+        {
+          "gene": "GRB10",
+          "lfc": -0.1129,
+          "residual": -0.1
+        },
+        {
+          "gene": "ETNK1",
+          "lfc": -0.1087,
+          "residual": -0.1032
+        },
+        {
+          "gene": "FBXL2",
+          "lfc": -0.1085,
+          "residual": -0.0864
+        },
+        {
+          "gene": "STC1",
+          "lfc": -0.1067,
+          "residual": -0.1056
+        },
+        {
+          "gene": "DGKD",
+          "lfc": -0.1057,
+          "residual": -0.1094
+        },
+        {
+          "gene": "TNFAIP8",
+          "lfc": -0.1048,
+          "residual": -0.1019
+        },
+        {
+          "gene": "P4HB",
+          "lfc": -0.0942,
+          "residual": -0.0566
+        },
+        {
+          "gene": "TMSB10",
+          "lfc": -0.0922,
+          "residual": 0.0
+        },
+        {
+          "gene": "COPA",
+          "lfc": -0.0866,
+          "residual": -0.0802
+        },
+        {
+          "gene": "FMNL2",
+          "lfc": -0.0858,
+          "residual": -0.0906
+        },
+        {
+          "gene": "RICTOR",
+          "lfc": -0.0839,
+          "residual": -0.0676
+        },
+        {
+          "gene": "EGR1",
+          "lfc": -0.0825,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-CYB",
+          "lfc": -0.0781,
+          "residual": 0.0
+        },
+        {
+          "gene": "CAST",
+          "lfc": -0.0759,
+          "residual": -0.0731
+        },
+        {
+          "gene": "IGFBP3",
+          "lfc": -0.0732,
+          "residual": 0.0
+        },
+        {
+          "gene": "HMGA1",
+          "lfc": -0.0694,
+          "residual": 0.0
+        },
+        {
+          "gene": "SEMA4B",
+          "lfc": -0.0684,
+          "residual": -0.0489
+        },
+        {
+          "gene": "PHLDA1",
+          "lfc": -0.0625,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ND4",
+          "lfc": -0.0617,
+          "residual": 0.0
+        },
+        {
+          "gene": "MAML2",
+          "lfc": -0.0608,
+          "residual": 0.0
+        },
+        {
+          "gene": "HMGA2",
+          "lfc": -0.0602,
+          "residual": 0.0
+        },
+        {
+          "gene": "ZMYND8",
+          "lfc": -0.0602,
+          "residual": 0.0
+        },
+        {
+          "gene": "GNB1",
+          "lfc": -0.0586,
+          "residual": 0.0
+        },
+        {
+          "gene": "ZBTB20",
+          "lfc": -0.0564,
+          "residual": 0.0
+        },
+        {
+          "gene": "GPATCH2L",
+          "lfc": -0.0555,
+          "residual": -0.0545
+        },
+        {
+          "gene": "BACH1",
+          "lfc": -0.0548,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ND5",
+          "lfc": -0.0533,
+          "residual": 0.0
+        },
+        {
+          "gene": "SCD",
+          "lfc": -0.0532,
+          "residual": 0.0
+        },
+        {
+          "gene": "CCND1",
+          "lfc": -0.0528,
+          "residual": 0.0
+        },
+        {
+          "gene": "FN1",
+          "lfc": -0.0511,
+          "residual": 0.0
+        },
+        {
+          "gene": "ACTG1",
+          "lfc": -0.0511,
+          "residual": 0.0
+        },
+        {
+          "gene": "VCL",
+          "lfc": -0.0503,
+          "residual": 0.0
+        },
+        {
+          "gene": "DIAPH2",
+          "lfc": -0.0502,
+          "residual": 0.0
+        }
+      ],
+      "baseline_top_genes": [
+        {
+          "gene": "SERPINE1",
+          "expr": 2.017
+        },
+        {
+          "gene": "FNDC3B",
+          "expr": 1.7062
+        },
+        {
+          "gene": "NDRG1",
+          "expr": 1.5421
+        },
+        {
+          "gene": "GAPDH",
+          "expr": 1.5175
+        },
+        {
+          "gene": "MDM2",
+          "expr": 1.4576
+        },
+        {
+          "gene": "MT-ND4",
+          "expr": 1.4576
+        },
+        {
+          "gene": "ANXA2",
+          "expr": 1.3939
+        },
+        {
+          "gene": "SPTBN1",
+          "expr": 1.3749
+        },
+        {
+          "gene": "PDE4D",
+          "expr": 1.3259
+        },
+        {
+          "gene": "SMAD3",
+          "expr": 1.3158
+        },
+        {
+          "gene": "CA12",
+          "expr": 1.3055
+        },
+        {
+          "gene": "ITGB1",
+          "expr": 1.3055
+        },
+        {
+          "gene": "MYO1E",
+          "expr": 1.2848
+        },
+        {
+          "gene": "PTK2",
+          "expr": 1.242
+        },
+        {
+          "gene": "FTL",
+          "expr": 1.231
+        },
+        {
+          "gene": "SPAG9",
+          "expr": 1.231
+        },
+        {
+          "gene": "GOLGA4",
+          "expr": 1.2198
+        },
+        {
+          "gene": "MT-ND5",
+          "expr": 1.2086
+        },
+        {
+          "gene": "USP34",
+          "expr": 1.1857
+        },
+        {
+          "gene": "CHD2",
+          "expr": 1.1623
+        },
+        {
+          "gene": "TMSB10",
+          "expr": 1.1623
+        },
+        {
+          "gene": "BIRC6",
+          "expr": 1.1261
+        },
+        {
+          "gene": "FMNL2",
+          "expr": 1.1261
+        },
+        {
+          "gene": "PABPC1",
+          "expr": 1.1012
+        },
+        {
+          "gene": "GBE1",
+          "expr": 1.1012
+        },
+        {
+          "gene": "ACTG1",
+          "expr": 1.0885
+        },
+        {
+          "gene": "MT-CO1",
+          "expr": 1.0627
+        },
+        {
+          "gene": "SOD2",
+          "expr": 1.0627
+        },
+        {
+          "gene": "GRB10",
+          "expr": 1.0495
+        },
+        {
+          "gene": "HELZ",
+          "expr": 1.0495
+        },
+        {
+          "gene": "PARD3",
+          "expr": 1.0495
+        },
+        {
+          "gene": "PTPRJ",
+          "expr": 1.0495
+        },
+        {
+          "gene": "RAB1A",
+          "expr": 1.0362
+        },
+        {
+          "gene": "KANSL1",
+          "expr": 1.0362
+        },
+        {
+          "gene": "EIF1",
+          "expr": 1.0362
+        },
+        {
+          "gene": "NAV2",
+          "expr": 1.0362
+        },
+        {
+          "gene": "KDM3A",
+          "expr": 1.0226
+        },
+        {
+          "gene": "ARHGAP26",
+          "expr": 1.0089
+        },
+        {
+          "gene": "TRPM7",
+          "expr": 1.0089
+        },
+        {
+          "gene": "FTH1",
+          "expr": 0.995
+        }
+      ]
+    },
+    {
+      "perturbation_id": "Vorinostat_2uM",
+      "dataset": "tahoe",
+      "cell_id": "95_006_105-lib_1873",
+      "k_source": 250,
+      "input_tokens": 1115,
+      "generated_tokens": 60,
+      "elapsed_s": 84.2,
+      "tok_per_s": 0.71,
+      "raw_residual_text": "+UBA2 -ETNK1 +HSPD1 -NRIP1 +RPL7 -MT-ND2 +RTN4 -ATRX +RPL18 -MT-CO3 +RPL31 -GOSR1 +RPL15 -CAST +LDHB -TAS2R14 +PGK1 -ZBTB20 +RPS24 -TRIP12 +RPLP2 -TTC17 +EEF1G -PHF21A +NAP1L1 -GOLGB1 +RPL7A -PAFAH1B1 +FLNA -ASH1L",
+      "residual_up_genes": [
+        "UBA2",
+        "HSPD1",
+        "RPL7",
+        "RTN4",
+        "RPL18",
+        "RPL31",
+        "RPL15",
+        "LDHB",
+        "PGK1",
+        "RPS24",
+        "RPLP2",
+        "EEF1G",
+        "NAP1L1",
+        "RPL7A",
+        "FLNA"
+      ],
+      "residual_down_genes": [
+        "ETNK1",
+        "NRIP1",
+        "MT-ND2",
+        "ATRX",
+        "MT-CO3",
+        "GOSR1",
+        "CAST",
+        "TAS2R14",
+        "ZBTB20",
+        "TRIP12",
+        "TTC17",
+        "PHF21A",
+        "GOLGB1",
+        "PAFAH1B1",
+        "ASH1L"
+      ],
+      "residual_delta": {
+        "UBA2": 0.1144,
+        "ETNK1": -0.123,
+        "RPL7A": 0.0592,
+        "CAST": -0.0731,
+        "PHF21A": -0.0492,
+        "GOLGB1": -0.0593,
+        "RPL7": 0.0998,
+        "TTC17": -0.0707,
+        "RPLP2": 0.0741,
+        "ASH1L": -0.0397,
+        "LDHB": 0.0778,
+        "TRIP12": -0.0659,
+        "PGK1": 0.0899,
+        "NRIP1": -0.1134,
+        "RPS24": 0.0789,
+        "ATRX": -0.0952,
+        "RPL18": 0.0871,
+        "FLNA": 0.0578,
+        "EEF1G": 0.0672,
+        "RPL31": 0.0821,
+        "PAFAH1B1": -0.0541,
+        "RTN4": 0.105,
+        "ZBTB20": -0.0729,
+        "RPL15": 0.0917,
+        "NAP1L1": 0.08,
+        "MT-ND2": -0.0982,
+        "MT-CO3": -0.089,
+        "GOSR1": -0.0832,
+        "HSPD1": 0.1095,
+        "TAS2R14": -0.0645
+      },
+      "residual_lfc": {
+        "UBA2": 0.1385,
+        "ETNK1": -0.1285,
+        "RPL7A": 0.0762,
+        "CAST": -0.0759,
+        "PHF21A": -0.0574,
+        "GOLGB1": -0.0474,
+        "RPL7": 0.152,
+        "TTC17": -0.0826,
+        "RPLP2": 0.0937,
+        "ASH1L": -0.0616,
+        "LDHB": 0.0869,
+        "TRIP12": -0.0711,
+        "PGK1": 0.0958,
+        "NRIP1": -0.1115,
+        "RPS24": 0.0314,
+        "ATRX": -0.1129,
+        "RPL18": 0.1318,
+        "FLNA": 0.1072,
+        "EEF1G": 0.1203,
+        "RPL31": 0.0995,
+        "PAFAH1B1": -0.0578,
+        "RTN4": 0.1122,
+        "ZBTB20": -0.1294,
+        "RPL15": 0.0986,
+        "NAP1L1": 0.1269,
+        "MT-ND2": -0.1198,
+        "MT-CO3": -0.2915,
+        "GOSR1": -0.1091,
+        "HSPD1": 0.153,
+        "TAS2R14": -0.1115
+      },
+      "top_up_lfc": [
+        {
+          "gene": "HSPD1",
+          "lfc": 0.153,
+          "residual": 0.1095
+        },
+        {
+          "gene": "RPL7",
+          "lfc": 0.152,
+          "residual": 0.0998
+        },
+        {
+          "gene": "PPP1R15A",
+          "lfc": 0.1442,
+          "residual": 0.0
+        },
+        {
+          "gene": "MYH9",
+          "lfc": 0.142,
+          "residual": 0.0
+        },
+        {
+          "gene": "HSP90AB1",
+          "lfc": 0.1387,
+          "residual": 0.0
+        },
+        {
+          "gene": "UBA2",
+          "lfc": 0.1385,
+          "residual": 0.1144
+        },
+        {
+          "gene": "RPL18",
+          "lfc": 0.1318,
+          "residual": 0.0871
+        },
+        {
+          "gene": "NAP1L1",
+          "lfc": 0.1269,
+          "residual": 0.08
+        },
+        {
+          "gene": "NCL",
+          "lfc": 0.1238,
+          "residual": 0.0
+        },
+        {
+          "gene": "NPM1",
+          "lfc": 0.1219,
+          "residual": 0.0
+        },
+        {
+          "gene": "EEF1G",
+          "lfc": 0.1203,
+          "residual": 0.0672
+        },
+        {
+          "gene": "HSPA8",
+          "lfc": 0.114,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPS12",
+          "lfc": 0.114,
+          "residual": 0.0
+        },
+        {
+          "gene": "RTN4",
+          "lfc": 0.1122,
+          "residual": 0.105
+        },
+        {
+          "gene": "EEF2",
+          "lfc": 0.1108,
+          "residual": 0.0
+        },
+        {
+          "gene": "FLNA",
+          "lfc": 0.1072,
+          "residual": 0.0578
+        },
+        {
+          "gene": "RPL3",
+          "lfc": 0.1023,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPS3",
+          "lfc": 0.1,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL31",
+          "lfc": 0.0995,
+          "residual": 0.0821
+        },
+        {
+          "gene": "RPL15",
+          "lfc": 0.0986,
+          "residual": 0.0917
+        },
+        {
+          "gene": "PGK1",
+          "lfc": 0.0958,
+          "residual": 0.0899
+        },
+        {
+          "gene": "HNRNPA1",
+          "lfc": 0.0953,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPLP2",
+          "lfc": 0.0937,
+          "residual": 0.0741
+        },
+        {
+          "gene": "EEF1A1",
+          "lfc": 0.0899,
+          "residual": 0.0
+        },
+        {
+          "gene": "LDHB",
+          "lfc": 0.0869,
+          "residual": 0.0778
+        },
+        {
+          "gene": "TPM3",
+          "lfc": 0.0843,
+          "residual": 0.0
+        },
+        {
+          "gene": "HSP90AA1",
+          "lfc": 0.0816,
+          "residual": 0.0
+        },
+        {
+          "gene": "SET",
+          "lfc": 0.0806,
+          "residual": 0.0
+        },
+        {
+          "gene": "PLEC",
+          "lfc": 0.077,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL7A",
+          "lfc": 0.0762,
+          "residual": 0.0592
+        },
+        {
+          "gene": "EIF3A",
+          "lfc": 0.0709,
+          "residual": 0.0
+        },
+        {
+          "gene": "NFE2L1",
+          "lfc": 0.0692,
+          "residual": 0.0
+        },
+        {
+          "gene": "APLP2",
+          "lfc": 0.0676,
+          "residual": 0.0
+        },
+        {
+          "gene": "SPTBN1",
+          "lfc": 0.0661,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPS2",
+          "lfc": 0.065,
+          "residual": 0.0
+        },
+        {
+          "gene": "MYL6",
+          "lfc": 0.0648,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPS17",
+          "lfc": 0.0611,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL37A",
+          "lfc": 0.0605,
+          "residual": 0.0
+        },
+        {
+          "gene": "EIF4B",
+          "lfc": 0.0595,
+          "residual": 0.0
+        },
+        {
+          "gene": "HNRNPH1",
+          "lfc": 0.059,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL13A",
+          "lfc": 0.0589,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPS18",
+          "lfc": 0.0583,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT2A",
+          "lfc": 0.0578,
+          "residual": 0.0
+        },
+        {
+          "gene": "B2M",
+          "lfc": 0.0577,
+          "residual": 0.0
+        },
+        {
+          "gene": "TNIP1",
+          "lfc": 0.0555,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL23",
+          "lfc": 0.0552,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL26",
+          "lfc": 0.0551,
+          "residual": 0.0
+        },
+        {
+          "gene": "HNRNPA2B1",
+          "lfc": 0.0544,
+          "residual": 0.0
+        },
+        {
+          "gene": "ARRDC3",
+          "lfc": 0.0544,
+          "residual": 0.0
+        },
+        {
+          "gene": "HIVEP2",
+          "lfc": 0.0543,
+          "residual": 0.0
+        },
+        {
+          "gene": "OGA",
+          "lfc": 0.0543,
+          "residual": 0.0
+        },
+        {
+          "gene": "PSAP",
+          "lfc": 0.0539,
+          "residual": 0.0
+        },
+        {
+          "gene": "PNN",
+          "lfc": 0.0532,
+          "residual": 0.0
+        },
+        {
+          "gene": "HNRNPU",
+          "lfc": 0.0527,
+          "residual": 0.0
+        },
+        {
+          "gene": "SUPT5H",
+          "lfc": 0.052,
+          "residual": 0.0
+        },
+        {
+          "gene": "DSP",
+          "lfc": 0.0515,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ND6",
+          "lfc": 0.0508,
+          "residual": 0.0
+        },
+        {
+          "gene": "CHD2",
+          "lfc": 0.0506,
+          "residual": 0.0
+        }
+      ],
+      "top_down_lfc": [
+        {
+          "gene": "MT-CO3",
+          "lfc": -0.2915,
+          "residual": -0.089
+        },
+        {
+          "gene": "MT-ND1",
+          "lfc": -0.1685,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ATP6",
+          "lfc": -0.1499,
+          "residual": 0.0
+        },
+        {
+          "gene": "ZBTB20",
+          "lfc": -0.1294,
+          "residual": -0.0729
+        },
+        {
+          "gene": "ETNK1",
+          "lfc": -0.1285,
+          "residual": -0.123
+        },
+        {
+          "gene": "MT-CO1",
+          "lfc": -0.1219,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ND2",
+          "lfc": -0.1198,
+          "residual": -0.0982
+        },
+        {
+          "gene": "GAPDH",
+          "lfc": -0.115,
+          "residual": 0.0
+        },
+        {
+          "gene": "ATRX",
+          "lfc": -0.1129,
+          "residual": -0.0952
+        },
+        {
+          "gene": "NRIP1",
+          "lfc": -0.1115,
+          "residual": -0.1134
+        },
+        {
+          "gene": "TAS2R14",
+          "lfc": -0.1115,
+          "residual": -0.0645
+        },
+        {
+          "gene": "GOSR1",
+          "lfc": -0.1091,
+          "residual": -0.0832
+        },
+        {
+          "gene": "TMSB10",
+          "lfc": -0.0922,
+          "residual": 0.0
+        },
+        {
+          "gene": "TTC17",
+          "lfc": -0.0826,
+          "residual": -0.0707
+        },
+        {
+          "gene": "EGR1",
+          "lfc": -0.0825,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-CYB",
+          "lfc": -0.0781,
+          "residual": 0.0
+        },
+        {
+          "gene": "ACTB",
+          "lfc": -0.0779,
+          "residual": 0.0
+        },
+        {
+          "gene": "CAST",
+          "lfc": -0.0759,
+          "residual": -0.0731
+        },
+        {
+          "gene": "IGFBP3",
+          "lfc": -0.0732,
+          "residual": 0.0
+        },
+        {
+          "gene": "TRIP12",
+          "lfc": -0.0711,
+          "residual": -0.0659
+        },
+        {
+          "gene": "HMGA1",
+          "lfc": -0.0694,
+          "residual": 0.0
+        },
+        {
+          "gene": "PHLDA1",
+          "lfc": -0.0625,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ND4",
+          "lfc": -0.0617,
+          "residual": 0.0
+        },
+        {
+          "gene": "ASH1L",
+          "lfc": -0.0616,
+          "residual": -0.0397
+        },
+        {
+          "gene": "MAML2",
+          "lfc": -0.0608,
+          "residual": 0.0
+        },
+        {
+          "gene": "HMGA2",
+          "lfc": -0.0602,
+          "residual": 0.0
+        },
+        {
+          "gene": "ZMYND8",
+          "lfc": -0.0602,
+          "residual": 0.0
+        },
+        {
+          "gene": "GNB1",
+          "lfc": -0.0586,
+          "residual": 0.0
+        },
+        {
+          "gene": "PAFAH1B1",
+          "lfc": -0.0578,
+          "residual": -0.0541
+        },
+        {
+          "gene": "PHF21A",
+          "lfc": -0.0574,
+          "residual": -0.0492
+        },
+        {
+          "gene": "BACH1",
+          "lfc": -0.0548,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ND5",
+          "lfc": -0.0533,
+          "residual": 0.0
+        },
+        {
+          "gene": "SCD",
+          "lfc": -0.0532,
+          "residual": 0.0
+        },
+        {
+          "gene": "CCND1",
+          "lfc": -0.0528,
+          "residual": 0.0
+        },
+        {
+          "gene": "FN1",
+          "lfc": -0.0511,
+          "residual": 0.0
+        },
+        {
+          "gene": "ACTG1",
+          "lfc": -0.0511,
+          "residual": 0.0
+        },
+        {
+          "gene": "VCL",
+          "lfc": -0.0503,
+          "residual": 0.0
+        },
+        {
+          "gene": "DIAPH2",
+          "lfc": -0.0502,
+          "residual": 0.0
+        }
+      ],
+      "baseline_top_genes": [
+        {
+          "gene": "SERPINE1",
+          "expr": 2.017
+        },
+        {
+          "gene": "FNDC3B",
+          "expr": 1.7062
+        },
+        {
+          "gene": "NDRG1",
+          "expr": 1.5421
+        },
+        {
+          "gene": "GAPDH",
+          "expr": 1.5175
+        },
+        {
+          "gene": "MDM2",
+          "expr": 1.4576
+        },
+        {
+          "gene": "MT-ND4",
+          "expr": 1.4576
+        },
+        {
+          "gene": "ANXA2",
+          "expr": 1.3939
+        },
+        {
+          "gene": "SPTBN1",
+          "expr": 1.3749
+        },
+        {
+          "gene": "PDE4D",
+          "expr": 1.3259
+        },
+        {
+          "gene": "SMAD3",
+          "expr": 1.3158
+        },
+        {
+          "gene": "CA12",
+          "expr": 1.3055
+        },
+        {
+          "gene": "ITGB1",
+          "expr": 1.3055
+        },
+        {
+          "gene": "MYO1E",
+          "expr": 1.2848
+        },
+        {
+          "gene": "PTK2",
+          "expr": 1.242
+        },
+        {
+          "gene": "FTL",
+          "expr": 1.231
+        },
+        {
+          "gene": "SPAG9",
+          "expr": 1.231
+        },
+        {
+          "gene": "GOLGA4",
+          "expr": 1.2198
+        },
+        {
+          "gene": "MT-ND5",
+          "expr": 1.2086
+        },
+        {
+          "gene": "USP34",
+          "expr": 1.1857
+        },
+        {
+          "gene": "CHD2",
+          "expr": 1.1623
+        },
+        {
+          "gene": "TMSB10",
+          "expr": 1.1623
+        },
+        {
+          "gene": "BIRC6",
+          "expr": 1.1261
+        },
+        {
+          "gene": "FMNL2",
+          "expr": 1.1261
+        },
+        {
+          "gene": "PABPC1",
+          "expr": 1.1012
+        },
+        {
+          "gene": "GBE1",
+          "expr": 1.1012
+        },
+        {
+          "gene": "ACTG1",
+          "expr": 1.0885
+        },
+        {
+          "gene": "MT-CO1",
+          "expr": 1.0627
+        },
+        {
+          "gene": "SOD2",
+          "expr": 1.0627
+        },
+        {
+          "gene": "GRB10",
+          "expr": 1.0495
+        },
+        {
+          "gene": "HELZ",
+          "expr": 1.0495
+        },
+        {
+          "gene": "PARD3",
+          "expr": 1.0495
+        },
+        {
+          "gene": "PTPRJ",
+          "expr": 1.0495
+        },
+        {
+          "gene": "RAB1A",
+          "expr": 1.0362
+        },
+        {
+          "gene": "KANSL1",
+          "expr": 1.0362
+        },
+        {
+          "gene": "EIF1",
+          "expr": 1.0362
+        },
+        {
+          "gene": "NAV2",
+          "expr": 1.0362
+        },
+        {
+          "gene": "KDM3A",
+          "expr": 1.0226
+        },
+        {
+          "gene": "ARHGAP26",
+          "expr": 1.0089
+        },
+        {
+          "gene": "TRPM7",
+          "expr": 1.0089
+        },
+        {
+          "gene": "FTH1",
+          "expr": 0.995
+        }
+      ]
+    },
+    {
+      "perturbation_id": "Dexamethasone_1uM",
+      "dataset": "tahoe",
+      "cell_id": "95_006_105-lib_1873",
+      "k_source": 250,
+      "input_tokens": 1143,
+      "generated_tokens": 60,
+      "elapsed_s": 79.8,
+      "tok_per_s": 0.75,
+      "raw_residual_text": "+PLEC -FBXL2 +AHNAK -NFAT5 +LTBP4 -STRN3 +AHNAK2 -ETNK1 +PFKFB3 -ZFAND6 +BCL2L1 -ARIH1 +MYH9 -ATP2B1 +ARHGEF1 -RICTOR +GPI -PAFAH1B1 +PTPRF -MORF4L2 +FLNA -CNOT2 +CRTAC1 -TMSB10 +RPH3AL -RBM39 +MINK1 -ITGB1 +EHBP1L1 -FTH1",
+      "residual_up_genes": [
+        "PLEC",
+        "AHNAK",
+        "LTBP4",
+        "AHNAK2",
+        "PFKFB3",
+        "BCL2L1",
+        "MYH9",
+        "ARHGEF1",
+        "GPI",
+        "PTPRF",
+        "FLNA",
+        "CRTAC1",
+        "RPH3AL",
+        "MINK1",
+        "EHBP1L1"
+      ],
+      "residual_down_genes": [
+        "FBXL2",
+        "NFAT5",
+        "STRN3",
+        "ETNK1",
+        "ZFAND6",
+        "ARIH1",
+        "ATP2B1",
+        "RICTOR",
+        "PAFAH1B1",
+        "MORF4L2",
+        "CNOT2",
+        "TMSB10",
+        "RBM39",
+        "ITGB1",
+        "FTH1"
+      ],
+      "residual_delta": {
+        "PFKFB3": 0.0886,
+        "ARHGEF1": 0.0712,
+        "PLEC": 0.1085,
+        "ETNK1": -0.1082,
+        "FTH1": -0.066,
+        "TMSB10": -0.0865,
+        "RPH3AL": 0.0564,
+        "ATP2B1": -0.0817,
+        "CRTAC1": 0.0577,
+        "ITGB1": -0.0921,
+        "MYH9": 0.0924,
+        "NFAT5": -0.1197,
+        "STRN3": -0.1126,
+        "BCL2L1": 0.0934,
+        "FBXL2": -0.1108,
+        "FLNA": 0.0714,
+        "ZFAND6": -0.0996,
+        "CNOT2": -0.063,
+        "PAFAH1B1": -0.0804,
+        "PTPRF": 0.0764,
+        "AHNAK": 0.1075,
+        "RBM39": -0.0568,
+        "LTBP4": 0.094,
+        "RICTOR": -0.0992,
+        "MINK1": 0.061,
+        "GPI": 0.0833,
+        "AHNAK2": 0.0884,
+        "EHBP1L1": 0.0506,
+        "MORF4L2": -0.0697,
+        "ARIH1": -0.1085
+      },
+      "residual_lfc": {
+        "PFKFB3": 0.1116,
+        "ARHGEF1": 0.0773,
+        "PLEC": 0.1855,
+        "ETNK1": -0.1137,
+        "FTH1": -0.056,
+        "TMSB10": -0.1787,
+        "RPH3AL": 0.0533,
+        "ATP2B1": -0.0588,
+        "CRTAC1": 0.0561,
+        "ITGB1": -0.0825,
+        "MYH9": 0.2344,
+        "NFAT5": -0.1197,
+        "STRN3": -0.1253,
+        "BCL2L1": 0.0949,
+        "FBXL2": -0.1329,
+        "FLNA": 0.1208,
+        "ZFAND6": -0.1023,
+        "CNOT2": -0.0938,
+        "PAFAH1B1": -0.0842,
+        "PTPRF": 0.0828,
+        "AHNAK": 0.1012,
+        "RBM39": -0.0441,
+        "LTBP4": 0.0907,
+        "RICTOR": -0.1155,
+        "MINK1": 0.0794,
+        "GPI": 0.0719,
+        "AHNAK2": 0.1032,
+        "EHBP1L1": 0.0776,
+        "MORF4L2": -0.0787,
+        "ARIH1": -0.1107
+      },
+      "top_up_lfc": [
+        {
+          "gene": "MYH9",
+          "lfc": 0.2344,
+          "residual": 0.0924
+        },
+        {
+          "gene": "PLEC",
+          "lfc": 0.1855,
+          "residual": 0.1085
+        },
+        {
+          "gene": "PPP1R15A",
+          "lfc": 0.1442,
+          "residual": 0.0
+        },
+        {
+          "gene": "HSP90AB1",
+          "lfc": 0.1387,
+          "residual": 0.0
+        },
+        {
+          "gene": "NCL",
+          "lfc": 0.1238,
+          "residual": 0.0
+        },
+        {
+          "gene": "NPM1",
+          "lfc": 0.1219,
+          "residual": 0.0
+        },
+        {
+          "gene": "FLNA",
+          "lfc": 0.1208,
+          "residual": 0.0714
+        },
+        {
+          "gene": "HSPA8",
+          "lfc": 0.114,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPS12",
+          "lfc": 0.114,
+          "residual": 0.0
+        },
+        {
+          "gene": "PFKFB3",
+          "lfc": 0.1116,
+          "residual": 0.0886
+        },
+        {
+          "gene": "EEF2",
+          "lfc": 0.1108,
+          "residual": 0.0
+        },
+        {
+          "gene": "AHNAK2",
+          "lfc": 0.1032,
+          "residual": 0.0884
+        },
+        {
+          "gene": "RPL3",
+          "lfc": 0.1023,
+          "residual": 0.0
+        },
+        {
+          "gene": "AHNAK",
+          "lfc": 0.1012,
+          "residual": 0.1075
+        },
+        {
+          "gene": "RPS3",
+          "lfc": 0.1,
+          "residual": 0.0
+        },
+        {
+          "gene": "HNRNPA1",
+          "lfc": 0.0953,
+          "residual": 0.0
+        },
+        {
+          "gene": "BCL2L1",
+          "lfc": 0.0949,
+          "residual": 0.0934
+        },
+        {
+          "gene": "LTBP4",
+          "lfc": 0.0907,
+          "residual": 0.094
+        },
+        {
+          "gene": "EEF1A1",
+          "lfc": 0.0899,
+          "residual": 0.0
+        },
+        {
+          "gene": "TPM3",
+          "lfc": 0.0843,
+          "residual": 0.0
+        },
+        {
+          "gene": "PTPRF",
+          "lfc": 0.0828,
+          "residual": 0.0764
+        },
+        {
+          "gene": "HSP90AA1",
+          "lfc": 0.0816,
+          "residual": 0.0
+        },
+        {
+          "gene": "SET",
+          "lfc": 0.0806,
+          "residual": 0.0
+        },
+        {
+          "gene": "MINK1",
+          "lfc": 0.0794,
+          "residual": 0.061
+        },
+        {
+          "gene": "EHBP1L1",
+          "lfc": 0.0776,
+          "residual": 0.0506
+        },
+        {
+          "gene": "ARHGEF1",
+          "lfc": 0.0773,
+          "residual": 0.0712
+        },
+        {
+          "gene": "GPI",
+          "lfc": 0.0719,
+          "residual": 0.0833
+        },
+        {
+          "gene": "EIF3A",
+          "lfc": 0.0709,
+          "residual": 0.0
+        },
+        {
+          "gene": "NFE2L1",
+          "lfc": 0.0692,
+          "residual": 0.0
+        },
+        {
+          "gene": "APLP2",
+          "lfc": 0.0676,
+          "residual": 0.0
+        },
+        {
+          "gene": "SPTBN1",
+          "lfc": 0.0661,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPS2",
+          "lfc": 0.065,
+          "residual": 0.0
+        },
+        {
+          "gene": "MYL6",
+          "lfc": 0.0648,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPS17",
+          "lfc": 0.0611,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL37A",
+          "lfc": 0.0605,
+          "residual": 0.0
+        },
+        {
+          "gene": "EIF4B",
+          "lfc": 0.0595,
+          "residual": 0.0
+        },
+        {
+          "gene": "HNRNPH1",
+          "lfc": 0.059,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL13A",
+          "lfc": 0.0589,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPS18",
+          "lfc": 0.0583,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT2A",
+          "lfc": 0.0578,
+          "residual": 0.0
+        },
+        {
+          "gene": "B2M",
+          "lfc": 0.0577,
+          "residual": 0.0
+        },
+        {
+          "gene": "CRTAC1",
+          "lfc": 0.0561,
+          "residual": 0.0577
+        },
+        {
+          "gene": "TNIP1",
+          "lfc": 0.0555,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL23",
+          "lfc": 0.0552,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL26",
+          "lfc": 0.0551,
+          "residual": 0.0
+        },
+        {
+          "gene": "HNRNPA2B1",
+          "lfc": 0.0544,
+          "residual": 0.0
+        },
+        {
+          "gene": "ARRDC3",
+          "lfc": 0.0544,
+          "residual": 0.0
+        },
+        {
+          "gene": "HIVEP2",
+          "lfc": 0.0543,
+          "residual": 0.0
+        },
+        {
+          "gene": "OGA",
+          "lfc": 0.0543,
+          "residual": 0.0
+        },
+        {
+          "gene": "PSAP",
+          "lfc": 0.0539,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPH3AL",
+          "lfc": 0.0533,
+          "residual": 0.0564
+        },
+        {
+          "gene": "PNN",
+          "lfc": 0.0532,
+          "residual": 0.0
+        },
+        {
+          "gene": "EEF1G",
+          "lfc": 0.053,
+          "residual": 0.0
+        },
+        {
+          "gene": "HNRNPU",
+          "lfc": 0.0527,
+          "residual": 0.0
+        },
+        {
+          "gene": "RPL7",
+          "lfc": 0.0522,
+          "residual": 0.0
+        },
+        {
+          "gene": "SUPT5H",
+          "lfc": 0.052,
+          "residual": 0.0
+        },
+        {
+          "gene": "DSP",
+          "lfc": 0.0515,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ND6",
+          "lfc": 0.0508,
+          "residual": 0.0
+        },
+        {
+          "gene": "CHD2",
+          "lfc": 0.0506,
+          "residual": 0.0
+        }
+      ],
+      "top_down_lfc": [
+        {
+          "gene": "MT-CO3",
+          "lfc": -0.2026,
+          "residual": 0.0
+        },
+        {
+          "gene": "TMSB10",
+          "lfc": -0.1787,
+          "residual": -0.0865
+        },
+        {
+          "gene": "MT-ND1",
+          "lfc": -0.1685,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ATP6",
+          "lfc": -0.1499,
+          "residual": 0.0
+        },
+        {
+          "gene": "FBXL2",
+          "lfc": -0.1329,
+          "residual": -0.1108
+        },
+        {
+          "gene": "STRN3",
+          "lfc": -0.1253,
+          "residual": -0.1126
+        },
+        {
+          "gene": "MT-CO1",
+          "lfc": -0.1219,
+          "residual": 0.0
+        },
+        {
+          "gene": "NFAT5",
+          "lfc": -0.1197,
+          "residual": -0.1197
+        },
+        {
+          "gene": "RICTOR",
+          "lfc": -0.1155,
+          "residual": -0.0992
+        },
+        {
+          "gene": "GAPDH",
+          "lfc": -0.115,
+          "residual": 0.0
+        },
+        {
+          "gene": "ETNK1",
+          "lfc": -0.1137,
+          "residual": -0.1082
+        },
+        {
+          "gene": "ARIH1",
+          "lfc": -0.1107,
+          "residual": -0.1085
+        },
+        {
+          "gene": "ZFAND6",
+          "lfc": -0.1023,
+          "residual": -0.0996
+        },
+        {
+          "gene": "CNOT2",
+          "lfc": -0.0938,
+          "residual": -0.063
+        },
+        {
+          "gene": "PAFAH1B1",
+          "lfc": -0.0842,
+          "residual": -0.0804
+        },
+        {
+          "gene": "EGR1",
+          "lfc": -0.0825,
+          "residual": 0.0
+        },
+        {
+          "gene": "ITGB1",
+          "lfc": -0.0825,
+          "residual": -0.0921
+        },
+        {
+          "gene": "MORF4L2",
+          "lfc": -0.0787,
+          "residual": -0.0697
+        },
+        {
+          "gene": "MT-CYB",
+          "lfc": -0.0781,
+          "residual": 0.0
+        },
+        {
+          "gene": "ACTB",
+          "lfc": -0.0779,
+          "residual": 0.0
+        },
+        {
+          "gene": "IGFBP3",
+          "lfc": -0.0732,
+          "residual": 0.0
+        },
+        {
+          "gene": "HMGA1",
+          "lfc": -0.0694,
+          "residual": 0.0
+        },
+        {
+          "gene": "PHLDA1",
+          "lfc": -0.0625,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ND4",
+          "lfc": -0.0617,
+          "residual": 0.0
+        },
+        {
+          "gene": "MAML2",
+          "lfc": -0.0608,
+          "residual": 0.0
+        },
+        {
+          "gene": "HMGA2",
+          "lfc": -0.0602,
+          "residual": 0.0
+        },
+        {
+          "gene": "ZMYND8",
+          "lfc": -0.0602,
+          "residual": 0.0
+        },
+        {
+          "gene": "ATP2B1",
+          "lfc": -0.0588,
+          "residual": -0.0817
+        },
+        {
+          "gene": "GNB1",
+          "lfc": -0.0586,
+          "residual": 0.0
+        },
+        {
+          "gene": "ZBTB20",
+          "lfc": -0.0564,
+          "residual": 0.0
+        },
+        {
+          "gene": "FTH1",
+          "lfc": -0.056,
+          "residual": -0.066
+        },
+        {
+          "gene": "BACH1",
+          "lfc": -0.0548,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ND5",
+          "lfc": -0.0533,
+          "residual": 0.0
+        },
+        {
+          "gene": "SCD",
+          "lfc": -0.0532,
+          "residual": 0.0
+        },
+        {
+          "gene": "CCND1",
+          "lfc": -0.0528,
+          "residual": 0.0
+        },
+        {
+          "gene": "FN1",
+          "lfc": -0.0511,
+          "residual": 0.0
+        },
+        {
+          "gene": "ACTG1",
+          "lfc": -0.0511,
+          "residual": 0.0
+        },
+        {
+          "gene": "VCL",
+          "lfc": -0.0503,
+          "residual": 0.0
+        },
+        {
+          "gene": "DIAPH2",
+          "lfc": -0.0502,
+          "residual": 0.0
+        }
+      ],
+      "baseline_top_genes": [
+        {
+          "gene": "SERPINE1",
+          "expr": 2.017
+        },
+        {
+          "gene": "FNDC3B",
+          "expr": 1.7062
+        },
+        {
+          "gene": "NDRG1",
+          "expr": 1.5421
+        },
+        {
+          "gene": "GAPDH",
+          "expr": 1.5175
+        },
+        {
+          "gene": "MDM2",
+          "expr": 1.4576
+        },
+        {
+          "gene": "MT-ND4",
+          "expr": 1.4576
+        },
+        {
+          "gene": "ANXA2",
+          "expr": 1.3939
+        },
+        {
+          "gene": "SPTBN1",
+          "expr": 1.3749
+        },
+        {
+          "gene": "PDE4D",
+          "expr": 1.3259
+        },
+        {
+          "gene": "SMAD3",
+          "expr": 1.3158
+        },
+        {
+          "gene": "CA12",
+          "expr": 1.3055
+        },
+        {
+          "gene": "ITGB1",
+          "expr": 1.3055
+        },
+        {
+          "gene": "MYO1E",
+          "expr": 1.2848
+        },
+        {
+          "gene": "PTK2",
+          "expr": 1.242
+        },
+        {
+          "gene": "FTL",
+          "expr": 1.231
+        },
+        {
+          "gene": "SPAG9",
+          "expr": 1.231
+        },
+        {
+          "gene": "GOLGA4",
+          "expr": 1.2198
+        },
+        {
+          "gene": "MT-ND5",
+          "expr": 1.2086
+        },
+        {
+          "gene": "USP34",
+          "expr": 1.1857
+        },
+        {
+          "gene": "CHD2",
+          "expr": 1.1623
+        },
+        {
+          "gene": "TMSB10",
+          "expr": 1.1623
+        },
+        {
+          "gene": "BIRC6",
+          "expr": 1.1261
+        },
+        {
+          "gene": "FMNL2",
+          "expr": 1.1261
+        },
+        {
+          "gene": "PABPC1",
+          "expr": 1.1012
+        },
+        {
+          "gene": "GBE1",
+          "expr": 1.1012
+        },
+        {
+          "gene": "ACTG1",
+          "expr": 1.0885
+        },
+        {
+          "gene": "MT-CO1",
+          "expr": 1.0627
+        },
+        {
+          "gene": "SOD2",
+          "expr": 1.0627
+        },
+        {
+          "gene": "GRB10",
+          "expr": 1.0495
+        },
+        {
+          "gene": "HELZ",
+          "expr": 1.0495
+        },
+        {
+          "gene": "PARD3",
+          "expr": 1.0495
+        },
+        {
+          "gene": "PTPRJ",
+          "expr": 1.0495
+        },
+        {
+          "gene": "RAB1A",
+          "expr": 1.0362
+        },
+        {
+          "gene": "KANSL1",
+          "expr": 1.0362
+        },
+        {
+          "gene": "EIF1",
+          "expr": 1.0362
+        },
+        {
+          "gene": "NAV2",
+          "expr": 1.0362
+        },
+        {
+          "gene": "KDM3A",
+          "expr": 1.0226
+        },
+        {
+          "gene": "ARHGAP26",
+          "expr": 1.0089
+        },
+        {
+          "gene": "TRPM7",
+          "expr": 1.0089
+        },
+        {
+          "gene": "FTH1",
+          "expr": 0.995
+        }
+      ]
+    },
+    {
+      "perturbation_id": "CRISPR_KD_MAP2K1",
+      "dataset": "k562",
+      "cell_id": "GGGACCTGTCATGGCC-1",
+      "k_source": 250,
+      "input_tokens": 1599,
+      "generated_tokens": 60,
+      "elapsed_s": 89.9,
+      "tok_per_s": 0.67,
+      "raw_residual_text": "+ATF4 -MRPL41 +SHMT2 -ANP32A +DDIT4 -PAICS +PHGDH -H1-2 +CCPG1 -TCP1 +MTHFD2 -ACAT2 +MAP1B -TBCA +ERP29 -TOMM40 +TRIB3 -CENPX +PPDPF -APOE +DDIT3 -GFM1 +ANXA3 -HK1 +IGFBP2 -SRSF2 +COLGALT2 -PHB1 +EIF1 -ATP5MC1",
+      "residual_up_genes": [
+        "ATF4",
+        "SHMT2",
+        "DDIT4",
+        "PHGDH",
+        "CCPG1",
+        "MTHFD2",
+        "MAP1B",
+        "ERP29",
+        "TRIB3",
+        "PPDPF",
+        "DDIT3",
+        "ANXA3",
+        "IGFBP2",
+        "COLGALT2",
+        "EIF1"
+      ],
+      "residual_down_genes": [
+        "MRPL41",
+        "ANP32A",
+        "PAICS",
+        "H1-2",
+        "TCP1",
+        "ACAT2",
+        "TBCA",
+        "TOMM40",
+        "CENPX",
+        "APOE",
+        "GFM1",
+        "HK1",
+        "SRSF2",
+        "PHB1",
+        "ATP5MC1"
+      ],
+      "residual_delta": {
+        "MRPL41": 0.0254,
+        "TCP1": 0.0975,
+        "H1-2": 0.0873,
+        "MTHFD2": -0.1251,
+        "TBCA": 0.1113,
+        "ANP32A": 0.0455,
+        "EIF1": -0.142,
+        "HK1": 0.1586,
+        "SHMT2": -0.0767,
+        "GFM1": 0.0069,
+        "TOMM40": 0.1249,
+        "ANXA3": -0.1017,
+        "PHB1": 0.1495,
+        "TRIB3": -0.1069,
+        "DDIT3": -0.116,
+        "CENPX": 0.1321,
+        "IGFBP2": -0.1111,
+        "ATF4": -0.1085,
+        "ERP29": -0.1269,
+        "COLGALT2": -0.062,
+        "ATP5MC1": 0.1545,
+        "APOE": 0.1187,
+        "DDIT4": -0.0601,
+        "ACAT2": 0.0865,
+        "SRSF2": 0.1482,
+        "PHGDH": -0.1015,
+        "MAP1B": -0.0922,
+        "CCPG1": -0.0922,
+        "PPDPF": -0.1353,
+        "PAICS": 0.0591
+      },
+      "residual_lfc": {
+        "MRPL41": -0.0626,
+        "TCP1": -0.0246,
+        "H1-2": -0.0395,
+        "MTHFD2": -0.1545,
+        "TBCA": -0.0044,
+        "ANP32A": -0.0116,
+        "EIF1": -0.0462,
+        "HK1": 0.0068,
+        "SHMT2": -0.0923,
+        "GFM1": 0.0069,
+        "TOMM40": 0.0121,
+        "ANXA3": -0.0347,
+        "PHB1": 0.007,
+        "TRIB3": -0.062,
+        "DDIT3": 0.0911,
+        "CENPX": -0.0259,
+        "IGFBP2": -0.0306,
+        "ATF4": -0.0661,
+        "ERP29": -0.1892,
+        "COLGALT2": 0.0051,
+        "ATP5MC1": 0.0256,
+        "APOE": 0.2246,
+        "DDIT4": 0.008,
+        "ACAT2": -0.0192,
+        "SRSF2": 0.0095,
+        "PHGDH": -0.0627,
+        "MAP1B": -0.0634,
+        "CCPG1": 0.0076,
+        "PPDPF": -0.0676,
+        "PAICS": -0.0947
+      },
+      "top_up_lfc": [
+        {
+          "gene": "TXNIP",
+          "lfc": 0.3023,
+          "residual": 0.0
+        },
+        {
+          "gene": "BTG1",
+          "lfc": 0.2928,
+          "residual": 0.0
+        },
+        {
+          "gene": "SH3BGRL3",
+          "lfc": 0.2332,
+          "residual": 0.0
+        },
+        {
+          "gene": "APOE",
+          "lfc": 0.2246,
+          "residual": 0.1187
+        },
+        {
+          "gene": "BTG2",
+          "lfc": 0.2019,
+          "residual": 0.0
+        },
+        {
+          "gene": "LGALS1",
+          "lfc": 0.1888,
+          "residual": 0.0
+        },
+        {
+          "gene": "PSAP",
+          "lfc": 0.1768,
+          "residual": 0.0
+        },
+        {
+          "gene": "SLC3A2",
+          "lfc": 0.1653,
+          "residual": 0.0
+        },
+        {
+          "gene": "ALAS2",
+          "lfc": 0.1606,
+          "residual": 0.0
+        },
+        {
+          "gene": "CD63",
+          "lfc": 0.1589,
+          "residual": 0.0
+        },
+        {
+          "gene": "MDK",
+          "lfc": 0.1589,
+          "residual": 0.0
+        },
+        {
+          "gene": "FTH1",
+          "lfc": 0.1571,
+          "residual": 0.0
+        },
+        {
+          "gene": "HBZ",
+          "lfc": 0.1569,
+          "residual": 0.0
+        },
+        {
+          "gene": "S100A11",
+          "lfc": 0.1535,
+          "residual": 0.0
+        },
+        {
+          "gene": "S100A13",
+          "lfc": 0.1509,
+          "residual": 0.0
+        },
+        {
+          "gene": "TSC22D1",
+          "lfc": 0.1488,
+          "residual": 0.0
+        },
+        {
+          "gene": "PPP1R15A",
+          "lfc": 0.1485,
+          "residual": 0.0
+        },
+        {
+          "gene": "SAT1",
+          "lfc": 0.1444,
+          "residual": 0.0
+        },
+        {
+          "gene": "CTSL",
+          "lfc": 0.1428,
+          "residual": 0.0
+        },
+        {
+          "gene": "UBE2H",
+          "lfc": 0.1403,
+          "residual": 0.0
+        },
+        {
+          "gene": "CPEB4",
+          "lfc": 0.1385,
+          "residual": 0.0
+        },
+        {
+          "gene": "TMEM59",
+          "lfc": 0.1374,
+          "residual": 0.0
+        },
+        {
+          "gene": "GYPB",
+          "lfc": 0.1339,
+          "residual": 0.0
+        },
+        {
+          "gene": "TUBA1A",
+          "lfc": 0.1334,
+          "residual": 0.0
+        },
+        {
+          "gene": "JUN",
+          "lfc": 0.1327,
+          "residual": 0.0
+        },
+        {
+          "gene": "ACSM3",
+          "lfc": 0.1324,
+          "residual": 0.0
+        },
+        {
+          "gene": "GDF15",
+          "lfc": 0.1316,
+          "residual": 0.0
+        },
+        {
+          "gene": "SOCS2",
+          "lfc": 0.1309,
+          "residual": 0.0
+        },
+        {
+          "gene": "CBX5",
+          "lfc": 0.1309,
+          "residual": 0.0
+        },
+        {
+          "gene": "GABARAP",
+          "lfc": 0.129,
+          "residual": 0.0
+        },
+        {
+          "gene": "TAX1BP1",
+          "lfc": 0.1271,
+          "residual": 0.0
+        },
+        {
+          "gene": "ASAH1",
+          "lfc": 0.1267,
+          "residual": 0.0
+        },
+        {
+          "gene": "TIMP1",
+          "lfc": 0.1264,
+          "residual": 0.0
+        },
+        {
+          "gene": "TOX4",
+          "lfc": 0.1254,
+          "residual": 0.0
+        },
+        {
+          "gene": "PTTG1IP",
+          "lfc": 0.1249,
+          "residual": 0.0
+        },
+        {
+          "gene": "FAM83A",
+          "lfc": 0.1243,
+          "residual": 0.0
+        },
+        {
+          "gene": "CLCA1",
+          "lfc": 0.1234,
+          "residual": 0.0
+        },
+        {
+          "gene": "SDCBP",
+          "lfc": 0.1232,
+          "residual": 0.0
+        },
+        {
+          "gene": "RHOC",
+          "lfc": 0.1222,
+          "residual": 0.0
+        },
+        {
+          "gene": "TCF4",
+          "lfc": 0.1203,
+          "residual": 0.0
+        },
+        {
+          "gene": "TNRC6B",
+          "lfc": 0.1194,
+          "residual": 0.0
+        },
+        {
+          "gene": "TRAPPC6A",
+          "lfc": 0.1193,
+          "residual": 0.0
+        },
+        {
+          "gene": "IRF2BP2",
+          "lfc": 0.1183,
+          "residual": 0.0
+        },
+        {
+          "gene": "SNAP29",
+          "lfc": 0.1181,
+          "residual": 0.0
+        },
+        {
+          "gene": "SLC7A8",
+          "lfc": 0.1172,
+          "residual": 0.0
+        },
+        {
+          "gene": "BSDC1",
+          "lfc": 0.1169,
+          "residual": 0.0
+        },
+        {
+          "gene": "RB1CC1",
+          "lfc": 0.1163,
+          "residual": 0.0
+        },
+        {
+          "gene": "RGS16",
+          "lfc": 0.1154,
+          "residual": 0.0
+        },
+        {
+          "gene": "ERV3-1",
+          "lfc": 0.1139,
+          "residual": 0.0
+        },
+        {
+          "gene": "KRT8",
+          "lfc": 0.1108,
+          "residual": 0.0
+        },
+        {
+          "gene": "UBE2L6",
+          "lfc": 0.1101,
+          "residual": 0.0
+        },
+        {
+          "gene": "PLD3",
+          "lfc": 0.11,
+          "residual": 0.0
+        },
+        {
+          "gene": "TAF7",
+          "lfc": 0.1093,
+          "residual": 0.0
+        },
+        {
+          "gene": "KDM5B",
+          "lfc": 0.1092,
+          "residual": 0.0
+        },
+        {
+          "gene": "SAMSN1",
+          "lfc": 0.1072,
+          "residual": 0.0
+        },
+        {
+          "gene": "SH3GLB1",
+          "lfc": 0.1066,
+          "residual": 0.0
+        },
+        {
+          "gene": "AKIRIN1",
+          "lfc": 0.1063,
+          "residual": 0.0
+        },
+        {
+          "gene": "ITM2B",
+          "lfc": 0.1058,
+          "residual": 0.0
+        },
+        {
+          "gene": "GRN",
+          "lfc": 0.1052,
+          "residual": 0.0
+        },
+        {
+          "gene": "SOCS1",
+          "lfc": 0.105,
+          "residual": 0.0
+        }
+      ],
+      "top_down_lfc": [
+        {
+          "gene": "PTMA",
+          "lfc": -0.2598,
+          "residual": 0.0
+        },
+        {
+          "gene": "HSPE1",
+          "lfc": -0.2364,
+          "residual": 0.0
+        },
+        {
+          "gene": "HSPA8",
+          "lfc": -0.2264,
+          "residual": 0.0
+        },
+        {
+          "gene": "HSPD1",
+          "lfc": -0.2197,
+          "residual": 0.0
+        },
+        {
+          "gene": "FABP5",
+          "lfc": -0.2088,
+          "residual": 0.0
+        },
+        {
+          "gene": "NCL",
+          "lfc": -0.2017,
+          "residual": 0.0
+        },
+        {
+          "gene": "H1-5",
+          "lfc": -0.1916,
+          "residual": 0.0
+        },
+        {
+          "gene": "FKBP4",
+          "lfc": -0.1913,
+          "residual": 0.0
+        },
+        {
+          "gene": "H2AZ1",
+          "lfc": -0.1909,
+          "residual": 0.0
+        },
+        {
+          "gene": "C1QBP",
+          "lfc": -0.1903,
+          "residual": 0.0
+        },
+        {
+          "gene": "ERP29",
+          "lfc": -0.1892,
+          "residual": -0.1269
+        },
+        {
+          "gene": "NPM1",
+          "lfc": -0.1856,
+          "residual": 0.0
+        },
+        {
+          "gene": "CHCHD10",
+          "lfc": -0.1856,
+          "residual": 0.0
+        },
+        {
+          "gene": "GAL",
+          "lfc": -0.1818,
+          "residual": 0.0
+        },
+        {
+          "gene": "MIF",
+          "lfc": -0.1767,
+          "residual": 0.0
+        },
+        {
+          "gene": "SLC39A3",
+          "lfc": -0.1741,
+          "residual": 0.0
+        },
+        {
+          "gene": "ATP5F1D",
+          "lfc": -0.174,
+          "residual": 0.0
+        },
+        {
+          "gene": "NME1",
+          "lfc": -0.1719,
+          "residual": 0.0
+        },
+        {
+          "gene": "GP1BB",
+          "lfc": -0.1705,
+          "residual": 0.0
+        },
+        {
+          "gene": "TFRC",
+          "lfc": -0.1678,
+          "residual": 0.0
+        },
+        {
+          "gene": "PRKAR2B",
+          "lfc": -0.1654,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ND6",
+          "lfc": -0.165,
+          "residual": 0.0
+        },
+        {
+          "gene": "PHB2",
+          "lfc": -0.1648,
+          "residual": 0.0
+        },
+        {
+          "gene": "H1-3",
+          "lfc": -0.1646,
+          "residual": 0.0
+        },
+        {
+          "gene": "ODC1",
+          "lfc": -0.1627,
+          "residual": 0.0
+        },
+        {
+          "gene": "NOLC1",
+          "lfc": -0.162,
+          "residual": 0.0
+        },
+        {
+          "gene": "RANBP1",
+          "lfc": -0.1613,
+          "residual": 0.0
+        },
+        {
+          "gene": "ANP32B",
+          "lfc": -0.1608,
+          "residual": 0.0
+        },
+        {
+          "gene": "IPO5",
+          "lfc": -0.1597,
+          "residual": 0.0
+        },
+        {
+          "gene": "MT-ND4L",
+          "lfc": -0.1574,
+          "residual": 0.0
+        },
+        {
+          "gene": "VDAC1",
+          "lfc": -0.1574,
+          "residual": 0.0
+        },
+        {
+          "gene": "MDN1",
+          "lfc": -0.1556,
+          "residual": 0.0
+        },
+        {
+          "gene": "MTHFD2",
+          "lfc": -0.1545,
+          "residual": -0.1251
+        },
+        {
+          "gene": "SRM",
+          "lfc": -0.1543,
+          "residual": 0.0
+        },
+        {
+          "gene": "GAPDH",
+          "lfc": -0.1528,
+          "residual": 0.0
+        },
+        {
+          "gene": "SERBP1",
+          "lfc": -0.1505,
+          "residual": 0.0
+        },
+        {
+          "gene": "ENO1",
+          "lfc": -0.1503,
+          "residual": 0.0
+        },
+        {
+          "gene": "MRPL12",
+          "lfc": -0.1495,
+          "residual": 0.0
+        },
+        {
+          "gene": "EIF4G1",
+          "lfc": -0.1494,
+          "residual": 0.0
+        },
+        {
+          "gene": "HMGB1",
+          "lfc": -0.1492,
+          "residual": 0.0
+        },
+        {
+          "gene": "PPA1",
+          "lfc": -0.1482,
+          "residual": 0.0
+        },
+        {
+          "gene": "ATP5MC3",
+          "lfc": -0.147,
+          "residual": 0.0
+        },
+        {
+          "gene": "LBR",
+          "lfc": -0.1459,
+          "residual": 0.0
+        },
+        {
+          "gene": "COCH",
+          "lfc": -0.1459,
+          "residual": 0.0
+        },
+        {
+          "gene": "LDHB",
+          "lfc": -0.1455,
+          "residual": 0.0
+        },
+        {
+          "gene": "ISOC2",
+          "lfc": -0.1452,
+          "residual": 0.0
+        },
+        {
+          "gene": "CACYBP",
+          "lfc": -0.1451,
+          "residual": 0.0
+        },
+        {
+          "gene": "H4C3",
+          "lfc": -0.1446,
+          "residual": 0.0
+        },
+        {
+          "gene": "LMNB1",
+          "lfc": -0.1443,
+          "residual": 0.0
+        },
+        {
+          "gene": "PRMT1",
+          "lfc": -0.1442,
+          "residual": 0.0
+        },
+        {
+          "gene": "CKB",
+          "lfc": -0.1437,
+          "residual": 0.0
+        },
+        {
+          "gene": "TOMM5",
+          "lfc": -0.1431,
+          "residual": 0.0
+        },
+        {
+          "gene": "HMGA1",
+          "lfc": -0.1427,
+          "residual": 0.0
+        },
+        {
+          "gene": "MGST1",
+          "lfc": -0.1425,
+          "residual": 0.0
+        },
+        {
+          "gene": "RAN",
+          "lfc": -0.1423,
+          "residual": 0.0
+        },
+        {
+          "gene": "DDX21",
+          "lfc": -0.1401,
+          "residual": 0.0
+        },
+        {
+          "gene": "TRAP1",
+          "lfc": -0.1399,
+          "residual": 0.0
+        },
+        {
+          "gene": "NOP56",
+          "lfc": -0.1397,
+          "residual": 0.0
+        },
+        {
+          "gene": "EIF1AX",
+          "lfc": -0.1389,
+          "residual": 0.0
+        },
+        {
+          "gene": "TIMM13",
+          "lfc": -0.1382,
+          "residual": 0.0
+        }
+      ],
+      "baseline_top_genes": [
+        {
+          "gene": "MT-CO3",
+          "expr": 5.6604
+        },
+        {
+          "gene": "MT-CO2",
+          "expr": 5.4496
+        },
+        {
+          "gene": "MT-CO1",
+          "expr": 5.1408
+        },
+        {
+          "gene": "MT-ND4",
+          "expr": 4.9293
+        },
+        {
+          "gene": "MT-ATP6",
+          "expr": 4.9089
+        },
+        {
+          "gene": "FTL",
+          "expr": 4.8755
+        },
+        {
+          "gene": "EEF1A1",
+          "expr": 4.8583
+        },
+        {
+          "gene": "RPLP1",
+          "expr": 4.5551
+        },
+        {
+          "gene": "RPS12",
+          "expr": 4.4071
+        },
+        {
+          "gene": "MT-CYB",
+          "expr": 4.4071
+        },
+        {
+          "gene": "MT-ND1",
+          "expr": 4.2211
+        },
+        {
+          "gene": "RPS3",
+          "expr": 4.2129
+        },
+        {
+          "gene": "RPS8",
+          "expr": 4.2046
+        },
+        {
+          "gene": "MT-ND3",
+          "expr": 4.1793
+        },
+        {
+          "gene": "RPS27A",
+          "expr": 4.1665
+        },
+        {
+          "gene": "RPS23",
+          "expr": 4.0902
+        },
+        {
+          "gene": "RPLP0",
+          "expr": 4.0127
+        },
+        {
+          "gene": "YBX1",
+          "expr": 3.9975
+        },
+        {
+          "gene": "RPL19",
+          "expr": 3.9716
+        },
+        {
+          "gene": "RPSA",
+          "expr": 3.9558
+        },
+        {
+          "gene": "FTH1",
+          "expr": 3.945
+        },
+        {
+          "gene": "RPS15",
+          "expr": 3.945
+        },
+        {
+          "gene": "RPS19",
+          "expr": 3.9342
+        },
+        {
+          "gene": "RPL10",
+          "expr": 3.9122
+        },
+        {
+          "gene": "RPL11",
+          "expr": 3.8782
+        },
+        {
+          "gene": "RPL18A",
+          "expr": 3.8782
+        },
+        {
+          "gene": "MT-ND2",
+          "expr": 3.8782
+        },
+        {
+          "gene": "PTMA",
+          "expr": 3.8724
+        },
+        {
+          "gene": "NPM1",
+          "expr": 3.8549
+        },
+        {
+          "gene": "RPS4X",
+          "expr": 3.849
+        },
+        {
+          "gene": "RPL37",
+          "expr": 3.825
+        },
+        {
+          "gene": "RPS14",
+          "expr": 3.8127
+        },
+        {
+          "gene": "RPL18",
+          "expr": 3.7751
+        },
+        {
+          "gene": "HSP90AB1",
+          "expr": 3.7687
+        },
+        {
+          "gene": "RPL32",
+          "expr": 3.7687
+        },
+        {
+          "gene": "RPL3",
+          "expr": 3.7091
+        },
+        {
+          "gene": "RPL15",
+          "expr": 3.7091
+        },
+        {
+          "gene": "RPL13",
+          "expr": 3.7091
+        },
+        {
+          "gene": "RPL8",
+          "expr": 3.7023
+        },
+        {
+          "gene": "RANBP1",
+          "expr": 3.6954
+        }
+      ]
+    }
+  ]
+}

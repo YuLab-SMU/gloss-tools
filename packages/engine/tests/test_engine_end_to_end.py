@@ -32,12 +32,22 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 @pytest.fixture(scope="session")
 def showcase_env(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    prebaked = REPO_ROOT / "showcase" / "output"
+    out = tmp_path_factory.mktemp("gloss_showcase_fixture")
+    if (prebaked / "fig2_store_promo.gloss" / "asset-map.json").is_file():
+        for child in prebaked.iterdir():
+            dst = out / child.name
+            if child.is_dir():
+                shutil.copytree(child, dst)
+            else:
+                shutil.copy2(child, dst)
+        return out
+
     import sys
 
     sys.path.insert(0, str(REPO_ROOT / "showcase"))
     from run_showcase import run_showcase
 
-    out = tmp_path_factory.mktemp("gloss_showcase_fixture")
     run_showcase(out)
     return out
 
@@ -190,6 +200,21 @@ def test_epistemic_hygiene_gates(showcase_env: Path, tmp_path: Path) -> None:
 
     ws = read_workspace(fig2, work_dir=wdir)
     assert len(ws["decisions"]) == 1
+
+    e_sim = add_evidence(
+        fig2,
+        domain="in_silico_model",
+        category="cellgemma_simulation",
+        title="CellGemma virtual perturbation",
+        claim_summary="Predicted reversal of suppressed pathway.",
+        source_uri="https://aistudio.google.com/apps/bundled/cellgemma-studio",
+        anchors={"entity_ids": ["S47"]},
+        metadata={"model_id": "google/cellgemma-e4b", "compute_backend": "colab-mcp"},
+        work_dir=wdir,
+    )
+    assert e_sim["ok"] is True
+    assert e_sim["evidence"]["domain"] == "in_silico_model"
+    assert e_sim["evidence"]["metadata"]["model_id"] == "google/cellgemma-e4b"
 
 
 def test_cli_exit_codes_and_project_commands(showcase_env: Path, tmp_path: Path) -> None:

@@ -12,25 +12,47 @@ from . import (
     THEME_PROFILES,
     __version__,
     accrete_context,
+    add_comment,
     add_evidence,
     audit_bundle,
+    build_graph_digest,
     build_project_index,
+    build_semantic_graph,
+    check_svg_visual,
     compile_view,
+    delete_artifact,
+    delete_comment,
     diff_lineage,
     drive_workbench,
     export_living_unit,
     focus_decode,
     focus_locate,
+    generate_hook_config,
+    generate_mcp_config,
+    get_artifact,
     init_workspace,
     inspect_bundle,
+    inspect_space,
+    install_skills,
+    list_artifacts,
+    list_comments,
+    list_skills,
     lookup_project_entities,
     mount_ai_ui,
+    put_artifact,
+    query_bundle,
     read_agent_inbox,
+    read_semantic_graph,
+    read_skill,
     read_workspace,
     record_decision,
     replay_view,
+    reply_comment,
     reverify_hypothesis,
+    run_doctor,
+    run_session_start_hook,
     serve_workbench,
+    set_comment_status,
     upsert_hypothesis,
     verify_view,
 )
@@ -45,8 +67,16 @@ def _parse_json_arg(raw: str | None) -> Any:
     return json.loads(raw)
 
 
-def _emit(result: dict[str, Any], out_path: str | None = None, fail_on_warn: bool = False) -> int:
-    rendered = json.dumps(result, indent=2)
+def _emit(
+    result: dict[str, Any],
+    out_path: str | None = None,
+    fail_on_warn: bool = False,
+    fmt: str = "json",
+) -> int:
+    if fmt == "compact":
+        rendered = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+    else:
+        rendered = json.dumps(result, indent=2, ensure_ascii=False)
     if out_path:
         op = Path(out_path).resolve()
         op.parent.mkdir(parents=True, exist_ok=True)
@@ -62,10 +92,17 @@ def _emit(result: dict[str, Any], out_path: str | None = None, fail_on_warn: boo
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="glt",
-        description="gloss-tools: Semantic Presentation Engine, Investigation Probes & Trust Guardrails for .gloss crystals.",
+        description="gloss-tools: Gloss Object Space, Semantic Presentation Engine, and Agent Ecosystem Runtime.",
     )
     parser.add_argument("--version", action="version", version=f"gloss-tools {__version__}")
     parser.add_argument("--fail-on-warn", action="store_true", help="Exit with code 2 when gate_status is WARN.")
+    parser.add_argument(
+        "--format",
+        dest="output_format",
+        choices=["json", "compact"],
+        default="json",
+        help="Output serialization format (json or token-compact single-line JSON).",
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     # 1. inspect
@@ -82,7 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud.add_argument("--out", help="Optional JSON output file")
 
     # 3. diff-lineage
-    p_lin = sub.add_parser("diff-lineage", help="Compare parent and child .gloss crystals.")
+    p_lin = sub.add_parser("diff-lineage", help="Compare parent and derived .gloss figure objects.")
     p_lin.add_argument("parent", help="Parent .gloss bundle")
     p_lin.add_argument("child", help="Child .gloss bundle")
     p_lin.add_argument("--out", help="Optional JSON output file")
@@ -118,6 +155,12 @@ def build_parser() -> argparse.ArgumentParser:
     pv_ver.add_argument("--tol-pt", type=float, default=0.05, help="Max affine residual tolerance in pt")
     pv_ver.add_argument("--authorize-gate", action="append", default=[], help="Explicitly authorize a gated contract")
     pv_ver.add_argument("--out", help="Optional JSON output file")
+
+    pv_vis = vsub.add_parser("check-visual", help="Run optional Chromium perceptual check (clipping, text collisions, colorbar images, PNG snapshot).")
+    pv_vis.add_argument("svg_path", help="Compiled SVG file path to visually verify")
+    pv_vis.add_argument("--out-dir", help="Optional directory to save HiDPI perceptual PNG")
+    pv_vis.add_argument("--min-text-px", type=float, default=5.0, help="Warn if smallest text renders below this pixel height")
+    pv_vis.add_argument("--out", help="Optional JSON output file")
 
     # 5. focus
     p_foc = sub.add_parser("focus", help="Bidirectional spatial & dendrogram FocusProbe engine.")
@@ -159,9 +202,9 @@ def build_parser() -> argparse.ArgumentParser:
     pw_show.add_argument("--work-dir", help="Custom .gloss.work directory")
     pw_show.add_argument("--out", help="Optional JSON output file")
 
-    pw_ev = wsub.add_parser("add-evidence", help="Attach anchored local_field or public_world evidence.")
+    pw_ev = wsub.add_parser("add-evidence", help="Attach anchored local_field, public_world, or in_silico_model evidence.")
     pw_ev.add_argument("bundle", help="Path to .gloss bundle")
-    pw_ev.add_argument("--domain", required=True, choices=["local_field", "public_world"])
+    pw_ev.add_argument("--domain", required=True, choices=["local_field", "public_world", "in_silico_model"])
     pw_ev.add_argument("--title", required=True)
     pw_ev.add_argument("--summary", required=True)
     pw_ev.add_argument("--source-uri", required=True)
@@ -225,7 +268,7 @@ def build_parser() -> argparse.ArgumentParser:
     pw_inb.add_argument("--note", help="Resolution note")
     pw_inb.add_argument("--out", help="Optional JSON output file")
 
-    pw_ui = wsub.add_parser("mount-ui", help="Mount generative AI-UI companion views and controls into .gloss.work/ai_ui.json.")
+    pw_ui = wsub.add_parser("mount-ui", help="Mount bespoke reactive widgets/controls directly into .gloss.work/artifacts/ (unified proxy).")
     pw_ui.add_argument("bundle", help="Path to .gloss bundle")
     pw_ui.add_argument("--spec", help="JSON dict or file path containing {views, controls, layout}")
     pw_ui.add_argument("--views", help="JSON array of reactive view component specs")
@@ -266,26 +309,245 @@ def build_parser() -> argparse.ArgumentParser:
     p_open.add_argument("--port", type=int, default=8765)
     p_open.add_argument("--no-browser", action="store_true", help="Do not auto-open system browser")
 
+    # 10. graph (Multi-Level Semantic Graph v2.0 + SessionStart Digest)
+    p_grp = sub.add_parser("graph", help="Build, query, or emit SessionStart digest for the Multi-Level Semantic Graph.")
+    gsub = p_grp.add_subparsers(dest="graph_cmd", required=True)
+
+    pg_bld = gsub.add_parser("build", help="Build or refresh four-layer semantic graph and SQLite WAL cache.")
+    pg_bld.add_argument("project_dir", help="Project directory or .gloss bundle")
+    pg_bld.add_argument("--refresh", action="store_true", help="Force full rebuild ignoring SQLite cache")
+    pg_bld.add_argument("--out", help="Optional JSON output file")
+
+    pg_rd = gsub.add_parser("read", help="Progressive-disclosure graph read (overview | node | bridge | search).")
+    pg_rd.add_argument("project_dir", help="Project directory or .gloss bundle")
+    pg_rd.add_argument("--mode", choices=["overview", "node", "bridge", "search"], help="Read mode (auto-inferred if omitted)")
+    pg_rd.add_argument("--node-id", help="Node ID or entity/figure shorthand for mode=node")
+    pg_rd.add_argument("--source-id", help="Source node for mode=bridge")
+    pg_rd.add_argument("--target-id", help="Target node for mode=bridge")
+    pg_rd.add_argument("--query", help="Bilingual CJK/English/gene search query for mode=search")
+    pg_rd.add_argument("--hops", type=int, default=1, help="Neighborhood hops (1 or 2)")
+    pg_rd.add_argument("--tree", action="store_true", help="Print compact LocAgent indented topology tree instead of JSON")
+    pg_rd.add_argument("--out", help="Optional JSON output file")
+
+    pg_dig = gsub.add_parser("digest", help="Emit <=350-token <gloss_graph_digest> situational card for SessionStart hooks.")
+    pg_dig.add_argument("project_dir", help="Project directory or .gloss bundle")
+    pg_dig.add_argument("--max-tokens", type=int, default=350, help="Token budget cap (default 350)")
+    pg_dig.add_argument("--raw", action="store_true", help="Print raw <gloss_graph_digest> text directly for hook stdout")
+    pg_dig.add_argument("--out", help="Optional JSON output file")
+
+    # 11. space (Gloss Object Space overview)
+    p_spc = sub.add_parser("space", help="Compact overview of a figure or project Gloss Object Space (source bundle + views + work + artifacts).")
+    p_spc.add_argument("target", nargs="?", default=".", help="Path to a .gloss bundle or project directory (default '.')")
+    p_spc.add_argument("--work-dir", help="Custom .gloss.work or .gloss-space directory")
+    p_spc.add_argument("--out", help="Optional JSON output file")
+
+    # 12. query (Progressive bounded query over tables / sources / scene / files)
+    p_qry = sub.add_parser("query", help="Progressive read-only query over .gloss tables, embedded sources, scene, or files.")
+    p_qry.add_argument("bundle", help="Path to .gloss/, .gloss.zip, .gloss.tar.gz, or .gloss.html")
+    p_qry.add_argument("--kind", choices=["table", "source", "scene", "files"], default="table")
+    p_qry.add_argument("--table", dest="table_id", help="Table ID for --kind table (omit to list tables)")
+    p_qry.add_argument("--columns", help="Comma-separated columns to project")
+    p_qry.add_argument("--where", help="JSON filter dict (exact match, list, or {gt,gte,lt,lte,eq,ne,in,contains})")
+    p_qry.add_argument("--search", help="Case-insensitive substring search")
+    p_qry.add_argument("--sort", dest="sort_by", help="Column name to sort by")
+    p_qry.add_argument("--desc", action="store_true", help="Sort descending")
+    p_qry.add_argument("--offset", type=int, default=0)
+    p_qry.add_argument("--limit", type=int, default=25)
+    p_qry.add_argument("--path", help="Source relative path for --kind source (omit to list sources)")
+    p_qry.add_argument("--start-line", type=int, default=1, help="1-based start line for --kind source")
+    p_qry.add_argument(
+        "--section",
+        default="summary",
+        choices=["summary", "texts", "elements", "panels", "scales", "guides", "trees", "contracts"],
+        help="Scene section for --kind scene",
+    )
+    p_qry.add_argument("--role", help="Semantic role filter for --kind scene")
+    p_qry.add_argument("--panel", dest="panel_id", help="Panel ID filter for --kind scene")
+    p_qry.add_argument("--prefix", help="Path prefix filter for --kind files")
+    p_qry.add_argument("--out", help="Optional JSON output file")
+
+    # 13. artifact (First-class persisted process artifacts in Gloss Object Space)
+    p_art = sub.add_parser("artifact", help="Persist, read, list, or remove Agent-generated artifacts in a Gloss Object Space.")
+    asub = p_art.add_subparsers(dest="artifact_cmd", required=True)
+
+    pa_put = asub.add_parser("put", help="Save or update a process artifact (widget, lens, layout, script, view, note, data).")
+    pa_put.add_argument("target", help="Path to a .gloss bundle or project directory")
+    pa_put.add_argument("--id", required=True, dest="artifact_id", help="Stable artifact identifier")
+    pa_put.add_argument("--kind", default="widget", help="Open artifact kind (widget, lens, view, layout, script, note, data, ...)")
+    pa_put.add_argument("--title", help="Human-readable title")
+    pa_put.add_argument("--summary", default="", help="Concise description of what this artifact does")
+    pa_put.add_argument("--slot", default="dock", help="Container mount slot hint (dock, stage, overlay, drawer, headless)")
+    pa_put.add_argument("--mime", dest="mime_type", help="Explicit MIME type")
+    pa_put.add_argument("--filename", help="Explicit file basename inside artifacts/files/")
+    pa_put.add_argument("--content", help="Inline artifact content string")
+    pa_put.add_argument("--file", dest="content_file", help="Read artifact content from a local file")
+    pa_put.add_argument("--stdin", action="store_true", help="Read artifact content from stdin")
+    pa_put.add_argument("--anchors", help="JSON dict of figure/entity/element anchors")
+    pa_put.add_argument("--tags", help="Comma-separated tags")
+    pa_put.add_argument("--metadata", help="JSON dict of extra metadata")
+    pa_put.add_argument("--author", default="agent")
+    pa_put.add_argument("--work-dir", help="Custom artifact space directory")
+    pa_put.add_argument("--out", help="Optional JSON output file")
+
+    pa_ls = asub.add_parser("list", help="List persisted artifacts in a Gloss Object Space.")
+    pa_ls.add_argument("target", help="Path to a .gloss bundle or project directory")
+    pa_ls.add_argument("--kind", help="Filter by kind")
+    pa_ls.add_argument("--slot", help="Filter by slot")
+    pa_ls.add_argument("--tag", help="Filter by tag")
+    pa_ls.add_argument("--include-content", action="store_true")
+    pa_ls.add_argument("--work-dir", help="Custom artifact space directory")
+    pa_ls.add_argument("--out", help="Optional JSON output file")
+
+    pa_get = asub.add_parser("get", help="Read a persisted artifact's metadata and source content.")
+    pa_get.add_argument("target", help="Path to a .gloss bundle or project directory")
+    pa_get.add_argument("--id", required=True, dest="artifact_id")
+    pa_get.add_argument("--raw", action="store_true", help="Print raw artifact content directly to stdout")
+    pa_get.add_argument("--work-dir", help="Custom artifact space directory")
+    pa_get.add_argument("--out", help="Optional JSON output file")
+
+    pa_rm = asub.add_parser("rm", help="Delete a persisted artifact from a Gloss Object Space.")
+    pa_rm.add_argument("target", help="Path to a .gloss bundle or project directory")
+    pa_rm.add_argument("--id", required=True, dest="artifact_id")
+    pa_rm.add_argument("--work-dir", help="Custom artifact space directory")
+    pa_rm.add_argument("--out", help="Optional JSON output file")
+
+    # 14. mcp (MCP Server runner & multi-client config generator)
+    p_mcp = sub.add_parser("mcp", help="Run gloss-mcp server or generate MCP client configs (Claude Code, Cursor, Codex, Antigravity).")
+    msub = p_mcp.add_subparsers(dest="mcp_cmd", required=True)
+
+    pm_srv = msub.add_parser("serve", help="Start the gloss-mcp server (stdio or Streamable HTTP).")
+    pm_srv.add_argument("--transport", choices=["stdio", "http"], default="stdio")
+    pm_srv.add_argument("--host", default="127.0.0.1")
+    pm_srv.add_argument("--port", type=int, default=8766)
+
+    pm_cfg = msub.add_parser("config", help="Generate or write MCP configuration for an Agent host.")
+    pm_cfg.add_argument("--client", choices=["generic", "claude-code", "cursor", "antigravity", "codex"], default="generic")
+    pm_cfg.add_argument("--name", default="gloss-mcp", dest="server_name")
+    pm_cfg.add_argument("--transport", choices=["stdio", "http"], default="stdio")
+    pm_cfg.add_argument("--host", default="127.0.0.1")
+    pm_cfg.add_argument("--port", type=int, default=8766)
+    pm_cfg.add_argument("--write", dest="write_path", help="Merge-write config directly into target file")
+    pm_cfg.add_argument("--raw", action="store_true", help="Print raw JSON/TOML config directly")
+    pm_cfg.add_argument("--out", help="Optional JSON output file")
+
+    # 15. skills (Portable SKILL.md discovery & multi-host installer)
+    p_sk = sub.add_parser("skills", help="List, inspect, or install portable SKILL.md packs into Agent workbenches.")
+    ssub = p_sk.add_subparsers(dest="skills_cmd", required=True)
+
+    ps_ls = ssub.add_parser("list", help="List bundled portable skills.")
+    ps_ls.add_argument("--out", help="Optional JSON output file")
+
+    ps_sh = ssub.add_parser("show", help="Print a bundled SKILL.md protocol.")
+    ps_sh.add_argument("name", help="Skill name (e.g. gloss, gloss-workbench-copilot)")
+    ps_sh.add_argument("--raw", action="store_true", help="Print raw Markdown directly")
+    ps_sh.add_argument("--out", help="Optional JSON output file")
+
+    ps_in = ssub.add_parser("install", help="Install skills into .agents/skills, .claude/skills, .cursor/skills, .codex/skills, or a custom dir.")
+    ps_in.add_argument("--target", choices=["agents", "antigravity", "claude", "claude-code", "cursor", "codex"], default="agents")
+    ps_in.add_argument("--scope", choices=["project", "user"], default="project")
+    ps_in.add_argument("--project-dir", help="Project root for --scope project (default cwd)")
+    ps_in.add_argument("--dest", dest="dest_dir", help="Explicit destination directory overriding --target/--scope")
+    ps_in.add_argument("--mode", choices=["copy", "symlink"], default="copy")
+    ps_in.add_argument("--skills", help="Comma-separated subset of skills to install (default all)")
+    ps_in.add_argument("--force", action="store_true", help="Overwrite existing installed skills")
+    ps_in.add_argument("--out", help="Optional JSON output file")
+
+    # 16. hook (Deterministic SessionStart / Agent lifecycle hooks)
+    p_hk = sub.add_parser("hook", help="Run or configure deterministic Agent lifecycle hooks (SessionStart).")
+    hsub = p_hk.add_subparsers(dest="hook_cmd", required=True)
+
+    ph_ss = hsub.add_parser("session-start", help="Emit compact <gloss_space_context> digest when .gloss objects are present.")
+    ph_ss.add_argument("project_dir", nargs="?", default=".", help="Workspace directory or .gloss bundle (default '.')")
+    ph_ss.add_argument("--max-tokens", type=int, default=380)
+    ph_ss.add_argument("--raw", action="store_true", help="Print raw XML context (or nothing if no .gloss present)")
+    ph_ss.add_argument("--out", help="Optional JSON output file")
+
+    ph_cfg = hsub.add_parser("config", help="Generate hook configuration snippet for Agent hosts.")
+    ph_cfg.add_argument("--client", choices=["claude-code", "generic"], default="claude-code")
+    ph_cfg.add_argument("--raw", action="store_true", help="Print raw JSON hook config")
+    ph_cfg.add_argument("--out", help="Optional JSON output file")
+
+    # 17. doctor (Self-diagnostics)
+    p_doc = sub.add_parser("doctor", help="Verify runtime, MCP server, canvas container, bundled skills, and workspace .gloss objects.")
+    p_doc.add_argument("project_dir", nargs="?", help="Optional workspace directory to scan")
+    p_doc.add_argument("--out", help="Optional JSON output file")
+
+    # 18. comment (Spatial Comments anchored to canvas points, regions, or entities)
+    p_cmt = sub.add_parser("comment", help="List, add, reply to, resolve, reopen, or delete spatial comments on .gloss figures.")
+    csub = p_cmt.add_subparsers(dest="comment_cmd", required=True)
+
+    pc_ls = csub.add_parser("list", help="List spatial comments on a figure or across an entire project directory.")
+    pc_ls.add_argument("target", nargs="?", default=".", help="Path to a .gloss bundle or project directory (default '.')")
+    pc_ls.add_argument("--status", choices=["all", "open", "resolved"], default="all")
+    pc_ls.add_argument("--work-dir", help="Custom .gloss.work directory")
+    pc_ls.add_argument("--out", help="Optional JSON output file")
+
+    pc_add = csub.add_parser("add", help="Add a spatial comment anchored to a figure point, region, or entities.")
+    pc_add.add_argument("bundle", help="Path to .gloss bundle")
+    pc_add.add_argument("--body", required=True, help="Comment text")
+    pc_add.add_argument("--author", default="user", help="Author label (default 'user')")
+    pc_add.add_argument("--entities", help="Comma-separated entity labels")
+    pc_add.add_argument("--elements", help="Comma-separated SVG element IDs")
+    pc_add.add_argument("--point", help="SVG point coordinates 'x,y'")
+    pc_add.add_argument("--box", help="SVG bounding box 'x0,y0,x1,y1'")
+    pc_add.add_argument("--anchor", help="Raw JSON anchor object (overrides --point/--box/--entities/--elements)")
+    pc_add.add_argument("--view-id", default="original", help="Active view ID when commenting")
+    pc_add.add_argument("--work-dir", help="Custom .gloss.work directory")
+    pc_add.add_argument("--out", help="Optional JSON output file")
+
+    pc_rep = csub.add_parser("reply", help="Reply to an existing spatial comment (and optionally resolve it).")
+    pc_rep.add_argument("bundle", help="Path to .gloss bundle")
+    pc_rep.add_argument("--id", required=True, dest="comment_id", help="Comment ID (e.g. C1, #1, or 1)")
+    pc_rep.add_argument("--body", required=True, help="Reply text")
+    pc_rep.add_argument("--author", default="agent", help="Author label (default 'agent')")
+    pc_rep.add_argument("--resolve", action="store_true", help="Also mark comment as resolved")
+    pc_rep.add_argument("--artifacts", help="Comma-separated linked artifact IDs")
+    pc_rep.add_argument("--views", help="Comma-separated linked view IDs")
+    pc_rep.add_argument("--work-dir", help="Custom .gloss.work directory")
+    pc_rep.add_argument("--out", help="Optional JSON output file")
+
+    pc_res = csub.add_parser("resolve", help="Mark a spatial comment as resolved.")
+    pc_res.add_argument("bundle", help="Path to .gloss bundle")
+    pc_res.add_argument("--id", required=True, dest="comment_id", help="Comment ID (e.g. C1 or 1)")
+    pc_res.add_argument("--work-dir", help="Custom .gloss.work directory")
+    pc_res.add_argument("--out", help="Optional JSON output file")
+
+    pc_reo = csub.add_parser("reopen", help="Reopen a resolved spatial comment.")
+    pc_reo.add_argument("bundle", help="Path to .gloss bundle")
+    pc_reo.add_argument("--id", required=True, dest="comment_id", help="Comment ID (e.g. C1 or 1)")
+    pc_reo.add_argument("--work-dir", help="Custom .gloss.work directory")
+    pc_reo.add_argument("--out", help="Optional JSON output file")
+
+    pc_rm = csub.add_parser("rm", help="Delete a spatial comment.")
+    pc_rm.add_argument("bundle", help="Path to .gloss bundle")
+    pc_rm.add_argument("--id", required=True, dest="comment_id", help="Comment ID (e.g. C1 or 1)")
+    pc_rm.add_argument("--work-dir", help="Custom .gloss.work directory")
+    pc_rm.add_argument("--out", help="Optional JSON output file")
+
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    fmt = getattr(args, "output_format", "json")
+
+    def emit(result: dict[str, Any], out_path: str | None = None) -> int:
+        return _emit(result, out_path=out_path, fail_on_warn=args.fail_on_warn, fmt=fmt)
 
     try:
         if args.cmd == "inspect":
             res = inspect_bundle(args.bundle)
-            return _emit(res, args.out, args.fail_on_warn)
+            return emit(res, args.out)
 
         if args.cmd == "audit":
             claims = _parse_json_arg(args.claims)
             res = audit_bundle(args.bundle, claims=claims, parent_bundle=args.parent, strict=args.strict)
-            return _emit(res, args.out, args.fail_on_warn)
+            return emit(res, args.out)
 
         if args.cmd == "diff-lineage":
             res = diff_lineage(args.parent, args.child)
-            return _emit(res, args.out, args.fail_on_warn)
+            return emit(res, args.out)
 
         if args.cmd == "view":
             if args.view_cmd == "profiles":
@@ -294,7 +556,7 @@ def main(argv: list[str] | None = None) -> int:
                     "gate_status": "PASS",
                     "profiles": {k: v["description"] for k, v in THEME_PROFILES.items()},
                 }
-                return _emit(res, args.out, args.fail_on_warn)
+                return emit(res, args.out)
             if args.view_cmd == "compile":
                 ops = _parse_json_arg(args.ops)
                 res = compile_view(
@@ -305,10 +567,10 @@ def main(argv: list[str] | None = None) -> int:
                     out_dir=args.out_dir,
                     authorize_gates=args.authorize_gate,
                 )
-                return _emit(res, args.out, args.fail_on_warn)
+                return emit(res, args.out)
             if args.view_cmd == "replay":
                 res = replay_view(args.spec, target_bundle=args.target_bundle, out_dir=args.out_dir, view_id=args.view_id)
-                return _emit(res, args.out, args.fail_on_warn)
+                return emit(res, args.out)
             if args.view_cmd == "verify":
                 res = verify_view(
                     args.bundle,
@@ -318,7 +580,14 @@ def main(argv: list[str] | None = None) -> int:
                     authorized_gates=args.authorize_gate,
                     tol_pt=args.tol_pt,
                 )
-                return _emit(res, args.out, args.fail_on_warn)
+                return emit(res, args.out)
+            if args.view_cmd == "check-visual":
+                res = check_svg_visual(
+                    args.svg_path,
+                    out_dir=args.out_dir,
+                    min_text_px=args.min_text_px,
+                )
+                return emit(res, args.out)
 
         if args.cmd == "focus":
             if args.focus_cmd == "decode":
@@ -335,7 +604,7 @@ def main(argv: list[str] | None = None) -> int:
                     save_focus_id=args.save,
                     work_dir=args.work_dir,
                 )
-                return _emit(res, args.out, args.fail_on_warn)
+                return emit(res, args.out)
             if args.focus_cmd == "locate":
                 ents = [x.strip() for x in args.entities.split(",") if x.strip()] if args.entities else None
                 rids = [int(x.strip()) for x in args.rows.split(",") if x.strip()] if args.rows else None
@@ -348,13 +617,13 @@ def main(argv: list[str] | None = None) -> int:
                     note=args.note,
                     svg_out=args.svg_out,
                 )
-                return _emit(res, args.out, args.fail_on_warn)
+                return emit(res, args.out)
 
         if args.cmd == "work":
             if args.work_cmd == "init":
-                return _emit(init_workspace(args.bundle, work_dir=args.work_dir), args.out, args.fail_on_warn)
+                return emit(init_workspace(args.bundle, work_dir=args.work_dir), args.out)
             if args.work_cmd == "show":
-                return _emit(read_workspace(args.bundle, work_dir=args.work_dir), args.out, args.fail_on_warn)
+                return emit(read_workspace(args.bundle, work_dir=args.work_dir), args.out)
             if args.work_cmd == "add-evidence":
                 anchors = _parse_json_arg(args.anchors)
                 res = add_evidence(
@@ -367,7 +636,7 @@ def main(argv: list[str] | None = None) -> int:
                     category=args.category,
                     work_dir=args.work_dir,
                 )
-                return _emit(res, args.out, args.fail_on_warn)
+                return emit(res, args.out)
             if args.work_cmd == "add-hypothesis":
                 eids = [x.strip() for x in args.evidence_ids.split(",") if x.strip()] if args.evidence_ids else None
                 chk = _parse_json_arg(args.check)
@@ -380,11 +649,11 @@ def main(argv: list[str] | None = None) -> int:
                     hypothesis_id=args.hypothesis_id,
                     work_dir=args.work_dir,
                 )
-                return _emit(res, args.out, args.fail_on_warn)
+                return emit(res, args.out)
             if args.work_cmd == "reverify":
                 chk = _parse_json_arg(args.check)
                 res = reverify_hypothesis(args.bundle, hypothesis_id=args.hypothesis_id, check_spec=chk, work_dir=args.work_dir)
-                return _emit(res, args.out, args.fail_on_warn)
+                return emit(res, args.out)
             if args.work_cmd == "decide":
                 spawned = [x.strip() for x in args.spawned.split(",") if x.strip()] if args.spawned else None
                 res = record_decision(
@@ -397,7 +666,7 @@ def main(argv: list[str] | None = None) -> int:
                     spawned_capture_ids=spawned,
                     work_dir=args.work_dir,
                 )
-                return _emit(res, args.out, args.fail_on_warn)
+                return emit(res, args.out)
             if args.work_cmd == "accrete":
                 res = accrete_context(
                     args.bundle,
@@ -412,10 +681,10 @@ def main(argv: list[str] | None = None) -> int:
                     anchors=_parse_json_arg(args.anchors),
                     added_by=args.added_by,
                 )
-                return _emit(res, args.out, args.fail_on_warn)
+                return emit(res, args.out)
             if args.work_cmd == "drive":
                 res = drive_workbench(args.bundle, command=_parse_json_arg(args.command), agent_name=args.agent)
-                return _emit(res, args.out, args.fail_on_warn)
+                return emit(res, args.out)
             if args.work_cmd == "inbox":
                 res = read_agent_inbox(
                     args.bundle,
@@ -423,7 +692,7 @@ def main(argv: list[str] | None = None) -> int:
                     resolve_request_id=args.resolve,
                     resolution_note=args.note,
                 )
-                return _emit(res, args.out, args.fail_on_warn)
+                return emit(res, args.out)
             if args.work_cmd == "mount-ui":
                 spec_doc = _parse_json_arg(args.spec) or {}
                 views = _parse_json_arg(args.views) if args.views else spec_doc.get("views")
@@ -437,17 +706,16 @@ def main(argv: list[str] | None = None) -> int:
                     replace=args.replace,
                     added_by=args.added_by,
                 )
-                return _emit(res, args.out, args.fail_on_warn)
+                return emit(res, args.out)
 
         if args.cmd == "project":
             if args.project_cmd == "index":
-                return _emit(build_project_index(args.project_dir), args.out, args.fail_on_warn)
+                return emit(build_project_index(args.project_dir), args.out)
             if args.project_cmd == "lookup":
                 ents = [x.strip() for x in args.entities.split(",") if x.strip()]
-                return _emit(
+                return emit(
                     lookup_project_entities(args.project_dir, ents, entity_role=args.role, refresh=args.refresh),
                     args.out,
-                    args.fail_on_warn,
                 )
 
         if args.cmd == "export-living":
@@ -458,7 +726,7 @@ def main(argv: list[str] | None = None) -> int:
                 work_dir=args.work_dir,
                 project_dir=args.project_dir,
             )
-            return _emit(res, args.out, args.fail_on_warn)
+            return emit(res, args.out)
 
         if args.cmd == "open":
             serve_workbench(
@@ -468,6 +736,233 @@ def main(argv: list[str] | None = None) -> int:
                 open_browser=not args.no_browser,
             )
             return 0
+
+        if args.cmd == "graph":
+            if args.graph_cmd == "build":
+                g = build_semantic_graph(args.project_dir, write_cache=True, refresh=args.refresh)
+                res = {"ok": True, "gate_status": "PASS", "stats": g["stats"], "cache_path": g["cache_path"], "narrative_order": g["narrative_order"]}
+                return emit(res, args.out)
+            if args.graph_cmd == "read":
+                res = read_semantic_graph(
+                    args.project_dir,
+                    mode=args.mode,
+                    node_id=args.node_id,
+                    source_id=args.source_id,
+                    target_id=args.target_id,
+                    query=args.query,
+                    hops=args.hops,
+                )
+                if args.tree and res.get("tree_text"):
+                    print(res["tree_text"])
+                    return 0 if res.get("ok") else 1
+                return emit(res, args.out)
+            if args.graph_cmd == "digest":
+                res = build_graph_digest(args.project_dir, max_tokens=args.max_tokens)
+                if args.raw:
+                    print(res["digest"])
+                    return 0
+                return emit(res, args.out)
+
+        if args.cmd == "space":
+            return emit(inspect_space(args.target, work_dir=args.work_dir), args.out)
+
+        if args.cmd == "query":
+            cols = [c.strip() for c in args.columns.split(",") if c.strip()] if args.columns else None
+            where = _parse_json_arg(args.where)
+            res = query_bundle(
+                args.bundle,
+                kind=args.kind,
+                table_id=args.table_id,
+                columns=cols,
+                where=where,
+                search=args.search,
+                sort_by=args.sort_by,
+                descending=args.desc,
+                offset=args.offset,
+                limit=args.limit,
+                path=args.path,
+                start_line=args.start_line,
+                section=args.section,
+                role=args.role,
+                panel_id=args.panel_id,
+                prefix=args.prefix,
+            )
+            return emit(res, args.out)
+
+        if args.cmd == "artifact":
+            if args.artifact_cmd == "put":
+                if args.content_file:
+                    content_val: Any = Path(args.content_file).read_text(encoding="utf-8")
+                    inferred_fname = args.filename or Path(args.content_file).name
+                elif args.stdin:
+                    content_val = sys.stdin.read()
+                    inferred_fname = args.filename
+                elif args.content is not None:
+                    content_val = args.content
+                    inferred_fname = args.filename
+                else:
+                    return emit(
+                        {
+                            "ok": False,
+                            "gate_status": "FAIL",
+                            "error_code": "MISSING_ARTIFACT_CONTENT",
+                            "summary": "Provide one of --content, --file, or --stdin.",
+                            "retry_guidance": "Pass --file path/to/widget.html, --content '...', or pipe via --stdin.",
+                        },
+                        args.out,
+                    )
+                tags = [t.strip() for t in args.tags.split(",") if t.strip()] if args.tags else None
+                res = put_artifact(
+                    args.target,
+                    artifact_id=args.artifact_id,
+                    content=content_val,
+                    kind=args.kind,
+                    title=args.title,
+                    summary=args.summary,
+                    mime_type=args.mime_type,
+                    filename=inferred_fname,
+                    slot=args.slot,
+                    anchors=_parse_json_arg(args.anchors),
+                    tags=tags,
+                    metadata=_parse_json_arg(args.metadata),
+                    author=args.author,
+                    work_dir=args.work_dir,
+                )
+                return emit(res, args.out)
+            if args.artifact_cmd == "list":
+                res = list_artifacts(
+                    args.target,
+                    kind=args.kind,
+                    slot=args.slot,
+                    tag=args.tag,
+                    include_content=args.include_content,
+                    work_dir=args.work_dir,
+                )
+                return emit(res, args.out)
+            if args.artifact_cmd == "get":
+                res = get_artifact(args.target, args.artifact_id, work_dir=args.work_dir)
+                if args.raw and res.get("ok"):
+                    sys.stdout.write(str(res.get("content", "")))
+                    return 0
+                return emit(res, args.out)
+            if args.artifact_cmd == "rm":
+                res = delete_artifact(args.target, args.artifact_id, work_dir=args.work_dir)
+                return emit(res, args.out)
+
+        if args.cmd == "mcp":
+            if args.mcp_cmd == "serve":
+                from .ecosystem import find_repo_root
+
+                repo = find_repo_root()
+                if repo is not None:
+                    mcp_src = str(repo / "packages" / "mcp" / "src")
+                    if mcp_src not in sys.path:
+                        sys.path.insert(0, mcp_src)
+                from gloss_mcp.server import main as mcp_main
+
+                mcp_argv = ["--transport", args.transport, "--host", args.host, "--port", str(args.port)]
+                return mcp_main(mcp_argv)
+            if args.mcp_cmd == "config":
+                res = generate_mcp_config(
+                    client=args.client,
+                    server_name=args.server_name,
+                    transport=args.transport,
+                    host=args.host,
+                    port=args.port,
+                    write_path=args.write_path,
+                )
+                if args.raw and res.get("ok"):
+                    if res.get("format") == "toml":
+                        sys.stdout.write(res["rendered"])
+                    else:
+                        print(json.dumps(res["config"], indent=2, ensure_ascii=False))
+                    return 0
+                return emit(res, args.out)
+
+        if args.cmd == "skills":
+            if args.skills_cmd == "list":
+                return emit(list_skills(), args.out)
+            if args.skills_cmd == "show":
+                res = read_skill(args.name)
+                if args.raw and res.get("ok"):
+                    sys.stdout.write(res["content"])
+                    return 0
+                return emit(res, args.out)
+            if args.skills_cmd == "install":
+                sk_list = [s.strip() for s in args.skills.split(",") if s.strip()] if args.skills else None
+                res = install_skills(
+                    target=args.target,
+                    scope=args.scope,
+                    project_dir=args.project_dir,
+                    dest_dir=args.dest_dir,
+                    mode=args.mode,
+                    skill_names=sk_list,
+                    force=args.force,
+                )
+                return emit(res, args.out)
+
+        if args.cmd == "hook":
+            if args.hook_cmd == "session-start":
+                res = run_session_start_hook(args.project_dir, max_tokens=args.max_tokens)
+                if args.raw:
+                    if res.get("found") and res.get("digest"):
+                        print(res["digest"])
+                    return 0
+                return emit(res, args.out)
+            if args.hook_cmd == "config":
+                res = generate_hook_config(client=args.client)
+                if args.raw and res.get("ok"):
+                    print(json.dumps(res["config"], indent=2, ensure_ascii=False))
+                    return 0
+                return emit(res, args.out)
+
+        if args.cmd == "doctor":
+            return emit(run_doctor(args.project_dir), args.out)
+
+        if args.cmd == "comment":
+            if args.comment_cmd == "list":
+                return emit(list_comments(args.target, status=args.status, work_dir=args.work_dir), args.out)
+            if args.comment_cmd == "add":
+                anchor = _parse_json_arg(args.anchor) if args.anchor else {}
+                if not args.anchor:
+                    if args.point:
+                        anchor["point_pt"] = [float(x) for x in args.point.split(",")]
+                    if args.box:
+                        anchor["box_pt"] = [float(x) for x in args.box.split(",")]
+                    if args.entities:
+                        anchor["entities"] = [x.strip() for x in args.entities.split(",") if x.strip()]
+                    if args.elements:
+                        anchor["element_ids"] = [x.strip() for x in args.elements.split(",") if x.strip()]
+                    if args.view_id:
+                        anchor["view_id"] = args.view_id
+                res = add_comment(
+                    args.bundle,
+                    body=args.body,
+                    author=args.author,
+                    anchor=anchor,
+                    work_dir=args.work_dir,
+                )
+                return emit(res, args.out)
+            if args.comment_cmd == "reply":
+                l_arts = [x.strip() for x in args.artifacts.split(",") if x.strip()] if args.artifacts else None
+                l_views = [x.strip() for x in args.views.split(",") if x.strip()] if args.views else None
+                res = reply_comment(
+                    args.bundle,
+                    comment_id=args.comment_id,
+                    body=args.body,
+                    author=args.author,
+                    resolve=args.resolve,
+                    linked_artifacts=l_arts,
+                    linked_views=l_views,
+                    work_dir=args.work_dir,
+                )
+                return emit(res, args.out)
+            if args.comment_cmd == "resolve":
+                return emit(set_comment_status(args.bundle, args.comment_id, status="resolved", work_dir=args.work_dir), args.out)
+            if args.comment_cmd == "reopen":
+                return emit(set_comment_status(args.bundle, args.comment_id, status="open", work_dir=args.work_dir), args.out)
+            if args.comment_cmd == "rm":
+                return emit(delete_comment(args.bundle, args.comment_id, work_dir=args.work_dir), args.out)
 
     except Exception as exc:
         err = {

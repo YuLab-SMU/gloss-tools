@@ -1,3 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gloss-tools-workspace"
+version = "0.2.0"
+description = "Unified installable bundle of gloss-tools (engine + glt CLI) and gloss-mcp (MCP server + MCP App adapter)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+parquet = ["pyarrow>=14.0"]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+gloss-tools = "gloss_tools.cli:main"
+glt = "gloss_tools.cli:main"
+gloss-mcp = "gloss_mcp.server:main"
+
+[tool.setuptools]
+packages = ["gloss_tools", "gloss_mcp"]
+
+[tool.setuptools.package-dir]
+gloss_tools = "packages/engine/src/gloss_tools"
+gloss_mcp = "packages/mcp/src/gloss_mcp"
+
 [tool.pytest.ini_options]
 minversion = "7.0"
 pythonpath = [

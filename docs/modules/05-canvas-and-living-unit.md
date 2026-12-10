@@ -1,96 +1,90 @@
-# 模块 05：交互式探索与受约束排版画布及“活研究单元”交付规范
+# 模块 05：极简主容器（五大核心底层原语）、`window.gloss` SDK 与活研究单元规范
 
-- **所属代码包**：`packages/canvas`（取代早期窄化的静态审阅卡概念）
-- **关联资产**：同时消费 `<fig>.gloss/`、`<fig>.gloss.view/`、`<fig>.gloss.work/` 与 `.gloss-project.json`，并可导出自包含 `<fig>.gloss.html`
+- **所属代码包**：`packages/canvas`（零外部依赖打包器 `build.py` -> 单文件纯静态 `packages/canvas/index.html`）
+- **关联资产**：消费 `<fig>.gloss/`（只读）、`<fig>.gloss.view/`、`<fig>.gloss.work/`（含统一 `artifacts/`）与 `.gloss-space/artifacts/`，导出自包含离线 `<fig>.gloss.html`
 
 ---
 
-## 1. 模块定位：补齐 AI 时代最缺的“视觉空间画布”，重塑科学图表的交付形态
+## 1. 设计哲学：主容器只做通用原语，零碎全部交还 Agent 生长
 
-如果前端只做一张“看红黄灯警报 + 点通过/驳回”的静态审批卡片，就白白浪费了 `.gloss` 丰富的图元语义和跨源连接能力。
+科学数据可视化的形态高度多样（单细胞空间组学、生存曲线、进化树、热图、扰动网络、临床时间线、多子图异形拼版……）。如果把特定图表的探索面板、业务标签页、期刊组版模板或领域启发式写死在前端，不仅代码迅速膨胀、维护成本爆炸，更与 Agentic 理念背道而驰。
 
-`packages/canvas` 遵循**“极轻纯静态架构（零强制后台进程），但交互与表达能力极强”**的设计哲学，同时承担三大出口中的两个关键角色：
-1. **面向研究过程：以图为核的探索与受约束共创画布（Investigation & Constrained Styling Canvas）**——把人最敏锐的“第一眼视觉直觉”和“审美微调手感”，与 Agent 的“跨源搜集”和“全局布局求解”无缝融合在同一块视觉空间里；
-2. **面向成果交付：可追问的“活知识晶体”（Living Research Unit）**——让组会汇报、论文补充材料、合作交付与课题交接彻底告别“一张死 PNG 走天下”。
+因此，`packages/canvas` 遵循严格的**极简主容器边界**：
+1. **底层只沉淀 5 个跨所有图表通用的 UX/UI 核心原语**：空间舞台、寻址与跨板联动、受契约保护的直接操纵、沙箱微件运行时 SDK、极简信任与产物检视器；
+2. **零图型特判、零写死模式、零模板枚举**：不猜测“这是不是火山图或通路气泡图”，不强分僵硬的“探索/排版”二元切换，不限制 Agent 生成微件的种类；
+3. **过程生成物一等持久化**：Agent 针对手头具体图表生成的所有定制交互微件、镜头、过滤控件与布局，全部持久化保存在 `artifacts/` 中，由主容器按 `slot` 热挂载，并随 `.gloss.html` 一起离线流转，支持下一位研究者或 Agent 读取源码继续迭代维护。
 
 ---
 
 ## 2. 一套静态内核，四种零摩擦运行形态
 
-`packages/canvas` 采用现代纯前端构建（无任何强制 R/Python 服务端依赖），支持编译为单一无外部依赖的静态资源包，适配四种场景：
-
 | 运行形态 | 接入方式 | 典型使用场景 |
 | :--- | :--- | :--- |
-| **1. 工作台内嵌画布（MCP App）** | 由 `packages/mcp` 通过 `ui://gloss/canvas` 资源挂载进 Claude Science / Claude Code / Cursor / Antigravity 侧栏 | **人机实时结对研究与排版**：人在画布圈选异常点或微调标签，Agent 即时收到更新并搜文献、回炉验真或补全全局排版 |
-| **2. 浏览器本地拖入台（Drop-in Viewer）** | 直接双击打开静态网页或访问托管入口，将本地 `<fig>.gloss`（及同目录 `.view`/`.work`）文件夹或压缩包拖入窗口 | **零安装即开即用**：合作者、PI 或审稿人无需配置任何命令行环境即可交互查数、比对改版与审阅签核 |
-| **3. 报告内嵌组件（Quarto / HTML Widget）** | 通过轻量 `<gloss-canvas>` 自定义元素或 iframe 嵌入 Quarto、R Markdown、Jupyter HTML 文档 | **动态化课题汇报**：读者在阅读分析报告时可直接框选图内样本、切换补充标注视图、展开证据卡片 |
-| **4. 自包含“活研究单元”（`.gloss.html`）** | 由 `glt export-living` 或画布一键打包导出为独立单文件 | **永久归档与移交**：论文交互式附图、课题组师兄妹交接包、共享工作记录（Shared Working Record）中的一等图形证据对象 |
+| **1. 工作台内嵌画布（MCP App）** | 由 `packages/mcp` 通过 `ui://gloss/canvas` 挂载进 Claude Code / Cursor / Antigravity 侧栏 | 人在主容器圈选反常或微调文字，Agent 即时收到意图并生成专属微件落盘热挂载 |
+| **2. 本地实时共创服务（`glt open`）** | `serve.py` 启动本地 HTTP + SSE（`<400ms` 增量推送 `artifacts/` 与账本变更） | 科研工作区多图并排核验，CLI/MCP 的每次写盘实时驱动浏览器更新 |
+| **3. 浏览器本地拖入台（Drop-in）** | 直接打开静态网页，拖入本地 `.gloss/` 目录或 `.gloss.html` 文件 | 零安装即开即用，无 Agent 时也能完成查真值、验哈希与文字微调 |
+| **4. 自包含离线活研究单元（`.gloss.html`）** | `glt export-living`、`gloss_open_canvas` 或主容器一键导出 | 论文交互附件、组会汇报与课题交接：双击离线可交互，同时保留 `<script id="gloss-crystal-payload">` 供后续 Agent 无损接力 |
 
 ---
 
-## 3. 双模核心工作区设计
-
-画布顶部设有清晰的模式切换器与常驻**可信度状态栏**（显示源晶核哈希锁绿灯、样本漏斗实绘比 `57 / 60 rendered` 及当前视图数学保真徽章）。主工作区支持两大无缝切换的协同模式：
+## 3. 主容器五大核心底层原语架构
 
 ```mermaid
 flowchart LR
-  subgraph Left["中央高精度语义画布区"]
-    Plot["交互式语义 SVG / 混合光栅渲染层\n• 探索态：框选 / 套索 / 聚类树点选 / 实体高亮\n• 排版态：受契约保护的标签拖拽 / 图例停靠 / 局部放大框\n• 多视图切换与原图滑块比对"]
+  subgraph StageCol["主舞台与通用插槽区"]
+    Stage["1. 空间舞台与插槽外壳\n缩放/平移 · 多对象自由并排钉选 · 统一 Design Tokens\n+ 舞台级产物 (slot='stage')"]
+    Overlay["悬浮产物槽\n(slot='overlay')"]
+    Drawer["底部可调高抽屉槽\n(slot='drawer'，承载宽幅微件/时间线)"]
+    Bus["2. 图元寻址与联动总线\nHover HUD · 点选 · Shift/B 矩形框选 · 跨板共振 · ⌘K"]
+    Manip["3. 受契约直接操纵引擎\n可编辑文本拖拽/双击改字 · C 锚定引线 · Data-Rail 锁死 · ⌘Z/⇧Z"]
+    Stage --- Bus & Manip
+    Stage --- Overlay
+    Stage --- Drawer
   end
 
-  subgraph RightA["右侧面板（模式 A：认知探索汇流台）"]
-    P1["① 账本内真相\n命中实体 ID · 组内偏离倍数 · 协变量共变 · 漏画同伴预警"]
-    P2["② 本地现场线索 (local_field)\n锚定的实验日志 · 临床用药备注 · 代码过滤变更"]
-    P3["③ 外部世界与回炉验真\n文献/通路机制 + [已证实 | 已证伪排除 | 未测量] 徽章"]
-    P4["④ 跨图实体穿梭 & 人类科学裁决\n一键跳看其余热图/生存图 · 采纳/排除/派生验证图"]
-    P1 --> P2 --> P3 --> P4
+  subgraph DockCol["右侧可调宽停靠槽 (Dock)"]
+    T1["Tab 1 · 产物微件 (Artifacts)\n4. window.gloss SDK 沙箱宿主\n挂载 slot='dock' 微件 · 启用/隐藏/看源码 · 向 Agent 派发意图"]
+    T2["Tab 2 · 对象检视 (Inspect)\n点选真值行 · 可编辑文本属性 · 跨图足迹 · 原始表搜索 · 源码快照"]
+    T3["Tab 3 · 信任与视图 (Space)\n5. SHA-256 哈希锁 · 漏斗/丢行 X-Ray · .gloss.view 切换 · 认识论摘要"]
   end
 
-  subgraph RightB["右侧面板（模式 B：受约束智能排版台）"]
-    S1["主题与版面规格\nNature 单双栏 · Science · 组会聚光灯 · 黑白印刷"]
-    S2["语义色板同步器\n按 scale_id 全局联动换色 + 色盲安全/对比度实时评分"]
-    S3["智能文字与重点标注\n一键全局避让重排 · 离群样本自动打标 · 添加局部放大镜"]
-    S4["契约保真监控与导出\n实时仿射残差 (<0.001 pt) · 导出 .gloss.view 规范 / SVG / PDF"]
-    S1 --> S2 --> S3 --> S4
-  end
-
-  Left <--> RightA
-  Left <--> RightB
+  StageCol <-->|"window.gloss 双向消息桥"| DockCol
 ```
 
-### 3.1 模式 A：以图为核的探索汇流台（Investigation Mode）
-1. **丝滑的视觉点火体验**：
-   - 支持框选散点簇、点击箱线图分组、点选 `ComplexHeatmap` 的树状图分支（自动高亮整簇基因与样本列），对十万点级光栅化单细胞图同样通过内置空间网格索引实现毫秒级圈选响应；
-   - 圈选瞬间生成 `FocusProbe`：在 MCP App 模式下自动同步给侧边 Agent 触发跨源深查；在独立模式下实时计算并展示包内统计对比与已挂靠工作态。
-2. **三源信息同屏汇流（告别聊天框信息淹没）**：
-   - 清晰分栏呈现**账本内硬事实**、**本地实验/临床现场记录**与**外部公共文献机制**；
-   - 对每条候选假说以强视觉语义区分回炉核查状态：绿色实心代表**硬数据正面支持（`supports`）**，灰色删除线/盾牌代表**已被硬数据证伪排除的混杂项（`refutes`）**（点击可展开查看证伪数据证据，如批次分布表），琥珀色虚线代表**关键变量未测量（`unmeasured`）**。
-3. **跨图实体穿梭抽屉（Project Graph Drawer）**：
-   - 当加载了 `.gloss-project.json` 时，底部抽屉实时列出当前选中实体在全课题其余图表中的缩略卡片（例如：“这 4 名无响应患者在 `fig1_qc` 中测序深度全部正常，在 `fig3_heatmap` 中聚在右上角 `AXL-high` 亚分支”），点击即可直接跳转或并排对照。
-4. **实质性人类裁决与签核留痕**：
-   - 研究者审阅证据链与体检警示后，可一键记录裁决（`accepted` / `ruled_out` / `parked` / `spawn_verification`），附加简短专家批注后导出或写回 `decisions.json`。
-
-### 3.2 模式 B：人机共创的受约束智能排版台（Constrained Styling Mode）
-彻底终结“Agent 自动排到 90 分，剩下 10% 细节进 Illustrator 一手拖就失去可重复性且容易拖歪数据”的痛点：
-1. **带物理导轨的直接操纵（Contract-Guarded Direct Manipulation）**：
-   - **数据几何刚性锁**：鼠标悬停在散点、误差棒、拟合线或热图格上时显示锁形光标，禁止破坏其数据坐标映射；点击它们只会弹出安全的样式检查器（点大小、描边、语义组配色）或“为此样本添加标注”快捷按钮；
-   - **智能弹性标签与引线**：用户可以自由拖动任何标题、注释框或离群点标签，拖动过程中**引线终点死锁在目标图元的真实几何锚点 `target_anchor_pt`**，折线引线实时平滑跟随，碰撞检测器实时高亮提醒潜在遮挡；
-   - **图例与多面板磁吸停靠**：支持将图例拖至顶/底/右或面板空白内嵌区，自动切换横排/竖排并联动重算画布紧凑留白。
-2. **人机无缝接力（Unified Declarative Spec）**：
-   - 无论是点击“应用 Nature 双栏 + Okabe-Ito 色板”、由对话 Agent 执行的自动避让，还是人类用鼠标亲手微调的三个标签位置，全部统一记录为 `.gloss.view/specs/<view_id>.json` 中的声明式语义操作；
-   - **实时前端保真守卫**：画布内置轻量级仿射不变性与契约核验器，任何改动均实时验证数据零漂移，让研究者改得大胆、投得安心。
+### 3.1 统一交互（告别僵硬双模式切换）
+- **悬停/点选 `locked` 数据图元**：实时高亮跨板同实体并查看底层绑定原始数据行；尝试拖拽触发 `Data-Rail Δ = 0.000 pt` 物理锁死提示；
+- **拖拽/双击 `editable` 文本图元**：1:1 比例保真（自动移除破坏字形比例的 `textLength` / `lengthAdjust`），跟手平移与原位改字，完整支持 `⌘Z` / `⌘⇧Z` 撤销重做；
+- **矩形框选（`B` 或 `Shift+拖拽`）与物理锚定引线标注（`C`）**：圈选任意视觉区域自动解码并广播给所有挂载微件；锚定标注的引线终点物理锁死在数据点中心。
 
 ---
 
-## 4. 第三出口：自包含“活研究单元”（Living Research Unit）规范
+## 4. `window.gloss` 运行时 SDK 契约（`runtime.js`）
 
-当一次分析段落告一段落、准备用于组会汇报、合作交付、论文补充材料或课题组交接时，`glt export-living`（或画布一键导出）可将分散的目录凝聚为单个便携的 `<fig>.gloss.html`（或 `.gloss.crystal.zip`）：
+主容器将任意 `text/html` 过程产物挂载在 `sandbox="allow-scripts"` 受控沙箱 iframe 中，自动注入浅/深色统一 CSS Tokens（`--bg`、`--bg-subtle`、`--border`、`--text`、`--text-muted`、`--accent`、`--green`、`--rose`、`--amber`）以及 **`window.gloss`**（同时保留 `window.glossUI` 别名以完全兼容旧微件）：
 
-### 4.1 活研究单元内部封装载荷
-1. **只读晶核核心层**：完整 `manifest.json`、`asset-map.json`、`sources/session.json`、落图级数据账本（`tables/`）与可寻址矢量场景（`scene/`）；
-2. **多态认证视图集**：同时内嵌默认原图、出版精修版（如 `nature-double`）、汇报高亮版（`slide-spotlight`）及其各自的数学保真回执；
-3. **结构化认知脉络**：完整的焦点探针、带来源链接的实验现场与文献证据、**已证实机制与已排除混杂因素清单**，以及人类专家签核记录；
-4. **零依赖离线交互壳**：浏览器双击离线打开即可完整交互（框选查数、切换视图、检阅证据链、核验 SHA-256 指纹），同时保留机器可读的 `<script type="application/gloss+json">` 载荷——**任何后续接手的 Agent 读取这一个 HTML 文件，就能瞬间恢复全部硬上下文与前人推理现场，直接接着往下研究！**
+| SDK 方法 | 方向 | 能力说明 |
+| :--- | :---: | :--- |
+| `gloss.getState()` | 容器 → 微件 | 获取当前对象空间快照（`figureId`、`stageFigIds`、`selectedEntities`、`hoveredEntity`、`selectedMark`、`tables`、`evidence`、`hypotheses`、`views`、`artifacts`、`theme`） |
+| `gloss.onUpdate(fn)` | 容器 → 微件 | 订阅实时状态推送（`<16ms` 响应画布悬停、点选、框选、视图切换、产物刷新与明暗主题切换） |
+| `gloss.selectEntities(ids)` / `clearSelection()` | 微件 → 容器 | 驱动舞台全部可见图表对象高亮并聚焦指定实体列表 |
+| `gloss.hoverEntity(id)` / `hoverFeature(name)` | 微件 → 容器 | 触发跨板瞬时悬停共振高亮 |
+| `gloss.focusFigure(figId, { pin })` | 微件 → 容器 | 切换主图或将关联图表对象并排钉选到舞台 |
+| `gloss.setView(viewId)` | 微件 → 容器 | 切换当前图表对象已签核的 `.gloss.view` 视图变体 |
+| `await gloss.queryTable(tableId, opts)` | 双向 RPC | 在浏览器本地有界查询当前图表对象数据表（支持 `where`、`search`、`sortBy`、`descending`、`limit`），**完全离线零后端可用** |
+| `await gloss.askAgent(prompt, { entities })` | 微件 → Agent | 打包 `FocusProbe` 与意图推送至 Live `/api/inbox`（离线自动复制结构化 JSON） |
+| `await gloss.saveArtifact(id, content, opts)` | 微件 → 对象空间 | 将微件运行中产生的派生配置/笔记/结果持久化写回对象空间（Live 写盘至 `artifacts/`，离线写回内存载荷随 `.gloss.html` 导出） |
 
-### 4.2 与长期共享工作记录（Shared Working Record）的协同定位
-在更宏大的长期科研协作体系（如 `Rho` 等共享工作记录架构）中，`.gloss` 活研究单元不越界接管任务调度、权限管理或长会话编排，而是充当其中最标准的**一等图形证据对象（First-Class Figure Evidence Object）**——任务流负责推进研究议程，而每一轮关键发现都在这里凝结为一颗颗硬核可验、脉络清晰的知识晶体。
+### 离线与安全三铁律
+1. **沙箱隔离**：所有 Agent 生成微件均在无同源宿主逃逸的 `sandbox="allow-scripts"` 中运行，仅经由受控 `postMessage` 访问 `window.gloss`；
+2. **零外部 CDN 依赖**：生成微件只使用原生 HTML/SVG/Canvas/CSS 与容器令牌，保证 `.gloss.html` 断网离线永久可用；
+3. **只读源图隔离**：微件对 `.gloss/` 仅具只读查询权，绝不直接篡改源数据坐标。
+
+---
+
+## 5. 自包含“活研究单元”（`.gloss.html`）封装规范
+
+`glt export-living`、`gloss_open_canvas` 或主容器导出按钮生成的单文件 `<fig>.gloss.html` 封装四重完整载荷：
+1. **只读源图核心**：完整 `bundle_files`（含 `manifest.json` SHA-256，可被 `GlossBundle(html_path)` 无损反读验真）；
+2. **受签核多态视图集**：`.gloss.view` 全部编译 SVG 与数学保真回执；
+3. **四层认识论工作态**：证据链、已证实与已证伪排除假说、人类裁决记录；
+4. **全量持久化过程产物**：单图 `artifacts` 与项目级 `project_artifacts` 的元数据与源码正文——打开文件即刻恢复全部 Agent 生成的专属交互微件，且后续接手的 Agent 只需读取这一个 HTML 文件就能直接继续迭代维护！

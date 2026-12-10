@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import base64
 import copy
 from datetime import datetime, timezone
 import json
 import math
 from pathlib import Path
 import re
+import struct
 import textwrap
 from typing import Any
 import xml.etree.ElementTree as ET
+import zlib
 
 from .bundle import GlossBundle, load_bundle, parse_float
 from .fidelity_gate import verify_view
@@ -34,7 +37,67 @@ PALETTES: dict[str, list[str]] = {
     "lancet": ["#00468B", "#ED0000", "#42B540", "#0099B4", "#925E9F", "#FDAF91", "#AD002A", "#ADB6B6"],
     "grayscale": ["#1A1A1A", "#525252", "#787878", "#9E9E9E", "#BDBDBD", "#D9D9D9"],
     "viridis": ["#440154", "#414487", "#2A788E", "#22A884", "#7AD151", "#FDE725"],
+    "cividis": ["#00204C", "#31446B", "#666970", "#958F78", "#CBB967", "#FFE945"],
+    "magma": ["#000004", "#3B0F70", "#8C2981", "#DE4968", "#FE9F6D", "#FCFDBF"],
+    "puor-safe": ["#2D004B", "#542788", "#998EC3", "#F7F7F7", "#FDB863", "#E08214", "#B35806"],
 }
+
+
+def _hex_to_rgb(h: str) -> tuple[int, int, int] | None:
+    nh = normalize_hex(h)
+    if not nh or len(nh) != 7 or not nh.startswith("#"):
+        return None
+    try:
+        return (int(nh[1:3], 16), int(nh[3:5], 16), int(nh[5:7], 16))
+    except ValueError:
+        return None
+
+
+def _encode_vertical_ramp_png_data_uri(ramp: list[str], height: int = 256, reverse: bool = False) -> str:
+    """Pure-Python zero-dependency 1xH vertical gradient PNG encoder for SVG raster colorbars."""
+    raw = bytearray()
+    for y in range(height):
+        t = y / max(1, height - 1)
+        if reverse:
+            t = 1.0 - t
+        rgb = _hex_to_rgb(_interp_hex_ramp(ramp, t)) or (128, 128, 128)
+        raw.append(0)  # PNG filter type 0 (None)
+        raw.extend(rgb)
+
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", 1, height, 8, 2, 0, 0, 0)
+    idat = zlib.compress(bytes(raw), level=6)
+    png = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+
+
+def _project_hex_along_stops(hex_color: str, stops: list[tuple[float, tuple[int, int, int]]]) -> float | None:
+    """Project an observed RGB color onto the piecewise-linear RGB curve defined by `stops` -> t in [0,1]."""
+    rgb = _hex_to_rgb(hex_color)
+    if rgb is None or len(stops) < 2:
+        return None
+    best_dist = float("inf")
+    best_t = 0.5
+    rx, ry, rz = rgb
+    for idx in range(len(stops) - 1):
+        t0, c0 = stops[idx]
+        t1, c1 = stops[idx + 1]
+        vx, vy, vz = c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2]
+        vlen2 = vx * vx + vy * vy + vz * vz
+        if vlen2 < 1e-6:
+            u = 0.0
+        else:
+            u = ((rx - c0[0]) * vx + (ry - c0[1]) * vy + (rz - c0[2]) * vz) / vlen2
+            u = max(0.0, min(1.0, u))
+        px, py, pz = c0[0] + u * vx, c0[1] + u * vy, c0[2] + u * vz
+        dist = (rx - px) ** 2 + (ry - py) ** 2 + (rz - pz) ** 2
+        if dist < best_dist:
+            best_dist = dist
+            best_t = t0 + u * (t1 - t0)
+    return max(0.0, min(1.0, best_t))
 
 THEME_PROFILES: dict[str, dict[str, Any]] = {
     "nature-single": {
@@ -533,15 +596,27 @@ def compile_view(
                     continue
                 if ff:
                     set_style_prop(el, "font-family", str(ff))
+                    el.attrib.pop("textLength", None)
+                    el.attrib.pop("lengthAdjust", None)
                 if role in phys_map:
+                    orig_fs = parse_svg_num(get_style_prop(el, "font-size"), 10.0)
                     vb_fs = float(phys_map[role]) * physical_scale_factor
-                    vb_fs = max(6.0, min(18.0, vb_fs))
+                    # Guard against inflating text past its original svglite margin/slot (prevents clipping & collisions)
+                    growth_cap = 1.02 if role == "axis_tick" else 1.08
+                    max_safe_fs = max(orig_fs * growth_cap, float(phys_map[role]))
+                    vb_fs = max(6.0, min(14.5, vb_fs, max_safe_fs))
                     set_style_prop(el, "font-size", f"{vb_fs:.2f}px")
+                    el.attrib.pop("textLength", None)
+                    el.attrib.pop("lengthAdjust", None)
                 elif fs_abs is not None:
                     set_style_prop(el, "font-size", f"{float(fs_abs):.2f}px")
+                    el.attrib.pop("textLength", None)
+                    el.attrib.pop("lengthAdjust", None)
                 elif fs_scale is not None:
                     cur_fs = parse_svg_num(get_style_prop(el, "font-size"), 10.0)
                     set_style_prop(el, "font-size", f"{cur_fs * float(fs_scale):.2f}px")
+                    el.attrib.pop("textLength", None)
+                    el.attrib.pop("lengthAdjust", None)
                 if rot_deg is not None:
                     em = sg.el_meta_by_id.get(eid, {})
                     ax = em.get("anchor_x") if em.get("anchor_x") is not None else parse_svg_num(el.attrib.get("x"))
@@ -711,7 +786,59 @@ def compile_view(
                                             n_guide_upd += 1
 
                 elif stype in ("continuous", "binned") and pal_colors:
-                    # Continuous ramp remapping across colorbar & continuous cells
+                    # Pick an appropriate perceptual continuous ramp when a discrete categorical palette is requested
+                    dom_rng = sc.get("domain") or []
+                    is_diverging = (
+                        len(dom_rng) >= 2
+                        and isinstance(dom_rng[0], (int, float))
+                        and isinstance(dom_rng[1], (int, float))
+                        and float(dom_rng[0]) < 0 < float(dom_rng[1])
+                    )
+                    is_pval_log = str(sc.get("trans") or "").startswith("log") or "p.adj" in str(sc.get("field") or "").lower()
+                    if pal_name == "okabe-ito":
+                        eff_ramp = PALETTES["puor-safe"] if is_diverging else list(reversed(PALETTES["cividis"])) if is_pval_log else PALETTES["cividis"]
+                    else:
+                        eff_ramp = list(reversed(pal_colors)) if is_pval_log else pal_colors
+
+                    # Build original color stop curve for accurate t in [0,1] projection
+                    orig_stops: list[tuple[float, tuple[int, int, int]]] = []
+                    raw_stops = sc.get("stops") or []
+                    if raw_stops:
+                        for st_it in raw_stops:
+                            rgb_s = _hex_to_rgb(str(st_it.get("value") or ""))
+                            if rgb_s is not None and st_it.get("pos") is not None:
+                                orig_stops.append((float(st_it["pos"]), rgb_s))
+                    elif sc.get("map"):
+                        m_list = sc["map"]
+                        for mi, m_it in enumerate(m_list):
+                            rgb_s = _hex_to_rgb(str(m_it.get("value") or ""))
+                            if rgb_s is not None:
+                                orig_stops.append((mi / max(1, len(m_list) - 1), rgb_s))
+
+                    # 1. Recolor continuous data marks bound to this scale
+                    aes_prop = "fill" if sc.get("aesthetic") == "fill" else "stroke"
+                    cont_tok = f"{sid}::continuous"
+                    if len(orig_stops) >= 2:
+                        for eid, em in sg.el_meta_by_id.items():
+                            lid_e = str(em.get("leaf_id") or "")
+                            if sg.leaf_by_id.get(lid_e, {}).get("semantic_role") != "data_mark":
+                                continue
+                            ftok = str(em.get("fill_token") or "")
+                            ctok = str(em.get("color_token") or "")
+                            if (ftok and ftok == cont_tok) or (ctok and ctok == cont_tok) or (not ftok and not ctok):
+                                el = sg.el_by_id.get(eid)
+                                if el is None:
+                                    continue
+                                cur_h = normalize_hex(get_style_prop(el, aes_prop))
+                                if not cur_h:
+                                    continue
+                                t_proj = _project_hex_along_stops(cur_h, orig_stops)
+                                if t_proj is not None:
+                                    set_style_prop(el, aes_prop, _interp_hex_ramp(eff_ramp, t_proj))
+                                    n_data_upd += 1
+
+                    # 2. Synchronize colorbar guide (<image> raster PNG OR vector <rect> stack)
+                    xlink_href_k = "{http://www.w3.org/1999/xlink}href"
                     for gent in ((b.asset_map.get("ir") or {}).get("guides") or {}).get("entries") or []:
                         if gent.get("kind") == "colorbar" and gent.get("scale_id") == sid:
                             for item in gent.get("items") or []:
@@ -719,8 +846,26 @@ def compile_view(
                                 nb = max(len(bars) - 1, 1)
                                 for bi, beid in enumerate(bars):
                                     bel = sg.el_by_id.get(str(beid))
-                                    if bel is not None:
-                                        set_style_prop(bel, "fill", _interp_hex_ramp(pal_colors, bi / nb))
+                                    if bel is None:
+                                        continue
+                                    if local_tag(bel) == "image":
+                                        # For log p-value (pos=0 at top, pos=1 at bottom), reverse=False renders eff_ramp[0] at top
+                                        data_uri = _encode_vertical_ramp_png_data_uri(eff_ramp, height=256, reverse=(not is_pval_log))
+                                        bel.attrib[xlink_href_k] = data_uri
+                                        bel.attrib["href"] = data_uri
+                                        n_guide_upd += 1
+                                    else:
+                                        cur_bf = normalize_hex(get_style_prop(bel, "fill"))
+                                        cur_bs = normalize_hex(get_style_prop(bel, "stroke"))
+                                        t_bar = (
+                                            _project_hex_along_stops(cur_bf, orig_stops)
+                                            if (cur_bf and len(orig_stops) >= 2)
+                                            else (1.0 - bi / nb)
+                                        )
+                                        new_bc = _interp_hex_ramp(eff_ramp, t_bar if t_bar is not None else (1.0 - bi / nb))
+                                        set_style_prop(bel, "fill", new_bc)
+                                        if cur_bs and cur_bs == cur_bf:
+                                            set_style_prop(bel, "stroke", new_bc)
                                         n_guide_upd += 1
 
             applied_log.append(
@@ -735,6 +880,17 @@ def compile_view(
         elif kind == "wrap_text":
             roles = set(op.get("roles") or ["plot_title", "axis_title", "strip_label"])
             max_chars = int(op.get("max_chars", 36))
+            panels = (b.asset_map.get("ir") or {}).get("panels") or []
+            panel_top_pt = min(
+                (float(p["bbox_pt"][1]) for p in panels if p.get("bbox_pt") and len(p["bbox_pt"]) >= 4),
+                default=sg.height_pt,
+            )
+            title_ys = sorted(
+                parse_svg_num(sg.el_by_id[teid].attrib.get("y"), 0.0)
+                for teid in sg.el_by_id
+                if local_tag(sg.el_by_id[teid]) == "text"
+                and sg.leaf_by_id.get(str(sg.el_meta_by_id.get(teid, {}).get("leaf_id") or ""), {}).get("semantic_role") == "plot_title"
+            )
             n_wrapped = 0
             for eid, el in sg.el_by_id.items():
                 if local_tag(el) != "text" or list(el):
@@ -744,14 +900,31 @@ def compile_view(
                 if role not in roles:
                     continue
                 raw_txt = (el.text or "").strip()
-                if len(raw_txt) <= max_chars:
+                fs = parse_svg_num(get_style_prop(el, "font-size"), 10.0)
+                x_val = parse_svg_num(el.attrib.get("x"), 0.0)
+                y_val = parse_svg_num(el.attrib.get("y"), 0.0)
+                # Estimate real character capacity inside available SVG width so wide plots aren't prematurely wrapped
+                avail_w = max(80.0, sg.width_pt - x_val - 12.0)
+                eff_max_chars = max(max_chars, int(avail_w / max(4.5, fs * 0.56)))
+                if len(raw_txt) <= eff_max_chars:
                     continue
-                lines = textwrap.wrap(raw_txt, width=max_chars, break_long_words=False)
+                lines = textwrap.wrap(raw_txt, width=eff_max_chars, break_long_words=False)
                 if len(lines) <= 1:
                     continue
+                # Prevent wrapped plot_title lines from crashing into a lower subtitle or data panel
+                if role == "plot_title":
+                    next_barrier = panel_top_pt - 2.0
+                    for ty in title_ys:
+                        if ty > y_val + 2.0:
+                            next_barrier = min(next_barrier, ty - fs * 0.85)
+                            break
+                    needed_h = (len(lines) - 1) * fs * 1.15
+                    if y_val + needed_h > next_barrier:
+                        continue
                 x_str = el.attrib.get("x", "0")
-                fs = parse_svg_num(get_style_prop(el, "font-size"), 10.0)
                 el.text = None
+                el.attrib.pop("textLength", None)
+                el.attrib.pop("lengthAdjust", None)
                 for li_idx, ln_s in enumerate(lines):
                     sp = ET.SubElement(
                         el,
@@ -1020,6 +1193,12 @@ def compile_view(
 
     for sub in (spec_path.parent, svg_out_path.parent, receipt_out_path.parent):
         sub.mkdir(parents=True, exist_ok=True)
+
+    # Mirror xlink:href -> modern SVG2 href on <image> elements so HTML5 inline SVGs always render raster colorbars
+    xlink_href_key = "{http://www.w3.org/1999/xlink}href"
+    for img_el in sg.root.iter(f"{{{SVG_NS}}}image"):
+        if xlink_href_key in img_el.attrib and "href" not in img_el.attrib:
+            img_el.attrib["href"] = img_el.attrib[xlink_href_key]
 
     # Write candidate to a staging path first; promote only if fidelity gate PASSes!
     tmp_svg = svg_out_path.with_suffix(".staging.svg")

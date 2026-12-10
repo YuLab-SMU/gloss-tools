@@ -1,7 +1,7 @@
-# 模块 03：结晶核探针、认知挂靠与跨图证据网规范（`.gloss.work` & `.gloss-project.json`）
+# 模块 03：视觉焦点探针、认知挂靠与跨图证据网规范（`.gloss.work` & `.gloss-project.json`）
 
 - **所属代码包**：`packages/engine`（核心子模块：`focus.py`、`workspace.py`、`reverify.py`、`project_graph.py`）
-- **关联资产**：`<fig>.gloss/`（只读晶核） + `<fig>.gloss.work/`（旁侧认知生长层） + `.gloss-project.json`（跨图实体与谱系索引）
+- **关联资产**：`<fig>.gloss/`（只读源图） + `<fig>.gloss.work/`（旁侧认知生长层） + `.gloss-project.json`（跨图实体与谱系索引）
 
 ---
 
@@ -9,16 +9,16 @@
 
 如果 `gloss` 只用来查图内数字和改图排版，视角仍困在单张图框之内。在真实研究中，**图负责显影“哪里反常、哪里有张力”，而解释这个反常的因果线索散落在图框之外的实验现场与世界知识中**。
 
-本模块将 `.gloss` 落到实处地打造为**开放世界认知网络的“结晶核”**，完整支撑“人 · 图 · Agent · 外部信息”的四步科学发现循环：
+本模块将 `.gloss` 落到实处地打造为**开放世界认知网络的“硬事实锚点”**，完整支撑“人 · 图 · Agent · 外部信息”的四步科学发现循环：
 
 ```mermaid
 flowchart TB
   Step1["1. 凝视与点火\n研究者或 Agent 在图面锁定反常局部\n（离群点簇 · 热图特异分支 · 生存曲线交叉段）"]
-  Step2["2. 晶核解码（Focus Probe）\n瞬间还原为精确外部寻址探针：\n实体 ID · 原始行号 · 组内偏离度 · 漏画同伴 · 计算边界"]
+  Step2["2. Gloss 对象解码（Focus Probe）\n瞬间还原为精确外部寻址探针：\n实体 ID · 原始行号 · 组内偏离度 · 漏画同伴 · 计算边界"]
   Step3A["3a. 向内翻私有现场\nELN 实验记录 · 临床随访表\n测序质控单 · Git 代码演化"]
   Step3B["3b. 向外查公共世界\n最新预印本与文献 · 代谢/信号通路库\n药物敏感库 · 公开队列对照"]
   Step3C["3c. 强制回炉硬数据证伪（关键筛子！）\n回到本图账本与全课题跨图矩阵核查：\nsupports（证实）| refutes（证伪排除）| unmeasured（未测）"]
-  Step4["4. 挂靠沉淀与晶核繁衍\n人类专家做出科学裁决，将证据链与排除项挂回图元，\n并触发分层重算长出下一颗验证图晶核"]
+  Step4["4. 挂靠沉淀与图表派生演化\n人类专家做出科学裁决，将证据链与排除项挂回图元，\n并触发分层重算长出下一颗验证图表对象"]
 
   Step1 --> Step2
   Step2 --> Step3A & Step3B
@@ -61,11 +61,11 @@ flowchart TB
 
 ```text
 fig1_response.gloss.work/
-├── workspace.json     # 绑定源晶核 capture_id 与 manifest_sha256，防止源图替换后错位挂靠
+├── workspace.json     # 绑定源对象 capture_id 与 manifest_sha256，防止源图替换后错位挂靠
 ├── focus.json         # 当前与历史保存的视觉焦点选区及解码后的 FocusProbe 列表
 ├── evidence.json      # 第 2 层：来自私有现场与公共世界的带出处外部证据条目
 ├── hypotheses.json    # 第 3 层：候选解释机制 + 回炉硬数据核验结果（含已证伪/未测项）
-└── decisions.json     # 第 4 层：人类研究者的科学裁决、审阅签核与下游衍生晶核链接
+└── decisions.json     # 第 4 层：人类研究者的科学裁决、审阅签核与下游衍生Gloss 对象链接
 ```
 
 ### 3.1 `evidence.json` —— 精确锚定、来源可溯的外部证据层
@@ -117,11 +117,11 @@ fig1_response.gloss.work/
 
 回炉验真状态（`reverification_status`）严格限定为四态机：
 1. **`pending_check`**：刚提出候选假说，尚未执行数据回查（在 UI 上标为待验草稿，**禁止直接作为结论导出或进入人类采纳签核**）；
-2. **`supports`**：经当前晶核账本或课题跨图 `.gloss` 硬数据定量核查，结果与假说预测一致；
+2. **`supports`**：经当前图表对象账本或课题跨图 `.gloss` 硬数据定量核查，结果与假说预测一致；
 3. **`refutes`**：硬数据直接反驳该假说（例如：怀疑第 3 批样品解冻异常导致 4 人离群，但回查硬数据发现 4 人分属 Batch 1/2/4，且 Batch 3 的 12 名受试者全部正常响应）——**作为“已排除混杂项”永久归档留存**；
 4. **`unmeasured`**：核查确认当前项目所有数据集中均未测量验证该假说所需的关键变量（如缺少磷酸化蛋白组数据），明确提示需补充实验而非武断否定。
 
-### 3.3 `decisions.json` —— 人类科学裁决与晶核繁衍入口
+### 3.3 `decisions.json` —— 人类科学裁决与图表派生演化入口
 记录研究者对审计体检单、视图呈现以及假说证据链的最终判断：
 - `decision_type`：`hypothesis_ruling` | `audit_signoff` | `view_approval`；
 - `disposition`：
@@ -132,15 +132,15 @@ fig1_response.gloss.work/
 
 ---
 
-## 4. 跨图实体证据网与晶核谱系（`.gloss-project.json`）
+## 4. 跨图实体证据网与图表谱系（`.gloss-project.json`）
 
-一个真实课题通常由 10–30 张从不同切面展开的图表（质控图、PCA/UMAP 分群图、差异火山图、多组学聚类热图、Kaplan-Meier 生存图、亚群分层验证图）组成。`project_graph.py` 扫描工作区，将这些孤立晶核编织成一张轻量、秒级可查的图谱。
+一个真实课题通常由 10–30 张从不同切面展开的图表（质控图、PCA/UMAP 分群图、差异火山图、多组学聚类热图、Kaplan-Meier 生存图、亚群分层验证图）组成。`project_graph.py` 扫描工作区，将这些孤立Gloss 对象编织成一张轻量、秒级可查的图谱。
 
 ### 4.1 双重连接经纬
 1. **横向经线——共享真实世界实体（Shared Entity Keys）**  
    通过标准化实体角色与主键（如 `patient_id`、`sample_id`、`gene_symbol`、`cell_cluster`、`batch_id`、`drug_id`）及底层数据源哈希（`domain_sha256`），建立多对多倒排索引：
    - 给定任意一组样本（如临床结局图上无响应的 `P047..P050`），`project_lookup` 一次性拉出它们在全项目所有 `.gloss` 图表中的坐标落点、分组归属、关键数值、是否曾被某张图静默裁掉，以及散落在各图 `.gloss.work/` 中的全部关联现场证据。
-2. **纵向纬线——晶核演化与假说繁衍有向图（Crystal Lineage DAG）**  
+2. **纵向纬线——Gloss 对象演化与假说繁衍有向图（Crystal Lineage DAG）**  
    结合 `.gloss/manifest.json` 中的 `parent_capture_id` 与 `.gloss.work/decisions.json` 中的 `spawned_capture_ids`，构建完整的研究演进图谱：
    ```text
    fig1_cohort_qc.gloss
@@ -166,4 +166,20 @@ glt work decide <fig>.gloss --target HYP-002 --disposition accepted --rationale 
 # 构建/刷新全课题跨图实体网，并执行跨图实体穿透查询
 glt project index <project_dir>
 glt project lookup <project_dir> --entity patient_id=P047,P048,P049,P050 [--include-work]
+
+# 四层多尺度语义关系网（semantic_graph.py v2.0 + 可丢弃 SQLite WAL 缓存 .gloss-cache/semantic-graph.sqlite）
+glt graph build <project_dir> [--refresh]
+glt graph read <project_dir> [--mode overview|node|bridge|search] [--node-id PHGDH] [--hops 1] [--tree]
+glt graph digest <project_dir> --max-tokens 350 --raw   # SessionStart 确定性首跳态势卡（含符号分歧/丢点/过期假说）
 ```
+
+---
+
+## 6. 四层多尺度语义关系网（`semantic_graph.py` v2.0）
+
+在原有扁平倒排索引之上，`semantic_graph.py` 确定性构建零大模型调用的四层有向属性图，并将紧凑投影同源内嵌至 `.gloss.html`（`envelope.semantic_graph`）与可随时删除重建的 `.gloss-cache/semantic-graph.sqlite`（WAL 模式）：
+- **L0（图内懒展开）**：`VisualMark` / `DropGhost` 与底表行绑定；
+- **L1（图内结构与变量）**：解析 `ir.trees` 计算 LCA 共聚类兄弟（`co_clustered_with`）、解析 `cnetplot`/`ggtree` 显式拓扑边（`connects_to`）、拆解 `geneID`/`core_enrichment` 集合（`contains_member`）、计算数值变量 MAD 离群与同表相关性；
+- **L2（跨图桥接与变量分歧雷达）**：规范化剥离轴计数后缀（如 `CRISPR_KD_MAP2K1\n(35)` → `CRISPR_KD_MAP2K1`），引入泛词惩罚（`Control`/`Cluster_1` $\gamma=0.12$）与加权重叠度门控生成 `expands_to` / `shares_domain` / `derived_from`；跨图对齐共享实体的 1D/2D 数值变量计算 Spearman $\rho$ 并自动检测显著**符号分歧（`contradicts_sign`）**；
+- **L3（双哈希认知账本）**：分离稳定身份 `anchor_hash` 与定量实质签名 `substantive_sig`，防止Gloss 对象升级后仅润色假说措辞导致的“静默假新鲜”；
+- **四级证据基底（`basis`）**：每条边显式标注 `compiled` | `normalized` | `computed` | `declared`，严守事实与推演边界。

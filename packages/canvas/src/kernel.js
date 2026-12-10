@@ -1,0 +1,945 @@
+  /* ===== CORE OBJECT SPACE STATE & GENERIC .GLOSS KERNEL ===== */
+
+  function defaultEditDoc() {
+    return {
+      activeViewId: "__original__",
+      textOffsets: {},   // { eid: { dx, dy } }
+      textOverrides: {}, // { eid: "new text" }
+      textStyles: {},    // { eid: { fontSize, fontWeight, fill, hidden } }
+      translations: {},  // { origNormalizedText: "translated text" } (non-destructive reading overlay, never alters numbers)
+      translationActive: false,
+      callouts: [],      // [{ id, elementId, anchorX, anchorY, labelX, labelY, text }]
+    };
+  }
+
+  function cloneJson(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  var state = {
+    envelope: null,
+    liveServer: false,
+    activeProjectId: null,
+    availableProjects: [],
+    crystals: {},        // { figId: hydratedCrystal }
+    figureOrder: [],     // ordered figIds
+    projectArtifacts: [],// [{ ...meta, content, scope: "project" }]
+
+    // Spatial Stage state (Primitive 1)
+    activeFigId: null,
+    stageFigIds: [],     // ordered figures pinned onto the spatial stage
+    zoom: 1.0,
+    panX: 0,
+    panY: 0,
+
+    // Semantic Selection & Addressing state (Primitive 2)
+    selectedEntities: [],
+    hoveredEntities: [],
+    selectedMark: null,     // { figId, elementId, role, row, entities, text, editPolicy }
+    selectedTextEl: null,   // { figId, elementId }
+    selectedTextIds: [],    // [eid1, eid2, ...] for Shift+Click batch styling & alignment on activeFigId
+    selectedCalloutId: null,
+    brushedMarks: [],       // [{ figId, elementId, entities, row }]
+    brushedBoxPt: null,     // [x0, y0, x1, y1] on activeFigId when marquee-brushed
+    brushTool: false,
+    calloutTool: false,
+    commentTool: false,
+    hideResolvedPins: false,
+    showOobXray: false,
+
+    // Spatial Comments UI state
+    activeCommentId: null,
+    commentFilter: "all",   // "all" | "open" | "resolved"
+    commentScope: "figure", // "figure" | "all"
+    spacePressed: false,
+    _suppressSseToastUntil: 0,
+    _dockTabInitialized: false,
+
+    // Slots & Dock state (Primitives 4 & 5)
+    dockOpen: true,
+    dockWidth: 384,
+    dockTab: "inspect",     // "inspect" | "comments" | "artifacts"
+    inspectSubTab: "selection", // "selection" | "table" | "source" | "trust"
+    activeTableId: null,
+    tableSearch: "",
+    activeSourceIdx: 0,
+
+    activeDockArtifactId: null,
+    activeDrawerArtifactId: null,
+    drawerOpen: false,
+    drawerHeight: 240,
+    overlayOpen: true,
+    disabledArtifactIds: {},
+
+    theme: "light",
+  };
+
+  function getActiveCrystal() {
+    return state.activeFigId ? state.crystals[state.activeFigId] || null : null;
+  }
+
+  function pushEditHistory(crys) {
+    if (!crys) return;
+    crys.editUndo.push(cloneJson(crys.editDoc));
+    if (crys.editUndo.length > 40) crys.editUndo.shift();
+    crys.editRedo = [];
+  }
+
+  function undoEdit() {
+    var crys = getActiveCrystal();
+    if (!crys || !crys.editUndo.length) return;
+    crys.editRedo.push(cloneJson(crys.editDoc));
+    crys.editDoc = crys.editUndo.pop();
+    scheduleSaveCanvasEdits(crys);
+    renderAll();
+    showToast("已撤销上一步直接操纵");
+  }
+
+  function redoEdit() {
+    var crys = getActiveCrystal();
+    if (!crys || !crys.editRedo.length) return;
+    crys.editUndo.push(cloneJson(crys.editDoc));
+    crys.editDoc = crys.editRedo.pop();
+    scheduleSaveCanvasEdits(crys);
+    renderAll();
+    showToast("已重做直接操纵");
+  }
+
+  var _saveEditsTimers = {};
+  function scheduleSaveCanvasEdits(crys) {
+    if (!crys) return;
+    if (!crys.workspace) crys.workspace = {};
+    crys.workspace.canvas_edits = cloneJson(crys.editDoc);
+    syncEnvelopeFromState();
+    if (!state.liveServer) return;
+    var fid = crys.figure_id;
+    clearTimeout(_saveEditsTimers[fid]);
+    _saveEditsTimers[fid] = setTimeout(function () {
+      state._suppressSseToastUntil = Date.now() + 1800;
+      fetch("/api/canvas-edits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ figure_id: fid, edit_doc: crys.editDoc }),
+      }).catch(function () {});
+    }, 320);
+  }
+
+  function parseCsv(text) {
+    if (!text) return { cols: [], rows: [] };
+    var rows = [], cur = [], field = "", inQuotes = false;
+    var s = String(text).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    for (var i = 0; i < s.length; i++) {
+      var ch = s[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (s[i + 1] === '"') { field += '"'; i++; }
+          else inQuotes = false;
+        } else {
+          field += ch;
+        }
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === ",") { cur.push(field); field = ""; }
+        else if (ch === "\n") {
+          cur.push(field);
+          if (cur.length > 1 || cur[0] !== "") rows.push(cur);
+          cur = []; field = "";
+        } else {
+          field += ch;
+        }
+      }
+    }
+    if (field.length || cur.length) {
+      cur.push(field);
+      if (cur.length > 1 || cur[0] !== "") rows.push(cur);
+    }
+    if (!rows.length) return { cols: [], rows: [] };
+    var cols = rows[0];
+    var out = [];
+    for (var r = 1; r < rows.length; r++) {
+      var obj = {};
+      for (var c = 0; c < cols.length; c++) obj[cols[c]] = rows[r][c] !== undefined ? rows[r][c] : "";
+      out.push(obj);
+    }
+    return { cols: cols, rows: out };
+  }
+
+  function cleanToken(raw) {
+    if (raw === null || raw === undefined) return "";
+    var s = String(raw).trim();
+    if (!s || s === "NA" || s === "null" || s === "undefined") return "";
+    return s;
+  }
+
+  function readBundleJson(bf, rel, fallback) {
+    var entry = bf && bf[rel];
+    if (!entry || !entry.text) return fallback;
+    try { return JSON.parse(entry.text); } catch (e) { return fallback; }
+  }
+
+  function resolvePlotTitleMeta(figId, rawTitle, texts) {
+    var best = null;
+    (texts || []).forEach(function (tx) {
+      if (tx.semantic_role !== "plot_title") return;
+      var txt = String(tx.block_text || tx.text || "").trim();
+      if (!txt) return;
+      var fs = parseFloat(tx.font_size || "0") || 0;
+      if (!best || fs > best.fs) best = { text: txt, fs: fs, elementId: tx.element_id || null };
+    });
+    var chosen = (best && best.text) || String(rawTitle || "").trim() || figId;
+    var first = chosen.split("\n")[0].trim();
+    return {
+      displayName: first.length > 46 ? first.slice(0, 44) + "…" : first,
+      titleElementId: (best && best.elementId) || null,
+    };
+  }
+
+  function getLiveDisplayName(crys) {
+    if (!crys) return "未载入对象";
+    if (crys.titleElementId && crys.editDoc && crys.editDoc.textOverrides && crys.editDoc.textOverrides[crys.titleElementId] !== undefined) {
+      var ov = String(crys.editDoc.textOverrides[crys.titleElementId] || "").split("\n")[0].trim();
+      if (ov) return ov.length > 46 ? ov.slice(0, 44) + "…" : ov;
+    }
+    return crys.displayName || crys.figure_id;
+  }
+
+  function extractArtifactsList(artBundle, scope, figId) {
+    var items = (artBundle && artBundle.items) || [];
+    var contents = (artBundle && artBundle.contents) || {};
+    return items.map(function (m) {
+      var aid = String(m.artifact_id || "");
+      return Object.assign({}, m, {
+        artifact_id: aid,
+        scope: scope,
+        figure_id: figId || null,
+        slot: String(m.slot || "dock").toLowerCase(),
+        content: contents[aid] !== undefined ? contents[aid] : (m.content || ""),
+      });
+    });
+  }
+
+  function hydrateCrystal(rawEntry) {
+    var bf = rawEntry.bundle_files || {};
+    var am = readBundleJson(bf, "asset-map.json", {});
+    var manifest = readBundleJson(bf, "manifest.json", {});
+    var elements = readBundleJson(bf, "scene/elements.json", []);
+    var texts = readBundleJson(bf, "scene/texts.json", []);
+    var leaves = readBundleJson(bf, "scene/leaves.json", []);
+    var origSvg = (bf["scene/scene.svg"] && bf["scene/scene.svg"].text) || (bf["assets/original.svg"] && bf["assets/original.svg"].text) || "";
+
+    var page = am.page || {};
+    var ir = am.ir || {};
+    var widthPt = Number(page.width_pt || (page.width_in ? page.width_in * 72 : 600)) || 600;
+    var heightPt = Number(page.height_pt || (page.height_in ? page.height_in * 72 : 400)) || 400;
+
+    // Parse all CSV tables generically
+    var tables = {};
+    Object.keys(bf).sort().forEach(function (rel) {
+      if (rel.indexOf("tables/") === 0 && rel.slice(-4) === ".csv" && bf[rel].text) {
+        tables[rel.slice(7, -4)] = parseCsv(bf[rel].text);
+      }
+    });
+
+    // Embedded sources
+    var sources = [];
+    Object.keys(bf).sort().forEach(function (rel) {
+      if (rel.indexOf("sources/code/") === 0 && bf[rel].text) {
+        sources.push({ name: rel.slice("sources/code/".length), path: rel, text: bf[rel].text });
+      }
+    });
+
+    var leafById = {};
+    leaves.forEach(function (lf) { if (lf.leaf_id) leafById[lf.leaf_id] = lf; });
+    var textByEl = {};
+    texts.forEach(function (tx) { if (tx.element_id) textByEl[tx.element_id] = tx; });
+
+    var tableRowMap = {};
+    Object.keys(tables).forEach(function (tid) {
+      var m = {};
+      tables[tid].rows.forEach(function (row, idx) {
+        var rid = row._row_id !== undefined && row._row_id !== "" ? String(row._row_id) : String(idx + 1);
+        m[rid] = row;
+      });
+      tableRowMap[tid] = m;
+    });
+
+    var matrixTid = Object.keys(tables).find(function (k) { return k.indexOf("matrix_") === 0; }) || null;
+    var primaryRawTid = tables.raw ? "raw" : (matrixTid || Object.keys(tables)[0] || null);
+    var matrixTable = matrixTid ? tables[matrixTid] : null;
+    var matrixCols = matrixTable ? matrixTable.cols.filter(function (c) { return c !== "_row_id" && c !== "row_label" && c !== "row_id"; }) : [];
+
+    var irLayers = ir.layers || [];
+    var leafToLayer = {};
+    irLayers.forEach(function (lyr) {
+      (lyr.leaf_ids || []).forEach(function (lid) { leafToLayer[lid] = lyr; });
+    });
+
+    // Declared entity columns directly from protocol asset-map.json (zero domain hardcoding!)
+    var declaredEntityCols = {};
+    (am.entities || []).forEach(function (ent) {
+      (ent.bindings || []).forEach(function (b) {
+        if (b.column) declaredEntityCols[b.column] = ent.entity_role || ent.name || "entity";
+      });
+    });
+
+    var roleContracts = (am.scene && am.scene.role_contracts) || {};
+    var elMeta = {};
+    var entityToMarks = {};
+    var entityToLabels = {};
+
+    function addToIndex(map, tok, eid) {
+      if (!tok) return;
+      if (!map[tok]) map[tok] = [];
+      if (map[tok].indexOf(eid) < 0) map[tok].push(eid);
+    }
+
+    var dataLeaves = leaves.filter(function (lf) { return lf.semantic_role === "data_mark"; });
+
+    elements.forEach(function (el) {
+      var eid = el.element_id;
+      if (!eid) return;
+      var lf = el.leaf_id ? leafById[el.leaf_id] : null;
+      var tx = textByEl[eid] || null;
+      var role = (tx && tx.semantic_role) || (lf && lf.semantic_role) || el.part_role || "other";
+      var contractTier = roleContracts[role] || null;
+      var policy = (tx && tx.edit_policy) || (lf && lf.edit_policy) || (contractTier === "locked" || role === "data_mark" ? "geometry_locked" : "movable");
+
+      var x0 = Number(el.bbox_x0), y0 = Number(el.bbox_y0), x1 = Number(el.bbox_x1), y1 = Number(el.bbox_y1);
+      var hasBox = isFinite(x0) && isFinite(y0) && isFinite(x1) && isFinite(y1);
+      var cx = hasBox ? (x0 + x1) / 2 : Number(el.anchor_x);
+      var cy = hasBox ? (y0 + y1) / 2 : Number(el.anchor_y);
+
+      var rowData = null, rowLabel = null, colLabel = null, cellVal = null;
+      var tokens = [];
+      var memberTokens = []; // slash-delimited member lists (e.g. geneID: VEGFA/ADM/...) indexed for cross-figure highlighting without shadowing primary_token
+      var specificTokens = []; // non-grouping declared entity tokens (prefer over cohort/treatment)
+      var GROUP_ROLES = { treatment: true, group: true, cluster: true, program: true, cohort: true, condition: true };
+
+      if (matrixTable && el.built_row_id !== null && el.built_row_id !== undefined && el.built_row_id !== "") {
+        var rIdx = parseInt(el.built_row_id, 10) - 1;
+        var cIdx = parseInt(el.built_col_id, 10) - 1;
+        if (rIdx >= 0 && rIdx < matrixTable.rows.length) {
+          rowData = matrixTable.rows[rIdx];
+          rowLabel = cleanToken(rowData.row_label || rowData[matrixTable.cols[0]]);
+          if (rowLabel) tokens.push(rowLabel);
+          if (cIdx >= 0 && cIdx < matrixCols.length) {
+            colLabel = cleanToken(matrixCols[cIdx]);
+            if (colLabel) tokens.push(colLabel);
+            cellVal = rowData[matrixCols[cIdx]];
+          }
+        }
+      } else if (el.built_row_id !== null && el.built_row_id !== undefined && el.built_row_id !== "") {
+        var brid = String(el.built_row_id);
+        var matchedLyr = leafToLayer[el.leaf_id] || null;
+        if (!matchedLyr && lf && lf.semantic_role === "data_mark") {
+          var dIdx = dataLeaves.indexOf(lf);
+          matchedLyr = irLayers[dIdx] || irLayers[0] || null;
+        }
+        var bTid = matchedLyr && matchedLyr.built_table;
+        var rTid = (matchedLyr && matchedLyr.raw_table) || primaryRawTid;
+        var builtRow = bTid && tableRowMap[bTid] ? tableRowMap[bTid][brid] : null;
+        var rawRid = (builtRow && (builtRow._raw_row_id || builtRow.raw_row_id)) || brid;
+        rowData = (rTid && tableRowMap[rTid] && tableRowMap[rTid][String(rawRid)]) || builtRow || (tables.raw && tableRowMap.raw[brid]) || null;
+      }
+
+      if (rowData) {
+        Object.keys(rowData).forEach(function (k) {
+          if (k === "_row_id" || k === "_raw_row_id") return;
+          var val = rowData[k];
+          if (!val || val === "NA") return;
+          var sv = String(val);
+          if (declaredEntityCols[k]) {
+            var dRole = String(declaredEntityCols[k] || "").toLowerCase();
+            if (sv.indexOf("/") >= 0 && sv.length > 8) {
+              sv.split("/").forEach(function (part) {
+                var ct = cleanToken(part);
+                if (ct && ct.length <= 80) memberTokens.push(ct);
+              });
+            }
+            var tok = cleanToken(sv.replace(/\s*\(\d+\)\s*$/, ""));
+            if (tok && tok.length <= 80) {
+              tokens.push(tok);
+              if (!GROUP_ROLES[dRole]) specificTokens.push(tok);
+            }
+          } else if (/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+){1,}$/.test(sv.trim())) {
+            // Generic slash-delimited member list (e.g. clusterProfiler geneID / core_enrichment)
+            sv.trim().split("/").forEach(function (part) {
+              var ct = cleanToken(part);
+              if (ct && ct.length >= 2 && ct.length <= 48) memberTokens.push(ct);
+            });
+          } else if (Object.keys(declaredEntityCols).length === 0) {
+            // Fallback when bundle declares no explicit entity columns: index first short string columns
+            var st = cleanToken(val);
+            if (st && isNaN(Number(st)) && st.length <= 48) tokens.push(st);
+          }
+        });
+      }
+
+      var rawText = (tx && (tx.block_text || tx.text)) || el.text || "";
+      var cleanTxt = cleanToken(rawText);
+      if (el.tag === "text" && cleanTxt) {
+        tokens.push(cleanTxt);
+        var line0 = cleanToken(String(rawText).split("\n")[0].replace(/\s*\(\d+\)\s*$/, ""));
+        if (line0) tokens.push(line0);
+      }
+
+      var uniqTokens = [];
+      var seen = {};
+      tokens.forEach(function (t) {
+        if (t && !seen[t]) { seen[t] = true; uniqTokens.push(t); }
+      });
+
+      elMeta[eid] = {
+        element_id: eid,
+        leaf_id: el.leaf_id || null,
+        tag: el.tag || "",
+        semantic_role: role,
+        edit_policy: policy,
+        text: rawText,
+        bbox: hasBox ? [x0, y0, x1, y1] : null,
+        center: isFinite(cx) && isFinite(cy) ? [cx, cy] : null,
+        fill: el.fill || null,
+        stroke: el.stroke || null,
+        font_size: el.font_size || (tx && tx.font_size) || null,
+        is_halo_clone: false,
+        halo_ids: [],
+        halo_owner: null,
+        row: rowData,
+        row_label: rowLabel,
+        col_label: colLabel,
+        cell_val: cellVal,
+        tokens: uniqTokens,
+        specific_tokens: specificTokens,
+        primary_token: rowLabel || specificTokens[0] || uniqTokens[0] || null,
+      };
+
+      if (role === "data_mark") {
+        uniqTokens.forEach(function (t) { addToIndex(entityToMarks, t, eid); });
+        memberTokens.forEach(function (t) { addToIndex(entityToMarks, t, eid); });
+      } else if (el.tag === "text") {
+        uniqTokens.forEach(function (t) { addToIndex(entityToLabels, t, eid); });
+      }
+    });
+
+    // Refine primary_token specificity: avoid picking a broad cohort/treatment token when a specific item label exists
+    Object.keys(elMeta).forEach(function (eid) {
+      var em = elMeta[eid];
+      if (em.semantic_role !== "data_mark" || em.row_label) return;
+      var pool = (em.specific_tokens && em.specific_tokens.length) ? em.specific_tokens : em.tokens;
+      if (!pool || !pool.length) return;
+      // Prefer readable non-code tokens with smallest hit count (most specific item label)
+      var best = pool[0], bestScore = Infinity;
+      pool.forEach(function (tok) {
+        if (/^#[0-9a-f]{3,8}$/i.test(tok)) return;
+        var freq = (entityToMarks[tok] || []).length || 999;
+        var penalty = (/^[A-Z]+:\d+$/.test(tok) ? 0.5 : 0); // slight preference for human Description over GO:000xxxx when tied
+        var sc = freq + penalty;
+        if (sc < bestScore) { bestScore = sc; best = tok; }
+      });
+      em.primary_token = best;
+    });
+
+    // Pair shadowtext/ggrepel white halo clone <text> rings (fill:#FFFFFF or stroke:#FFFFFF) with their foreground label
+    function isWhiteCol(c) {
+      if (!c) return false;
+      var s = String(c).trim().toLowerCase();
+      return s === "#ffffff" || s === "#fff" || s === "white" || s === "rgb(255, 255, 255)" || s === "rgb(255,255,255)";
+    }
+    var fgTexts = [], haloCandidates = [];
+    Object.keys(elMeta).forEach(function (eid) {
+      var em = elMeta[eid];
+      if (em.tag !== "text" || !em.text) return;
+      if (isWhiteCol(em.fill) || isWhiteCol(em.stroke)) haloCandidates.push(em);
+      else fgTexts.push(em);
+    });
+    haloCandidates.forEach(function (hc) {
+      var normH = cleanToken(hc.text);
+      var bestOwner = null, bestDist = 4.5;
+      fgTexts.forEach(function (fg) {
+        if (cleanToken(fg.text) !== normH) return;
+        if (hc.center && fg.center) {
+          var d = Math.hypot(hc.center[0] - fg.center[0], hc.center[1] - fg.center[1]);
+          if (d < bestDist) { bestDist = d; bestOwner = fg; }
+        }
+      });
+      if (bestOwner) {
+        hc.is_halo_clone = true;
+        hc.halo_owner = bestOwner.element_id;
+        bestOwner.halo_ids.push(hc.element_id);
+      }
+    });
+
+    // Hydrate unified artifacts (with read-only fallback if an older envelope only has workspace.ai_ui)
+    var ws = rawEntry.workspace || {};
+    if (!Array.isArray(ws.comments)) ws.comments = [];
+    var figArts = extractArtifactsList(rawEntry.artifacts, "figure", rawEntry.figure_id);
+    if (!figArts.length && ws.ai_ui && Array.isArray(ws.ai_ui.views)) {
+      ws.ai_ui.views.forEach(function (v, idx) {
+        var vid = String(v.view_id || ("legacy-" + (idx + 1)));
+        var rawSlot = String(v.slot || "dock").toLowerCase();
+        var normSlot = rawSlot === "bottom" ? "drawer" : ((rawSlot === "right" || rawSlot === "side") ? "dock" : rawSlot);
+        var hasMarkup = Boolean(v.content || v.html || v.js);
+        var body = hasMarkup
+          ? (v.content || ((v.css ? "<style>\n" + v.css + "\n</style>\n" : "") + (v.html || "") + (v.js ? "\n<script>\n" + v.js + "\n<\/script>" : "")))
+          : JSON.stringify(v, null, 2);
+        figArts.push({
+          artifact_id: vid,
+          kind: "widget",
+          title: v.title || vid,
+          summary: v.summary || ("Legacy AI-UI (" + (v.type || "widget") + ")"),
+          mime_type: hasMarkup ? "text/html" : "application/json",
+          slot: normSlot,
+          revision: 1,
+          stale: false,
+          tags: ["mounted-ui", "legacy-lifted"],
+          anchors: v.anchors || {},
+          scope: "figure",
+          figure_id: rawEntry.figure_id,
+          content: body,
+        });
+      });
+    }
+
+    var titleMeta = resolvePlotTitleMeta(rawEntry.figure_id, rawEntry.title, texts);
+    var initEditDoc = defaultEditDoc();
+    if (ws && ws.canvas_edits && typeof ws.canvas_edits === "object") {
+      initEditDoc = Object.assign(initEditDoc, cloneJson(ws.canvas_edits));
+      if (!initEditDoc.textOffsets) initEditDoc.textOffsets = {};
+      if (!initEditDoc.textOverrides) initEditDoc.textOverrides = {};
+      if (!initEditDoc.textStyles) initEditDoc.textStyles = {};
+      if (!initEditDoc.translations) initEditDoc.translations = {};
+      if (!Array.isArray(initEditDoc.callouts)) initEditDoc.callouts = [];
+      if (initEditDoc.activeViewId !== "__original__" && !(rawEntry.views && rawEntry.views[initEditDoc.activeViewId])) {
+        initEditDoc.activeViewId = "__original__";
+      }
+    }
+
+    return {
+      figure_id: rawEntry.figure_id,
+      displayName: titleMeta.displayName,
+      titleElementId: titleMeta.titleElementId,
+      capture_id: rawEntry.capture_id || am.capture_id || "",
+      parent_capture_id: rawEntry.parent_capture_id || am.parent_capture_id || null,
+      schema_version: rawEntry.schema_version || am.schema_version || "1.3.0",
+      engine: rawEntry.engine || page.engine || "gloss",
+      widthPt: widthPt,
+      heightPt: heightPt,
+      origSvg: origSvg,
+      assetMap: am,
+      manifest: manifest,
+      tables: tables,
+      primaryTableId: primaryRawTid,
+      sources: sources,
+      elMeta: elMeta,
+      entityToMarks: entityToMarks,
+      entityToLabels: entityToLabels,
+      views: rawEntry.views || {},
+      artifacts: figArts,
+      workspace: ws,
+      dropXray: rawEntry.drop_xray || null,
+      auditSummary: rawEntry.audit_summary || { gate_status: "PASS", manifest_valid: true, findings: [], claim_results: [] },
+      editDoc: initEditDoc,
+      editUndo: [],
+      editRedo: [],
+    };
+  }
+
+  function hydrateEnvelope(env) {
+    var prevCrystals = state.crystals || {};
+    state.envelope = env;
+    state.liveServer = Boolean(env.live_server);
+    state.activeProjectId = env.active_project_id || null;
+    state.availableProjects = env.available_projects || [];
+    state.crystals = {};
+    state.figureOrder = [];
+
+    var pcs = env.project_crystals || {};
+    var keys = Object.keys(pcs);
+    if (!keys.length && env.bundle_files) {
+      var pid = env.primary_figure_id || "figure";
+      pcs[pid] = {
+        figure_id: pid,
+        title: env.title || pid,
+        capture_id: env.capture_id,
+        schema_version: env.schema_version,
+        bundle_files: env.bundle_files,
+        views: env.views || {},
+        artifacts: env.artifacts || { items: [], contents: {} },
+        workspace: env.workspace || {},
+        drop_xray: env.drop_xray || null,
+        audit_summary: env.audit_summary || {},
+      };
+      keys = [pid];
+    }
+
+    keys.forEach(function (fid) {
+      var entry = Object.assign({ figure_id: fid }, pcs[fid]);
+      var hydrated = hydrateCrystal(entry);
+      // Preserve in-memory user direct edits & activeViewId across live SSE hot-syncs
+      if (prevCrystals[fid]) {
+        hydrated.editDoc = prevCrystals[fid].editDoc || hydrated.editDoc;
+        hydrated.editUndo = prevCrystals[fid].editUndo || [];
+        hydrated.editRedo = prevCrystals[fid].editRedo || [];
+        if (hydrated.editDoc.activeViewId !== "__original__" && !hydrated.views[hydrated.editDoc.activeViewId]) {
+          hydrated.editDoc.activeViewId = "__original__";
+        }
+      }
+      state.crystals[fid] = hydrated;
+      state.figureOrder.push(fid);
+    });
+
+    state.projectArtifacts = extractArtifactsList(env.project_artifacts, "project", null);
+
+    var primary = env.primary_figure_id && state.crystals[env.primary_figure_id] ? env.primary_figure_id : state.figureOrder[0];
+    if (!state.activeFigId || !state.crystals[state.activeFigId]) {
+      state.activeFigId = primary || null;
+    }
+    state.stageFigIds = state.stageFigIds.filter(function (fid) { return Boolean(state.crystals[fid]); });
+    if (!state.stageFigIds.length && state.activeFigId) {
+      state.stageFigIds = [state.activeFigId];
+    }
+    syncDefaultArtifactSlots();
+    if (!state._dockTabInitialized) {
+      state._dockTabInitialized = true;
+      var hasDockArt = getAllVisibleArtifacts().some(function (a) { return a.slot === "dock" && !state.disabledArtifactIds[a.artifact_id]; });
+      var actC = getActiveCrystal();
+      var openC = getCommentsForCrystal(actC).filter(function (c) { return (c.status || "open") === "open"; }).length;
+      state.dockTab = hasDockArt ? "artifacts" : (openC > 0 ? "comments" : "inspect");
+    }
+  }
+
+  /* ===== SPATIAL COMMENTS DATA HELPERS (`.gloss.work/comments.json` + Offline Envelope) ===== */
+  function getCommentsForCrystal(crys) {
+    if (!crys || !crys.workspace) return [];
+    if (!Array.isArray(crys.workspace.comments)) crys.workspace.comments = [];
+    return crys.workspace.comments;
+  }
+
+  function getOpenCommentsSummary() {
+    var out = [];
+    state.figureOrder.forEach(function (fid) {
+      var c = state.crystals[fid];
+      getCommentsForCrystal(c).forEach(function (cm) {
+        if ((cm.status || "open") === "open") out.push(Object.assign({ figure_id: fid }, cm));
+      });
+    });
+    return out;
+  }
+
+  function createSpatialComment(figId, body, anchor) {
+    var crys = state.crystals[figId] || getActiveCrystal();
+    var text = String(body || "").trim();
+    if (!crys || !text) return Promise.resolve({ ok: false, error: "批注内容不能为空" });
+
+    var list = getCommentsForCrystal(crys);
+    var nextNum = list.reduce(function (m, c) { return Math.max(m, Number(c.number || 0)); }, 0) + 1;
+    var now = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+    var normAnchor = Object.assign({ kind: "figure", point_pt: null, box_pt: null, element_ids: [], entities: [], view_id: crys.editDoc.activeViewId || "original" }, anchor || {});
+    var localItem = {
+      comment_id: "C" + nextNum,
+      number: nextNum,
+      figure_id: crys.figure_id,
+      status: "open",
+      anchor: normAnchor,
+      created_at: now,
+      updated_at: now,
+      resolved_at: null,
+      linked_artifacts: [],
+      linked_views: [],
+      messages: [{ message_id: "M1", author: "user", body: text, at: now }],
+    };
+
+    if (state.liveServer) {
+      state._suppressSseToastUntil = Date.now() + 1800;
+      return fetch("/api/comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "add", figure_id: crys.figure_id, body: text, author: "user", anchor: normAnchor }),
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          var saved = (res && res.comment) || localItem;
+          var idx = list.findIndex(function (x) { return x.comment_id === saved.comment_id; });
+          if (idx >= 0) list[idx] = saved; else list.push(saved);
+          state.activeCommentId = saved.comment_id;
+          syncEnvelopeFromState();
+          updateAllStageHighlights();
+          renderDock();
+          broadcastRuntimeState();
+          showToast("已保存批注 #" + saved.number + "（可切回你的 AI 对话窗口让 Agent 查看）");
+          return res;
+        })
+        .catch(function () {
+          list.push(localItem);
+          state.activeCommentId = localItem.comment_id;
+          syncEnvelopeFromState();
+          updateAllStageHighlights();
+          renderDock();
+          showToast("已本地保存批注 #" + localItem.number);
+          return { ok: true, offline: true, comment: localItem };
+        });
+    }
+
+    list.push(localItem);
+    state.activeCommentId = localItem.comment_id;
+    syncEnvelopeFromState();
+    updateAllStageHighlights();
+    renderDock();
+    broadcastRuntimeState();
+    showToast("已保存批注 #" + localItem.number + "（导出 .gloss.html 自动保留）");
+    return Promise.resolve({ ok: true, offline: true, comment: localItem });
+  }
+
+  function replySpatialComment(figId, commentId, body, opts) {
+    var crys = state.crystals[figId] || getActiveCrystal();
+    var text = String(body || "").trim();
+    if (!crys || !text) return Promise.resolve({ ok: false });
+    var list = getCommentsForCrystal(crys);
+    var target = list.find(function (c) { return c.comment_id === commentId; });
+    if (!target) return Promise.resolve({ ok: false });
+    var o = opts || {};
+    var now = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+
+    function applyLocal(saved) {
+      if (saved) {
+        var idx = list.findIndex(function (x) { return x.comment_id === saved.comment_id; });
+        if (idx >= 0) list[idx] = saved;
+      } else {
+        target.messages = (target.messages || []).concat([{ message_id: "M" + ((target.messages || []).length + 1), author: o.author || "user", body: text, at: now }]);
+        target.updated_at = now;
+        if (o.resolve) { target.status = "resolved"; target.resolved_at = now; }
+      }
+      syncEnvelopeFromState();
+      updateAllStageHighlights();
+      renderDock();
+      broadcastRuntimeState();
+    }
+
+    if (state.liveServer) {
+      state._suppressSseToastUntil = Date.now() + 1800;
+      return fetch("/api/comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reply", figure_id: crys.figure_id, comment_id: commentId, body: text, author: o.author || "user", resolve: Boolean(o.resolve) }),
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (res) { applyLocal(res && res.comment); return res; })
+        .catch(function () { applyLocal(null); return { ok: true, offline: true }; });
+    }
+    applyLocal(null);
+    return Promise.resolve({ ok: true, offline: true, comment: target });
+  }
+
+  function setSpatialCommentStatus(figId, commentId, nextStatus) {
+    var crys = state.crystals[figId] || getActiveCrystal();
+    if (!crys) return Promise.resolve({ ok: false });
+    var list = getCommentsForCrystal(crys);
+    var target = list.find(function (c) { return c.comment_id === commentId; });
+    if (!target) return Promise.resolve({ ok: false });
+    var act = nextStatus === "resolved" ? "resolve" : "reopen";
+
+    function applyLocal(saved) {
+      if (saved) {
+        var idx = list.findIndex(function (x) { return x.comment_id === saved.comment_id; });
+        if (idx >= 0) list[idx] = saved;
+      } else {
+        target.status = nextStatus;
+        target.resolved_at = nextStatus === "resolved" ? new Date().toISOString().replace(/\.\d+Z$/, "Z") : null;
+      }
+      syncEnvelopeFromState();
+      updateAllStageHighlights();
+      renderDock();
+      broadcastRuntimeState();
+      showToast(nextStatus === "resolved" ? ("批注 #" + target.number + " 已解决") : ("已重新打开批注 #" + target.number));
+    }
+
+    if (state.liveServer) {
+      state._suppressSseToastUntil = Date.now() + 1800;
+      return fetch("/api/comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: act, figure_id: crys.figure_id, comment_id: commentId }),
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (res) { applyLocal(res && res.comment); return res; })
+        .catch(function () { applyLocal(null); return { ok: true }; });
+    }
+    applyLocal(null);
+    return Promise.resolve({ ok: true });
+  }
+
+  function deleteSpatialComment(figId, commentId) {
+    var crys = state.crystals[figId] || getActiveCrystal();
+    if (!crys) return Promise.resolve({ ok: false });
+    var list = getCommentsForCrystal(crys);
+    function applyLocal() {
+      crys.workspace.comments = list.filter(function (c) { return c.comment_id !== commentId; });
+      if (state.activeCommentId === commentId) state.activeCommentId = null;
+      syncEnvelopeFromState();
+      updateAllStageHighlights();
+      renderDock();
+      broadcastRuntimeState();
+      showToast("已删除批注");
+    }
+    if (state.liveServer) {
+      state._suppressSseToastUntil = Date.now() + 1800;
+      return fetch("/api/comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", figure_id: crys.figure_id, comment_id: commentId }),
+      }).then(function (r) { return r.json(); }).then(function (res) { applyLocal(); return res; }).catch(function () { applyLocal(); return { ok: true }; });
+    }
+    applyLocal();
+    return Promise.resolve({ ok: true });
+  }
+
+  function copyCommentsReferencePrompt() {
+    var crys = getActiveCrystal();
+    var openAll = getOpenCommentsSummary();
+    var text = "";
+    if (openAll.length) {
+      var byFig = {};
+      openAll.forEach(function (c) {
+        if (!byFig[c.figure_id]) byFig[c.figure_id] = [];
+        byFig[c.figure_id].push("#" + c.number);
+      });
+      var parts = Object.keys(byFig).map(function (fid) { return fid + " (" + byFig[fid].join(", ") + ")"; });
+      text = "请查看当前 Gloss 对象空间中未解决的图面批注：" + parts.join("；") + "，结合底层数据回复并处理。";
+    } else if (crys) {
+      text = "请查看 Gloss 图表对象 " + crys.figure_id + " 的图面批注与底层数据。";
+    }
+    if (text && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(function () {});
+    }
+    showToast("已复制批注引用，可直接粘贴到 Agent 聊天框");
+    return text;
+  }
+
+  function getAllVisibleArtifacts() {
+    var crys = getActiveCrystal();
+    var list = (crys ? crys.artifacts : []).concat(state.projectArtifacts || []);
+    return list;
+  }
+
+  function syncDefaultArtifactSlots() {
+    var all = getAllVisibleArtifacts();
+    var dockList = all.filter(function (a) { return a.slot === "dock" && !state.disabledArtifactIds[a.artifact_id]; });
+    var drawerList = all.filter(function (a) { return a.slot === "drawer" && !state.disabledArtifactIds[a.artifact_id]; });
+
+    if (!state.activeDockArtifactId || !dockList.some(function (a) { return a.artifact_id === state.activeDockArtifactId; })) {
+      state.activeDockArtifactId = dockList.length ? dockList[0].artifact_id : null;
+    }
+    if (!state.activeDrawerArtifactId || !drawerList.some(function (a) { return a.artifact_id === state.activeDrawerArtifactId; })) {
+      state.activeDrawerArtifactId = drawerList.length ? drawerList[0].artifact_id : null;
+    }
+    if (drawerList.length && !state._drawerUserToggled) {
+      state.drawerOpen = true;
+    } else if (!drawerList.length) {
+      state.drawerOpen = false;
+    }
+  }
+
+  /* Generic client-side bounded table query (powers both Inspect tab & window.gloss.queryTable offline!) */
+  function queryCrystalTable(crys, tableId, opts) {
+    if (!crys) return { ok: false, error: "No active crystal", rows: [] };
+    var tid = tableId || crys.primaryTableId;
+    var tbl = tid ? crys.tables[tid] : null;
+    if (!tbl) {
+      return { ok: false, error: "Table not found: " + tid, available_tables: Object.keys(crys.tables), rows: [] };
+    }
+    var o = opts || {};
+    var rows = tbl.rows.slice();
+    if (o.where && typeof o.where === "object") {
+      rows = rows.filter(function (r) {
+        return Object.keys(o.where).every(function (col) {
+          var cond = o.where[col];
+          var val = r[col];
+          var sv = val === undefined || val === null ? "" : String(val);
+          if (Array.isArray(cond)) return cond.map(String).indexOf(sv) >= 0;
+          if (cond && typeof cond === "object") {
+            var nv = Number(val);
+            if (cond.gt !== undefined && !(isFinite(nv) && nv > Number(cond.gt))) return false;
+            if (cond.gte !== undefined && !(isFinite(nv) && nv >= Number(cond.gte))) return false;
+            if (cond.lt !== undefined && !(isFinite(nv) && nv < Number(cond.lt))) return false;
+            if (cond.lte !== undefined && !(isFinite(nv) && nv <= Number(cond.lte))) return false;
+            if (cond.eq !== undefined && sv !== String(cond.eq)) return false;
+            if (cond.ne !== undefined && sv === String(cond.ne)) return false;
+            if (cond.contains !== undefined && sv.toLowerCase().indexOf(String(cond.contains).toLowerCase()) < 0) return false;
+            return true;
+          }
+          return sv === String(cond);
+        });
+      });
+    }
+    if (o.search) {
+      var q = String(o.search).toLowerCase();
+      rows = rows.filter(function (r) {
+        return Object.keys(r).some(function (k) { return String(r[k] || "").toLowerCase().indexOf(q) >= 0; });
+      });
+    }
+    if (o.sortBy && tbl.cols.indexOf(o.sortBy) >= 0) {
+      var col = o.sortBy, desc = Boolean(o.descending);
+      rows.sort(function (a, b) {
+        var na = Number(a[col]), nb = Number(b[col]);
+        var cmp = (isFinite(na) && isFinite(nb) && a[col] !== "" && b[col] !== "")
+          ? (na - nb)
+          : String(a[col] || "").localeCompare(String(b[col] || ""));
+        return desc ? -cmp : cmp;
+      });
+    }
+    var limit = Math.max(1, Math.min(200, Number(o.limit || 50)));
+    var offset = Math.max(0, Number(o.offset || 0));
+    var sliced = rows.slice(offset, offset + limit);
+    return {
+      ok: true,
+      table_id: tid,
+      columns: tbl.cols,
+      total_rows: tbl.rows.length,
+      matched_rows: rows.length,
+      truncated: offset + limit < rows.length,
+      rows: sliced,
+    };
+  }
+
+  function findEntityHitsInCrystal(crys, entities) {
+    var markSet = {}, labelSet = {};
+    (entities || []).forEach(function (ent) {
+      var e = cleanToken(ent);
+      if (!e) return;
+      (crys.entityToMarks[e] || []).forEach(function (id) { markSet[id] = true; });
+      (crys.entityToLabels[e] || []).forEach(function (id) { labelSet[id] = true; });
+    });
+    return { marks: markSet, labels: labelSet, count: Object.keys(markSet).length };
+  }
+
+  function getActiveReceiptDelta(crys) {
+    if (!crys) return "0.000";
+    var vid = crys.editDoc.activeViewId;
+    if (vid && vid !== "__original__" && crys.views && crys.views[vid] && crys.views[vid].receipt) {
+      var d = crys.views[vid].receipt.max_affine_residual_pt;
+      if (typeof d === "number" && isFinite(d)) return d.toFixed(3);
+    }
+    return "0.000";
+  }
+
+  function buildFocusProbe() {
+    var crys = getActiveCrystal();
+    if (!crys) return null;
+    var ents = state.selectedEntities.slice();
+    var crossFigs = [];
+    state.figureOrder.forEach(function (fid) {
+      var c = state.crystals[fid];
+      var h = findEntityHitsInCrystal(c, ents);
+      if (h.count > 0) crossFigs.push({ figure_id: fid, hit_marks: h.count });
+    });
+    return {
+      schema: "gloss.focus_probe/2.0",
+      figure_id: crys.figure_id,
+      capture_id: crys.capture_id,
+      active_view: crys.editDoc.activeViewId,
+      selected_entities: ents,
+      selected_mark: state.selectedMark ? { element_id: state.selectedMark.elementId, role: state.selectedMark.role, row: state.selectedMark.row } : null,
+      brushed_count: state.brushedMarks.length,
+      cross_figure_hits: crossFigs,
+    };
+  }

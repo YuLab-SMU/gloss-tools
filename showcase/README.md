@@ -38,3 +38,22 @@ PYTHONPATH=packages/engine/src python3 -m gloss_tools.cli open showcase/output
 PYTHONPATH=packages/engine/src python3 showcase/run_natmed_case.py
 PYTHONPATH=packages/engine/src python3 -m gloss_tools.cli open showcase/output_natmed/nm2_comparecluster_gobp.gloss
 ```
+
+---
+
+## 开放世界裂变标杆：《耐药甲状腺癌 CellGemma 虚拟药筛 × clusterProfiler 四重机制裁决 × Colab MCP》
+
+`showcase/run_cellgemma_case.py` 打通了 **`gloss-tools` + `clusterProfiler-agent (4.21.6)` + `CellGemma (google/cellgemma-e4b)` + `Google Colab MCP`** 的跨平台开放世界发现闭环，展示如何跳出纯脚本编程上下文：
+
+1. **`cg1_resistant_volcano.gloss`（母晶核 · 耐药肿瘤观测火山图）**：真实呈现免疫冷耐药甲状腺癌的两极（受抑的 `HLA-A/B/C`、`B2M`、`TAP1`、`STAT1`、`IRF1` 与高表达的 `DUSP6`、`ETV4`、`VEGFA`、`CD274`），同时通过 `clusterProfiler::bitr()` 记录 3 个无映射别名入图漏斗，并以 `ylim(0, 12)` 触发 `HLA-A`/`CXCL8` 两枚极值基因的 `OOB X-Ray` 预警。
+2. **Colab MCP × CellGemma 虚拟筛选（`showcase/cellgemma_colab_runner.py`）**：生成可直接提交至 Google Colab MCP（`https://colaboratory.googleapis.com/mcp`）GPU 运行时的 `google/cellgemma-e4b` 推理脚本与调用计划（支持 `live_colab_mcp` 实跑、`cellgemma_studio_csv` 导入与 `replay_snapshot` 离线复现），所有预测严格记入 `domain="in_silico_model"` 账本。
+3. **`cg2_cellgemma_comparecluster.gloss` & `cg3_mechanism_cnetplot.gloss`（`parent_capture_id` 繁衍子核）**：调用本机真实 `clusterProfiler 4.21.6` 运行 `compareCluster(fun="enrichGO")` + `simplify()` + `cnetplot`，并运行真实双源 TF 裁决 `evidence(upstream=c("tf","tfunion"))` + `adjudicate(min_independent=2)` 实锤 `IRF1`、`CIITA` 为上游共识驱动因子。
+4. **`cg4_perturbation_reversal_heatmap.gloss`（虚拟扰动 × GPSAdb 湿实验对撞矩阵）**：自动证伪“地塞米松压低炎症即增敏”的虚拟筛选伪命中（`REFUTES`），三方实锤曲美替尼 + `CRISPR MAP2K1` + `GPSAdb MEK KD` 的 MHC-I 重开机制（`SUPPORTS`），并诚实标记 CAR-T 表面蛋白与共培养杀伤为 `UNMEASURED`。
+5. **嵌入式 `CellGemma Perturbation Studio Lens`（`gloss_mount_ui`）**：在 Gloss Workbench 侧栏挂载响应式 AI-UI 伴生面板，支持切换候选药物 SMILES / CRISPR 靶点、查看 LFC 偏移条形图与实时双向高亮纯矢量主图。
+
+```bash
+PYTHONPATH=packages/engine/src python3 showcase/run_cellgemma_case.py
+PYTHONPATH=packages/engine/src python3 -m gloss_tools.cli open showcase/output_cellgemma
+```
+
+多 MCP 联合挂载配方见 [`showcase/mcp.perturbation.example.json`](mcp.perturbation.example.json) 与技能协议 [`packages/skills/gloss-perturbation-discovery/SKILL.md`](../packages/skills/gloss-perturbation-discovery/SKILL.md)。

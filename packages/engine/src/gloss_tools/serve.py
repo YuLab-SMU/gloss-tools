@@ -9,10 +9,14 @@ import time
 from typing import Any
 import webbrowser
 
+from .artifacts import delete_artifact, get_artifact, inspect_space, list_artifacts, put_artifact
 from .audit import audit_bundle
 from .bundle import load_bundle
+from .comments import add_comment, delete_comment, list_comments, reply_comment, set_comment_status
 from .living_unit import build_crystal_envelope, load_canvas_template
 from .project_graph import build_project_index
+from .query import query_bundle
+from .semantic_graph import read_semantic_graph
 from .view_compiler import compile_view
 from .workspace import (
     accrete_context,
@@ -22,6 +26,7 @@ from .workspace import (
     mount_ai_ui,
     read_agent_inbox,
     record_decision,
+    save_canvas_edits,
     submit_agent_inbox,
     upsert_hypothesis,
 )
@@ -42,7 +47,7 @@ def _resolve_target_bundles(target: Path) -> tuple[Path, Path]:
             (
                 f
                 for f in figs
-                if any(tok in str(f.get("figure_id", "")) for tok in ("nm2_", "promo", "fig2_"))
+                if any(tok in str(f.get("figure_id", "")) for tok in ("cg2_", "nm2_", "promo", "fig2_"))
             ),
             figs[0],
         )
@@ -56,7 +61,7 @@ def _discover_showcase_projects(active_project_dir: Path) -> list[dict[str, Any]
     active_resolved = active_project_dir.resolve()
     parent = active_resolved.parent
     candidates: list[Path] = []
-    for preferred_name in ("output_natmed", "output"):
+    for preferred_name in ("output_cellgemma_live", "output_cellgemma", "output_natmed", "output"):
         cand = parent / preferred_name
         if cand.is_dir() and list(cand.glob("*.gloss")):
             candidates.append(cand.resolve())
@@ -64,6 +69,8 @@ def _discover_showcase_projects(active_project_dir: Path) -> list[dict[str, Any]
         candidates.insert(0, active_resolved)
 
     labels = {
+        "output_cellgemma_live": "Live Colab MCP · CellGemma E4B × clusterProfiler 实跑",
+        "output_cellgemma": "CellGemma × clusterProfiler · 虚拟药筛与机制裁决",
         "output_natmed": "Nat Med 2024 · ggtree + clusterProfiler",
         "output": "连锁咖啡促销复盘 · 4-Engine 基准",
     }
@@ -83,18 +90,23 @@ def _discover_showcase_projects(active_project_dir: Path) -> list[dict[str, Any]
 
 
 def _project_sidecar_fingerprint(project_dir: Path) -> float:
-    """Fast mtime scan across `.gloss.work/`, `.gloss.view/`, and `.gloss-project.json` to detect Agent CLI/MCP writes."""
+    """Fast mtime scan across `.gloss.work/`, `.gloss.view/`, `.gloss-space/`, and `.gloss-project.json`."""
     latest = 0.0
     idx = project_dir / ".gloss-project.json"
     if idx.is_file():
         latest = max(latest, idx.stat().st_mtime)
-    for sub in project_dir.glob("*.gloss.*"):
+    watch_dirs = list(project_dir.glob("*.gloss.*"))
+    space_dir = project_dir / ".gloss-space"
+    if space_dir.is_dir():
+        watch_dirs.append(space_dir)
+    for sub in watch_dirs:
         if sub.is_dir():
-            for fp in sub.rglob("*.json"):
-                try:
-                    latest = max(latest, fp.stat().st_mtime)
-                except OSError:
-                    pass
+            for fp in sub.rglob("*"):
+                if fp.is_file():
+                    try:
+                        latest = max(latest, fp.stat().st_mtime)
+                    except OSError:
+                        pass
     return latest
 
 
@@ -175,6 +187,18 @@ def serve_workbench(
 
             if self.path == "/api/inbox":
                 self._send_json(200, read_agent_inbox(srv_state["primary_bp"], only_pending=False))
+                return
+
+            if self.path == "/api/comments":
+                self._send_json(200, list_comments(srv_state["project_dir"], status="all"))
+                return
+
+            if self.path == "/api/space":
+                self._send_json(200, inspect_space(srv_state["project_dir"]))
+                return
+
+            if self.path == "/api/artifacts":
+                self._send_json(200, list_artifacts(srv_state["primary_bp"], include_content=True))
                 return
 
             if self.path == "/api/events":
@@ -286,6 +310,49 @@ def serve_workbench(
                 self._send_json(200, res)
                 return
 
+            if self.path == "/api/canvas-edits":
+                res = save_canvas_edits(bp, edit_doc=body.get("edit_doc") or {})
+                self._send_json(200 if res.get("ok") else 400, res)
+                return
+
+            if self.path == "/api/comments":
+                act = str(body.get("action") or "add").strip().lower()
+                if act == "list":
+                    target_c: Path = srv_state["project_dir"] if body.get("scope") == "project" else bp
+                    res = list_comments(target_c, status=str(body.get("status") or "all"))
+                elif act == "add":
+                    res = add_comment(
+                        bp,
+                        body=str(body.get("body") or ""),
+                        author=str(body.get("author") or "user"),
+                        anchor=body.get("anchor"),
+                    )
+                elif act == "reply":
+                    res = reply_comment(
+                        bp,
+                        comment_id=str(body.get("comment_id") or ""),
+                        body=str(body.get("body") or ""),
+                        author=str(body.get("author") or "user"),
+                        resolve=bool(body.get("resolve", False)),
+                        linked_artifacts=body.get("linked_artifacts"),
+                        linked_views=body.get("linked_views"),
+                    )
+                elif act == "resolve":
+                    res = set_comment_status(bp, comment_id=str(body.get("comment_id") or ""), status="resolved")
+                elif act == "reopen":
+                    res = set_comment_status(bp, comment_id=str(body.get("comment_id") or ""), status="open")
+                elif act == "delete":
+                    res = delete_comment(bp, comment_id=str(body.get("comment_id") or ""))
+                else:
+                    res = {
+                        "ok": False,
+                        "gate_status": "FAIL",
+                        "error_code": "UNKNOWN_COMMENT_ACTION",
+                        "summary": f"Unknown comment action '{act}'.",
+                    }
+                self._send_json(200 if res.get("ok") else 400, res)
+                return
+
             if self.path == "/api/evidence":
                 res = add_evidence(
                     bp,
@@ -324,6 +391,21 @@ def serve_workbench(
                 self._send_json(200 if res.get("ok") else 400, res)
                 return
 
+            if self.path == "/api/graph-read":
+                res = read_semantic_graph(
+                    srv_state["project_dir"],
+                    mode=body.get("mode"),
+                    node_id=body.get("node_id"),
+                    source_id=body.get("source_id"),
+                    target_id=body.get("target_id"),
+                    query=body.get("query"),
+                    hops=int(body.get("hops") or 1),
+                    limit=int(body.get("limit") or 40),
+                    refresh=bool(body.get("refresh", False)),
+                )
+                self._send_json(200 if res.get("ok") else 400, res)
+                return
+
             if self.path == "/api/audit-claims":
                 claims = body.get("claims") or []
                 caption_text = body.get("caption_text")
@@ -336,6 +418,62 @@ def serve_workbench(
                 )
                 aud = audit_bundle(b, claims=claims)
                 self._send_json(200, {"ok": True, "claim_results": aud.get("claim_results") or [], "gate_status": aud["gate_status"]})
+                return
+
+            if self.path == "/api/query":
+                res = query_bundle(
+                    bp,
+                    kind=str(body.get("kind") or "table"),
+                    table_id=body.get("table_id"),
+                    columns=body.get("columns"),
+                    where=body.get("where"),
+                    search=body.get("search"),
+                    sort_by=body.get("sort_by"),
+                    descending=bool(body.get("descending", False)),
+                    offset=int(body.get("offset") or 0),
+                    limit=int(body.get("limit") or 25),
+                    path=body.get("path"),
+                    start_line=int(body.get("start_line") or 1),
+                    section=str(body.get("section") or "summary"),
+                    role=body.get("role"),
+                    panel_id=body.get("panel_id"),
+                    prefix=body.get("prefix"),
+                )
+                self._send_json(200 if res.get("ok") else 400, res)
+                return
+
+            if self.path == "/api/artifacts":
+                act = str(body.get("action") or "list").strip().lower()
+                scope_target: Path = srv_state["project_dir"] if body.get("scope") == "project" else bp
+                if act == "put":
+                    res = put_artifact(
+                        scope_target,
+                        artifact_id=str(body.get("artifact_id") or ""),
+                        content=body.get("content", ""),
+                        kind=str(body.get("kind") or "widget"),
+                        title=body.get("title"),
+                        summary=str(body.get("summary") or ""),
+                        mime_type=body.get("mime_type"),
+                        filename=body.get("filename"),
+                        slot=str(body.get("slot") or "dock"),
+                        anchors=body.get("anchors"),
+                        tags=body.get("tags"),
+                        metadata=body.get("metadata"),
+                        author=str(body.get("author") or "agent"),
+                    )
+                elif act == "get":
+                    res = get_artifact(scope_target, str(body.get("artifact_id") or ""))
+                elif act == "delete":
+                    res = delete_artifact(scope_target, str(body.get("artifact_id") or ""))
+                else:
+                    res = list_artifacts(
+                        scope_target,
+                        kind=body.get("kind"),
+                        slot=body.get("slot"),
+                        tag=body.get("tag"),
+                        include_content=bool(body.get("include_content", False)),
+                    )
+                self._send_json(200 if res.get("ok") else 400, res)
                 return
 
             self._send_json(404, {"ok": False, "error": "Unknown endpoint"})

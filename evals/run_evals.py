@@ -16,8 +16,13 @@ sys.path.insert(0, str(REPO_ROOT / "showcase"))
 from gloss_tools import (  # noqa: E402
     THEME_PROFILES,
     audit_bundle,
+    build_graph_digest,
+    build_semantic_graph,
     compile_view,
+    compute_claim_dual_hash,
     focus_decode,
+    read_semantic_graph,
+    search_semantic_graph,
     verify_view,
 )
 from run_showcase import WORK_OUT, run_showcase  # noqa: E402
@@ -193,6 +198,54 @@ def run_evals() -> dict:
         "claim_reconciliation_accuracy": round(correct_claims / len(claims_bench), 4),
     }
 
+    # Suite 5: Multi-Level Semantic Graph v2.0 (Normalization, Clades, Sign-Flip Radar, Dual-Hash Staleness, Bilingual BM25+, Digest)
+    live_proj = REPO_ROOT / "showcase" / "output_cellgemma_live"
+    g_live = build_semantic_graph(live_proj, write_cache=True, refresh=True)
+    g_coffee = build_semantic_graph(WORK_OUT, write_cache=True, refresh=True)
+
+    cond_node = g_live["nodes"].get("ent:condition:CRISPR_KD_MAP2K1") or {}
+    norm_unified = int(
+        "cg2_live_comparecluster" in (cond_node.get("figures_direct") or [])
+        and "cg4_live_lfc_heatmap" in (cond_node.get("figures_direct") or [])
+        and any(e["rel"] == "expands_to" and e["basis"] == "normalized" for e in g_live["edges"])
+    )
+    ph_res = read_semantic_graph(g_live, mode="node", node_id="PHGDH", hops=1)
+    ph_sibs = {
+        (e["target"] if e["source"] == ph_res["node_id"] else e["source"]).split(":")[-1]
+        for e in ph_res.get("edges") or []
+        if e["rel"] == "co_clustered_with" and e["basis"] == "compiled"
+    }
+    clade_ok = int({"ATF4", "TRIB3", "SHMT2"}.issubset(ph_sibs))
+    flip_ok = int(
+        any(f["entity"] == "DDIT3" and not f["same_figure"] for f in g_live["sign_flip_alerts"])
+        and len(g_coffee["sign_flip_alerts"]) == 0
+    )
+    h1 = compute_claim_dual_hash("fig2_store_promo", "H1", "Median -42.5% on 4 stores", ["sha256:cap1"])
+    h2 = compute_claim_dual_hash("fig2_store_promo", "H1", "润色措辞：4 家门店中位数为 -42.5%！", ["sha256:cap1"])
+    stale_ok = int(
+        h1["substantive_sig"] == h2["substantive_sig"]
+        and len(g_coffee["stale_hypotheses"]) >= 1
+        and len(g_live["stale_hypotheses"]) == 0
+    )
+    bm_ok = int(
+        bool(search_semantic_graph(g_live, "热图"))
+        and search_semantic_graph(g_live, "热图")[0]["node_id"] == "fig:cg4_live_lfc_heatmap"
+        and bool(search_semantic_graph(g_live, "反转"))
+    )
+    dig_live = build_graph_digest(live_proj, max_tokens=350)
+    dig_ok = int(dig_live["ok"] and dig_live["estimated_tokens"] <= 350 and "<gloss_graph_digest>" in dig_live["digest"])
+
+    s5_score = round((norm_unified + clade_ok + flip_ok + stale_ok + bm_ok + dig_ok) / 6.0, 4)
+    suite5 = {
+        "canonical_normalization_and_expansion": float(norm_unified),
+        "intra_figure_clade_accuracy": float(clade_ok),
+        "sign_flip_radar_precision": float(flip_ok),
+        "dual_hash_staleness_integrity": float(stale_ok),
+        "bilingual_bm25_recall": float(bm_ok),
+        "digest_budget_compliance": float(dig_ok),
+        "overall_semantic_graph_score": s5_score,
+    }
+
     scorecard = {
         "ok": (
             suite1["entity_attribution_recall"] == 1.0
@@ -201,11 +254,13 @@ def run_evals() -> dict:
             and suite2["adversarial_tamper_catch_rate"] == 1.0
             and suite3["overall_silent_drop_recall"] == 1.0
             and suite4["claim_reconciliation_accuracy"] == 1.0
+            and suite5["overall_semantic_graph_score"] == 1.0
         ),
         "suite_1_investigation_and_hygiene": suite1,
         "suite_2_semantic_styling_and_tamper_gate": suite2,
         "suite_3_silent_drop_and_funnel_recall": suite3,
         "suite_4_claim_reconciliation": suite4,
+        "suite_5_multi_level_semantic_graph": suite5,
     }
 
     (EVAL_RESULTS_DIR / "scorecard.json").write_text(json.dumps(scorecard, indent=2) + "\n", encoding="utf-8")
@@ -223,6 +278,7 @@ def run_evals() -> dict:
         f"| 2 · View Compiler & Fidelity | Adversarial SVG Tampering Catch Rate (`5/5`) | `{suite2['adversarial_tamper_catch_rate']:.2f}` | PASS |",
         f"| 3 · Sample Funnel & Drops | Pre-Plot Funnel + Scale OOB Drop Recall | `{suite3['overall_silent_drop_recall']:.2f}` | PASS |",
         f"| 4 · Claim Reconciliation | Quantitative & Error-Bar Claim Accuracy (`5/5`) | `{suite4['claim_reconciliation_accuracy']:.2f}` | PASS |",
+        f"| 5 · Multi-Level Semantic Graph | Normalization, Clades, Sign-Flip Radar, Dual-Hash & BM25+ (`6/6`) | `{suite5['overall_semantic_graph_score']:.2f}` | PASS |",
         "",
     ]
     (EVAL_RESULTS_DIR / "scorecard.md").write_text("\n".join(md), encoding="utf-8")

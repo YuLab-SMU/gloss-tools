@@ -11,7 +11,9 @@ import xml.etree.ElementTree as ET
 from .bundle import GlossBundle, parse_float
 
 SVG_NS = "http://www.w3.org/2000/svg"
+XLINK_NS = "http://www.w3.org/1999/xlink"
 ET.register_namespace("", SVG_NS)
+ET.register_namespace("xlink", XLINK_NS)
 
 PRIM_TAGS = {"circle", "rect", "line", "polyline", "polygon", "path", "text", "image"}
 SKIP_CONTAINERS = {"defs", "clipPath", "mask", "pattern"}
