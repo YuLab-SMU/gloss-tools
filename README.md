@@ -2,6 +2,8 @@
 
 **Gloss Object Space, Minimal 5-Primitive Interactive Container, and Agent Ecosystem Runtime for `.gloss` Scientific Figure Objects**
 
+> **在线门户与交互活图演示（GitHub Pages）**：https://yulab-smu.top/gloss-tools/ （含三大 `.gloss.html` 离线活图实时体验、零后端纯静态画布 [Canvas](https://yulab-smu.top/gloss-tools/canvas/) 与全文检索文档中心）
+
 > **传统科研图表：数据锁在代码里、排版靠手修、交付成死图、Agent 只能看像素猜数。**  
 > **`gloss` + `gloss-tools`：底层只读 `.gloss` 源图守住计算硬事实，主容器只做通用原语，多样化探索界面与出版表达交由 Agent 按需生成并持久化保存在对象空间中。**
 

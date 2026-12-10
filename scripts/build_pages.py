@@ -1,0 +1,863 @@
+#!/usr/bin/env python3
+"""Zero-dependency static site builder for the `gloss-tools` GitHub Pages portal.
+
+Assembles a self-contained static site into `dist/pages` (or `--out <dir>`):
+  - Copies pure-static portal files from `site/`
+  - Bundles/copies the zero-backend 5-primitive Canvas container to `canvas/index.html`
+  - Pre-compiles `docs/` Markdown specs + `CHANGELOG.md` into searchable JSON/HTML under `docs-data/`
+  - Introspects live MCP tools, prompts, resources, Skills, and `evals/results/scorecard.json` into `data/`
+  - Optionally exports freshly built `.gloss.html` Living Research Unit demos + crisp SVG previews (`--with-demos`)
+  - Optionally preserves pre-built `demos/` and `assets/previews/` from an existing `gh-pages` checkout (`--preserve-demos-from`)
+"""
+
+from __future__ import annotations
+
+import argparse
+import html as html_lib
+import json
+import re
+import shutil
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+ENGINE_SRC = REPO_ROOT / "packages" / "engine" / "src"
+MCP_SRC = REPO_ROOT / "packages" / "mcp" / "src"
+CANVAS_DIR = REPO_ROOT / "packages" / "canvas"
+SITE_SRC = REPO_ROOT / "site"
+REPO_GITHUB_URL = "https://github.com/YuLab-SMU/gloss-tools"
+
+for p in (str(ENGINE_SRC), str(MCP_SRC)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+
+DOC_CATALOG: list[dict[str, str]] = [
+    {
+        "slug": "agent-setup",
+        "path": "docs/agent-setup.md",
+        "group_zh": "快速接入",
+        "group_en": "Onboarding",
+        "title_zh": "Agent 一键接入与自动化配置手册",
+        "title_en": "Agent Automated Setup & Onboarding",
+    },
+    {
+        "slug": "docs-overview",
+        "path": "docs/README.md",
+        "group_zh": "快速接入",
+        "group_en": "Onboarding",
+        "title_zh": "文档全景导航与核心术语表",
+        "title_en": "Documentation Map & Glossary",
+    },
+    {
+        "slug": "product-vision",
+        "path": "docs/product-vision.md",
+        "group_zh": "愿景与架构",
+        "group_en": "Vision & Architecture",
+        "title_zh": "产品愿景与战略定位",
+        "title_en": "Product Vision & Positioning",
+    },
+    {
+        "slug": "architecture",
+        "path": "docs/architecture.md",
+        "group_zh": "愿景与架构",
+        "group_en": "Vision & Architecture",
+        "title_zh": "总体系统架构与开放协议契约",
+        "title_en": "System Architecture & Open Contract",
+    },
+    {
+        "slug": "roadmap",
+        "path": "docs/roadmap.md",
+        "group_zh": "愿景与架构",
+        "group_en": "Vision & Architecture",
+        "title_zh": "全景产品地图与分阶段演进路线图",
+        "title_en": "Roadmap & Milestones",
+    },
+    {
+        "slug": "kernel-contract-v1.3",
+        "path": "docs/kernel-contract-v1.3.md",
+        "group_zh": "愿景与架构",
+        "group_en": "Vision & Architecture",
+        "title_zh": "上游 gloss 内核协同升级契约 v1.3",
+        "title_en": "Upstream Kernel Contract v1.3",
+    },
+    {
+        "slug": "migration-from-core",
+        "path": "docs/migration-from-core.md",
+        "group_zh": "愿景与架构",
+        "group_en": "Vision & Architecture",
+        "title_zh": "从上游内核平滑迁移指南",
+        "title_en": "Migration Guide from Core",
+    },
+    {
+        "slug": "01-engine-and-audit",
+        "path": "docs/modules/01-engine-and-audit.md",
+        "group_zh": "六大核心模块规范",
+        "group_en": "Core Module Specs",
+        "title_zh": "01 · 核心引擎、渐进查询与可信度审计护栏",
+        "title_en": "01 · Engine, Progressive Query & Audit",
+    },
+    {
+        "slug": "02-semantic-view-engine",
+        "path": "docs/modules/02-semantic-view-engine.md",
+        "group_zh": "六大核心模块规范",
+        "group_en": "Core Module Specs",
+        "title_zh": "02 · 语义场景图与约束式智能呈现引擎",
+        "title_en": "02 · Semantic View Engine & Replay",
+    },
+    {
+        "slug": "03-cognition-and-graph",
+        "path": "docs/modules/03-cognition-and-graph.md",
+        "group_zh": "六大核心模块规范",
+        "group_en": "Core Module Specs",
+        "title_zh": "03 · 焦点探针、认识论账本与跨图语义网",
+        "title_en": "03 · Cognition Ledger & Semantic Graph",
+    },
+    {
+        "slug": "04-agent-interfaces",
+        "path": "docs/modules/04-agent-interfaces.md",
+        "group_zh": "六大核心模块规范",
+        "group_en": "Core Module Specs",
+        "title_zh": "04 · CLI、MCP Server、Skills 与 Hooks",
+        "title_en": "04 · Agent Interfaces (CLI/MCP/Skills)",
+    },
+    {
+        "slug": "05-canvas-and-living-unit",
+        "path": "docs/modules/05-canvas-and-living-unit.md",
+        "group_zh": "六大核心模块规范",
+        "group_en": "Core Module Specs",
+        "title_zh": "05 · 五大底层原语主容器与离线活研究单元",
+        "title_en": "05 · 5-Primitive Canvas & Living Unit",
+    },
+    {
+        "slug": "06-showcase-and-evals",
+        "path": "docs/modules/06-showcase-and-evals.md",
+        "group_zh": "六大核心模块规范",
+        "group_en": "Core Module Specs",
+        "title_zh": "06 · 双主线标杆案例与受控实证评测基准",
+        "title_en": "06 · Showcases & Empirical Evals",
+    },
+    {
+        "slug": "changelog",
+        "path": "CHANGELOG.md",
+        "group_zh": "版本记录",
+        "group_en": "Releases",
+        "title_zh": "版本与工程变更记录 (Changelog)",
+        "title_en": "Changelog",
+    },
+]
+
+DEMO_SPECS: list[dict[str, Any]] = [
+    {
+        "id": "coffee-promo",
+        "bundle": "showcase/output/fig2_store_promo.gloss",
+        "project_dir": "showcase/output",
+        "preview_svg": "showcase/output/fig2_store_promo.gloss/scene/scene.svg",
+        "out_file": "demos/coffee-promo.gloss.html",
+        "badge_zh": "零门槛标杆 · 7 图联动",
+        "badge_en": "Zero-Jargon Hero · 7 Figures",
+        "title_zh": "56 家精品咖啡店半价促销悬案",
+        "title_en": "The 56-Coffee-Shop Promo Mystery",
+        "engines": ["ggplot2", "ComplexHeatmap", "patchwork", "Base R"],
+        "summary_zh": "10 秒读懂 gloss-tools 双闭环：点开 OOB X-Ray 揪出被 ylim 静默裁掉的 2 家冠军店，回炉证伪 Hub_B 配送仓谣言（REFUTES），跨图热图实锤等单超时与排班缺口（SUPPORTS），一键切换 Δ=0.000 pt 出版视图。",
+        "summary_en": "Understand both hero loops in 10 seconds: uncover 2 champion stores clipped by ylim via OOB X-Ray, refute the Hub_B delivery rumor against ground-truth tables, spotlight peak wait-time overload on the linked heatmap, and toggle Δ=0.000 pt publication views.",
+        "highlights_zh": [
+            "OOB X-Ray 透视 S25 / S26 截断冠军门店",
+            "四层账本回炉证伪 Hub_B 谣言并实锤排班缺口",
+            "nature-single / colorblind-safe 仿射残差 Δ=0.000 pt",
+        ],
+        "highlights_en": [
+            "OOB X-Ray reveals silently clipped champion stores S25 & S26",
+            "Reverified ledger refutes Hub_B rumor & supports wait-time overload",
+            "nature-single & colorblind-safe views locked at Δ=0.000 pt",
+        ],
+    },
+    {
+        "id": "natmed-myeloid",
+        "bundle": "showcase/output_natmed/nm2_comparecluster_gobp.gloss",
+        "project_dir": "showcase/output_natmed",
+        "preview_svg": "showcase/output_natmed/nm2_comparecluster_gobp.gloss/scene/scene.svg",
+        "out_file": "demos/natmed-myeloid.gloss.html",
+        "badge_zh": "高分生信标杆 · 5 图四重穿透",
+        "badge_en": "Bioinformatics Flagship · 5 Figures",
+        "title_zh": "Nature Medicine 2024 人脑边界与胶质瘤髓系谱系",
+        "title_en": "Nature Medicine 2024 CNS Border Myeloid Ontogeny",
+        "engines": ["ggtree", "clusterProfiler", "enrichplot", "GOSemSim", "ComplexHeatmap"],
+        "summary_zh": "跨 5 张异构 R 生信晶核的四重实体共振：击破胎脑与胶质瘤共享 GO:0001666 缺氧通路但基因重叠仅 5.9% 的同名假象，在进化支、富集点图、枢纽基因网络与空间蛋白热图间实时联动。",
+        "summary_en": "Cross-ontology resonance across 5 heterogeneous R bioinformatics crystals: break the GO:0001666 same-pathway illusion (5.9% gene Jaccard between fetal and GBM hypoxia) across phylogeny, enrichment dotplot, cnetplot, treeplot, and spatial heatmap.",
+        "highlights_zh": [
+            "进化支 ⇄ GO 通路 ⇄ 枢纽基因 ⇄ 空间蛋白四重共振",
+            "解包 GO:0001666 证实胎脑糖酵解 vs GBM 促血管轴分化",
+            "诚实标注未测模态 H3K18la（UNMEASURED）",
+        ],
+        "highlights_en": [
+            "4-way live resonance: Clade ⇄ GO Term ⇄ Hub Gene ⇄ Spatial Matrix",
+            "Unpacks GO:0001666 to separate fetal glycolysis from GBM VEGFA/NRP1",
+            "Honest epistemic tracking of unmeasured H3K18la modality",
+        ],
+    },
+    {
+        "id": "cellgemma-perturbation",
+        "bundle": "showcase/output_cellgemma/cg2_cellgemma_comparecluster.gloss",
+        "project_dir": "showcase/output_cellgemma",
+        "preview_svg": "showcase/output_cellgemma/cg2_cellgemma_comparecluster.gloss/scene/scene.svg",
+        "out_file": "demos/cellgemma-perturbation.gloss.html",
+        "badge_zh": "开放世界发现 · 含 Agent 定制微件",
+        "badge_en": "Open-World AI Discovery · Custom Widget",
+        "title_zh": "CellGemma × clusterProfiler 耐药肿瘤虚拟药筛裁决",
+        "title_en": "CellGemma × clusterProfiler Virtual Perturbation Studio",
+        "engines": ["ggplot2", "clusterProfiler 4.21.6", "ComplexHeatmap", "window.gloss SDK"],
+        "summary_zh": "展示 Agent 按需生长的专属微件：围绕耐药甲状腺癌母核运行 CellGemma 虚拟药筛与双源 TF 机制裁决，证伪地塞米松伪命中（REFUTES），实锤曲美替尼重开 MHC-I 通路，并在侧栏挂载双向交互 Perturbation Studio 微件。",
+        "summary_en": "Showcases Agent-authored bespoke widgets: couples a resistant thyroid tumor volcano crystal with CellGemma in-silico perturbation and dual-source TF adjudication, refuting dexamethasone while confirming Trametinib MHC-I reactivation via an embedded Perturbation Studio lens.",
+        "highlights_zh": [
+            "内嵌 Agent 生成的 Perturbation Studio 沙箱微件",
+            "地塞米松伪命中自动证伪 vs 曲美替尼 + CRISPR MAP2K1 实锤",
+            "基于 window.gloss SDK 双向驱动纯矢量主图",
+        ],
+        "highlights_en": [
+            "Embedded Agent-authored Perturbation Studio sandboxed widget",
+            "Refutes Dexamethasone trap vs confirms Trametinib + CRISPR MAP2K1",
+            "Bidirectional widget-to-vector control via window.gloss SDK",
+        ],
+    },
+]
+
+
+def _slugify(text: str) -> str:
+    clean = re.sub(r"<[^>]+>", "", text)
+    clean = re.sub(r"[`*_~\[\]()]", "", clean).strip().lower()
+    clean = re.sub(r"[^\w\u4e00-\u9fff\-\s]", "", clean)
+    clean = re.sub(r"\s+", "-", clean).strip("-")
+    return clean or "section"
+
+
+def _build_link_lookup() -> dict[str, str]:
+    lookup: dict[str, str] = {}
+    for item in DOC_CATALOG:
+        rel = item["path"]
+        lookup[rel] = item["slug"]
+        lookup[Path(rel).name] = item["slug"]
+        if rel.startswith("docs/"):
+            lookup[rel[len("docs/"):]] = item["slug"]
+    return lookup
+
+
+LINK_LOOKUP = _build_link_lookup()
+
+
+def _resolve_md_href(href: str, source_path: str) -> tuple[str, bool]:
+    """Rewrite internal docs `.md` links to `docs.html#doc=<slug>` and repo files to GitHub URLs."""
+    h = href.strip()
+    if not h or h.startswith(("http://", "https://", "mailto:", "#")):
+        return h, h.startswith(("http://", "https://"))
+
+    anchor = ""
+    base = h
+    if "#" in h:
+        base, anchor = h.split("#", 1)
+
+    src_dir = Path(source_path).parent
+    resolved = (src_dir / base).as_posix()
+    # Normalize `..` segments safely without hitting filesystem
+    parts: list[str] = []
+    for seg in resolved.split("/"):
+        if seg in ("", "."):
+            continue
+        if seg == ".." and parts:
+            parts.pop()
+        elif seg != "..":
+            parts.append(seg)
+    norm = "/".join(parts)
+
+    if norm in LINK_LOOKUP:
+        slug = LINK_LOOKUP[norm]
+        return f"docs.html#doc={slug}", False
+    if base in LINK_LOOKUP:
+        slug = LINK_LOOKUP[base]
+        return f"docs.html#doc={slug}", False
+
+    # Fallback to GitHub blob/tree link for repository paths (e.g., `packages/engine/...`)
+    if norm:
+        target_path = REPO_ROOT / norm
+        kind = "tree" if target_path.is_dir() else "blob"
+        suffix = f"#{anchor}" if anchor else ""
+        return f"{REPO_GITHUB_URL}/{kind}/main/{norm}{suffix}", True
+    return h, False
+
+
+def _render_inline(text: str, source_path: str) -> str:
+    """Render inline Markdown (code spans, bold, italic, links, safe <br>)."""
+    placeholders: dict[str, str] = {}
+
+    def stash(html_snippet: str) -> str:
+        key = f"\x00INL{len(placeholders)}\x00"
+        placeholders[key] = html_snippet
+        return key
+
+    # Preserve explicit <br> / <br/> in markdown tables
+    text = re.sub(r"<br\s*/?>", lambda _: stash("<br />"), text, flags=re.IGNORECASE)
+
+    # Inline code spans first so content inside backticks is untouched
+    def repl_code(m: re.Match[str]) -> str:
+        return stash(f"<code>{html_lib.escape(m.group(1))}</code>")
+
+    text = re.sub(r"`([^`]+)`", repl_code, text)
+
+    # Links [label](url)
+    def repl_link(m: re.Match[str]) -> str:
+        raw_label = m.group(1)
+        raw_href = m.group(2)
+        resolved_href, external = _resolve_md_href(raw_href, source_path)
+        label_html = _render_inline_no_links(raw_label, placeholders)
+        attrs = ' target="_blank" rel="noopener noreferrer"' if external else ""
+        return stash(f'<a href="{html_lib.escape(resolved_href, quote=True)}"{attrs}>{label_html}</a>')
+
+    text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", repl_link, text)
+
+    out = _render_inline_no_links(text, placeholders)
+    for k, v in placeholders.items():
+        out = out.replace(k, v)
+    return out
+
+
+def _render_inline_no_links(text: str, placeholders: dict[str, str]) -> str:
+    escaped = html_lib.escape(text)
+    # Restore already-stashed tokens (whose NUL markers survive html.escape)
+    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
+    escaped = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", escaped)
+    for k, v in placeholders.items():
+        escaped = escaped.replace(k, v)
+    return escaped
+
+
+def _split_table_row(line: str) -> list[str]:
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|"):
+        s = s[:-1]
+    return [cell.strip() for cell in re.split(r"(?<!\\)\|", s)]
+
+
+def _is_table_sep(line: str) -> bool:
+    s = line.strip()
+    if "|" not in s:
+        return False
+    cells = _split_table_row(s)
+    return bool(cells) and all(bool(re.match(r"^:?-{2,}:?$", c.replace(" ", ""))) for c in cells)
+
+
+def _table_aligns(line: str) -> list[str]:
+    aligns: list[str] = []
+    for c in _split_table_row(line):
+        c2 = c.replace(" ", "")
+        if c2.startswith(":") and c2.endswith(":"):
+            aligns.append("center")
+        elif c2.endswith(":"):
+            aligns.append("right")
+        else:
+            aligns.append("left")
+    return aligns
+
+
+def render_markdown(md_text: str, source_path: str) -> tuple[str, list[dict[str, Any]], str]:
+    """Convert GFM-subset Markdown into clean semantic HTML + TOC + plain text."""
+    lines = md_text.replace("\r\n", "\n").split("\n")
+    out: list[str] = []
+    toc: list[dict[str, Any]] = []
+    seen_ids: dict[str, int] = {}
+    i = 0
+    n = len(lines)
+
+    while i < n:
+        line = lines[i]
+        stripped = line.strip()
+
+        if not stripped:
+            i += 1
+            continue
+
+        # Fenced code block
+        fence_m = re.match(r"^(`{3,}|~{3,})\s*([\w.+\-]*)\s*$", stripped)
+        if fence_m:
+            fence_char = fence_m.group(1)[0]
+            fence_len = len(fence_m.group(1))
+            lang = fence_m.group(2).strip().lower()
+            i += 1
+            code_lines: list[str] = []
+            while i < n:
+                if re.match(rf"^{re.escape(fence_char)}{{{fence_len},}}\s*$", lines[i].strip()):
+                    i += 1
+                    break
+                code_lines.append(lines[i])
+                i += 1
+            code_str = "\n".join(code_lines)
+            if lang == "mermaid":
+                out.append(
+                    '<div class="doc-mermaid-wrap">'
+                    f'<pre class="mermaid">{html_lib.escape(code_str)}</pre>'
+                    "</div>"
+                )
+            else:
+                lang_label = html_lib.escape(lang or "text")
+                out.append(
+                    '<div class="doc-code-wrap">'
+                    f'<div class="doc-code-bar"><span>{lang_label}</span>'
+                    '<button class="doc-copy-btn" type="button" data-copy-code>Copy</button></div>'
+                    f'<pre><code class="lang-{lang_label}">{html_lib.escape(code_str)}</code></pre>'
+                    "</div>"
+                )
+            continue
+
+        # Horizontal rule
+        if re.match(r"^(\*\s*\*\s*\*|-\s*-\s*-|_\s*_\s_)\s*$", stripped):
+            out.append("<hr />")
+            i += 1
+            continue
+
+        # Headings
+        h_m = re.match(r"^(#{1,6})\s+(.*)$", stripped)
+        if h_m:
+            level = len(h_m.group(1))
+            raw_heading = h_m.group(2).strip()
+            base_id = _slugify(raw_heading)
+            cnt = seen_ids.get(base_id, 0)
+            seen_ids[base_id] = cnt + 1
+            hid = base_id if cnt == 0 else f"{base_id}-{cnt + 1}"
+            heading_html = _render_inline(raw_heading, source_path)
+            plain_heading = html_lib.unescape(re.sub(r"<[^>]+>", "", heading_html))
+            if level in (2, 3):
+                toc.append({"level": level, "text": plain_heading, "id": hid})
+            out.append(f'<h{level} id="{html_lib.escape(hid, quote=True)}">{heading_html}</h{level}>')
+            i += 1
+            continue
+
+        # Blockquote (including GitHub alerts)
+        if stripped.startswith(">"):
+            bq_lines: list[str] = []
+            while i < n and lines[i].strip().startswith(">"):
+                bq_lines.append(re.sub(r"^\s*>\s?", "", lines[i]))
+                i += 1
+            first_alert = re.match(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$", bq_lines[0].strip(), re.I) if bq_lines else None
+            alert_cls = ""
+            if first_alert:
+                kind = first_alert.group(1).lower()
+                alert_cls = f' class="doc-alert doc-alert-{kind}"'
+                bq_lines = bq_lines[1:]
+            inner_html, _, _ = render_markdown("\n".join(bq_lines), source_path)
+            out.append(f"<blockquote{alert_cls}>{inner_html}</blockquote>")
+            continue
+
+        # GFM Table
+        if "|" in line and i + 1 < n and _is_table_sep(lines[i + 1]):
+            headers = _split_table_row(line)
+            aligns = _table_aligns(lines[i + 1])
+            i += 2
+            rows: list[list[str]] = []
+            while i < n and lines[i].strip() and "|" in lines[i]:
+                rows.append(_split_table_row(lines[i]))
+                i += 1
+            thead_cells = "".join(
+                f'<th style="text-align:{aligns[idx] if idx < len(aligns) else "left"}">'
+                f"{_render_inline(cell, source_path)}</th>"
+                for idx, cell in enumerate(headers)
+            )
+            tbody_rows = []
+            for r in rows:
+                tds = "".join(
+                    f'<td style="text-align:{aligns[idx] if idx < len(aligns) else "left"}">'
+                    f"{_render_inline(r[idx] if idx < len(r) else '', source_path)}</td>"
+                    for idx in range(len(headers))
+                )
+                tbody_rows.append(f"<tr>{tds}</tr>")
+            out.append(
+                '<div class="doc-table-wrap"><table>'
+                f"<thead><tr>{thead_cells}</tr></thead>"
+                f"<tbody>{''.join(tbody_rows)}</tbody>"
+                "</table></div>"
+            )
+            continue
+
+        # Lists (ordered & unordered)
+        ul_m = re.match(r"^(\s*)[-*+]\s+(.*)$", line)
+        ol_m = re.match(r"^(\s*)\d+[.)]\s+(.*)$", line)
+        if ul_m or ol_m:
+            is_ordered = bool(ol_m)
+            tag = "ol" if is_ordered else "ul"
+            items: list[str] = []
+            while i < n:
+                cur = lines[i]
+                if not cur.strip():
+                    # Allow single blank line between list items if next line continues list
+                    if i + 1 < n and (
+                        (is_ordered and re.match(r"^\s*\d+[.)]\s+", lines[i + 1]))
+                        or (not is_ordered and re.match(r"^\s*[-*+]\s+", lines[i + 1]))
+                    ):
+                        i += 1
+                        continue
+                    break
+                m_item = re.match(r"^(\s*)\d+[.)]\s+(.*)$", cur) if is_ordered else re.match(r"^(\s*)[-*+]\s+(.*)$", cur)
+                if m_item:
+                    item_parts = [m_item.group(2).strip()]
+                    i += 1
+                    while i < n and lines[i].strip():
+                        if re.match(r"^\s*(\d+[.)]|[-*+])\s+", lines[i]):
+                            break
+                        if re.match(r"^\s*(#{1,6}\s|```|~~~|>)", lines[i]):
+                            break
+                        if lines[i].startswith("  ") or lines[i].startswith("\t"):
+                            item_parts.append(lines[i].strip())
+                            i += 1
+                        else:
+                            break
+                    items.append(" ".join(item_parts))
+                else:
+                    break
+            li_html = "".join(f"<li>{_render_inline(it, source_path)}</li>" for it in items)
+            out.append(f"<{tag}>{li_html}</{tag}>")
+            continue
+
+        # Paragraph
+        para_lines = [stripped]
+        i += 1
+        while i < n:
+            nxt = lines[i]
+            ns = nxt.strip()
+            if not ns:
+                break
+            if (
+                re.match(r"^(#{1,6})\s+", ns)
+                or re.match(r"^(`{3,}|~{3,})", ns)
+                or ns.startswith(">")
+                or re.match(r"^(\s*)([-*+]|\d+[.)])\s+", nxt)
+                or re.match(r"^(\*\s*\*\s*\*|-\s*-\s*-|_\s*_\s_)\s*$", ns)
+                or ("|" in nxt and i + 1 < n and _is_table_sep(lines[i + 1]))
+            ):
+                break
+            para_lines.append(ns)
+            i += 1
+        para_html = _render_inline(" ".join(para_lines), source_path)
+        out.append(f"<p>{para_html}</p>")
+
+    html_str = "\n".join(out)
+    plain = re.sub(r"<[^>]+>", " ", html_str)
+    plain = html_lib.unescape(re.sub(r"\s+", " ", plain)).strip()
+    return html_str, toc, plain
+
+
+def _sanitize_public_value(obj: Any, repo_root_str: str) -> Any:
+    """Recursively strip local developer absolute paths from non-hashed workspace metadata."""
+    if isinstance(obj, dict):
+        return {k: _sanitize_public_value(v, repo_root_str) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_public_value(v, repo_root_str) for v in obj]
+    if isinstance(obj, str):
+        s = obj.replace(f"file://{repo_root_str}/", "")
+        s = s.replace(f"{repo_root_str}/", "")
+        s = s.replace(repo_root_str, "gloss-tools")
+        return s
+    return obj
+
+
+def _export_public_demo(spec: dict[str, Any], out_dir: Path) -> dict[str, Any] | None:
+    """Freshly export a Living Research Unit `.gloss.html` using the latest Canvas template."""
+    from gloss_tools.audit import audit_bundle
+    from gloss_tools.bundle import load_bundle
+    from gloss_tools.living_unit import build_crystal_envelope, load_canvas_template
+
+    bundle_path = REPO_ROOT / spec["bundle"]
+    project_dir = REPO_ROOT / spec["project_dir"]
+    if not bundle_path.exists():
+        return None
+
+    b = load_bundle(bundle_path)
+    envelope = build_crystal_envelope(
+        b,
+        project_dir=project_dir,
+        include_project_crystals=True,
+    )
+
+    repo_root_str = str(REPO_ROOT.resolve())
+    # Sanitize ONLY mutable workspace/project metadata; NEVER touch SHA-256-locked `bundle_files`!
+    for key in ("workspace", "project_slice", "artifacts", "project_artifacts"):
+        if key in envelope:
+            envelope[key] = _sanitize_public_value(envelope[key], repo_root_str)
+    if isinstance(envelope.get("project_crystals"), dict):
+        for fid, fc in envelope["project_crystals"].items():
+            if isinstance(fc, dict):
+                for subk in ("workspace", "artifacts"):
+                    if subk in fc:
+                        fc[subk] = _sanitize_public_value(fc[subk], repo_root_str)
+
+    safe_json = json.dumps(envelope, separators=(",", ":")).replace("</", "<\\/")
+    tmpl = load_canvas_template()
+    marker = '<script id="gloss-crystal-payload" type="application/gloss+json"></script>'
+    injected = f'<script id="gloss-crystal-payload" type="application/gloss+json">{safe_json}</script>'
+    if marker not in tmpl:
+        raise RuntimeError("Canvas template missing #gloss-crystal-payload marker")
+
+    out_html = out_dir / spec["out_file"]
+    out_html.parent.mkdir(parents=True, exist_ok=True)
+    out_html.write_text(tmpl.replace(marker, injected, 1), encoding="utf-8")
+
+    # Round-trip cryptographic integrity verification of exported HTML
+    reloaded = load_bundle(out_html)
+    audit = audit_bundle(reloaded)
+    hash_gate = next((g for g in (audit.get("gates") or []) if g.get("gate") == "integrity"), None)
+    if hash_gate and hash_gate.get("status") == "FAIL":
+        raise RuntimeError(f"Exported demo {out_html} failed SHA-256 integrity gate!")
+
+    # Copy crisp vector preview SVG
+    preview_rel = f"assets/previews/{spec['id']}.svg"
+    preview_src = REPO_ROOT / spec["preview_svg"]
+    if preview_src.is_file():
+        dst_svg = out_dir / preview_rel
+        dst_svg.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(preview_src, dst_svg)
+    else:
+        preview_rel = ""
+
+    return {
+        "id": spec["id"],
+        "url": spec["out_file"],
+        "preview_svg": preview_rel,
+        "badge_zh": spec["badge_zh"],
+        "badge_en": spec["badge_en"],
+        "title_zh": spec["title_zh"],
+        "title_en": spec["title_en"],
+        "engines": spec["engines"],
+        "summary_zh": spec["summary_zh"],
+        "summary_en": spec["summary_en"],
+        "highlights_zh": spec["highlights_zh"],
+        "highlights_en": spec["highlights_en"],
+        "stats": {
+            "figures": len(envelope.get("project_crystals") or {}),
+            "views": len(envelope.get("views") or {}),
+            "evidence": len((envelope.get("workspace") or {}).get("evidence") or []),
+            "hypotheses": len((envelope.get("workspace") or {}).get("hypotheses") or []),
+            "artifacts": len(((envelope.get("artifacts") or {}).get("items")) or []),
+            "bytes": out_html.stat().st_size,
+            "sha256_verified": True,
+        },
+    }
+
+
+def _collect_ecosystem_data() -> dict[str, Any]:
+    from gloss_mcp.server import PROMPTS_MANIFEST, RESOURCE_TEMPLATES, TOOLS_MANIFEST
+
+    skills: list[dict[str, str]] = []
+    skills_dir = REPO_ROOT / "packages" / "skills"
+    for sk_md in sorted(skills_dir.glob("*/SKILL.md")):
+        raw = sk_md.read_text(encoding="utf-8")
+        name = sk_md.parent.name
+        desc = ""
+        m = re.match(r"^---\s*\n(.*?)\n---", raw, re.S)
+        if m:
+            for line in m.group(1).splitlines():
+                if line.startswith("name:"):
+                    name = line.split(":", 1)[1].strip().strip('"').strip("'")
+                elif line.startswith("description:"):
+                    desc = line.split(":", 1)[1].strip().strip('"').strip("'")
+        skills.append(
+            {
+                "name": name,
+                "resource_uri": f"gloss://skill/{name}",
+                "description": desc,
+                "source_url": f"{REPO_GITHUB_URL}/blob/main/packages/skills/{sk_md.parent.name}/SKILL.md",
+            }
+        )
+
+    tools = []
+    for t in TOOLS_MANIFEST:
+        ann = t.get("annotations") or {}
+        tools.append(
+            {
+                "name": t["name"],
+                "description": t.get("description", ""),
+                "read_only": bool(ann.get("readOnlyHint")),
+                "idempotent": bool(ann.get("idempotentHint")),
+            }
+        )
+
+    prompts = [{"name": p["name"], "description": p.get("description", "")} for p in PROMPTS_MANIFEST]
+    resources = [
+        {"uriTemplate": r["uriTemplate"], "name": r.get("name", ""), "description": r.get("description", "")}
+        for r in RESOURCE_TEMPLATES
+    ]
+
+    canvas_bytes = (CANVAS_DIR / "index.html").stat().st_size if (CANVAS_DIR / "index.html").is_file() else 0
+    return {
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "version": "0.2.0",
+        "schema_version": "1.3.0",
+        "python_requires": ">=3.11",
+        "external_python_deps": 0,
+        "canvas_bytes": canvas_bytes,
+        "tools_count": len(tools),
+        "prompts_count": len(prompts),
+        "resources_count": len(resources),
+        "skills_count": len(skills),
+        "tools": tools,
+        "prompts": prompts,
+        "resources": resources,
+        "skills": skills,
+    }
+
+
+def build_pages(
+    out_dir: Path,
+    *,
+    with_demos: bool = False,
+    preserve_demos_from: Path | None = None,
+    rebuild_canvas: bool = True,
+) -> dict[str, Any]:
+    out_dir = out_dir.resolve()
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Ensure fresh single-file Canvas container
+    if rebuild_canvas and (CANVAS_DIR / "build.py").is_file():
+        sys.path.insert(0, str(CANVAS_DIR))
+        import build as canvas_build  # type: ignore
+
+        canvas_build.build_canvas(write=True)
+
+    # 2. Copy static portal source (`site/`)
+    if not SITE_SRC.is_dir():
+        raise FileNotFoundError(f"Portal source directory missing: {SITE_SRC}")
+    shutil.copytree(SITE_SRC, out_dir, dirs_exist_ok=True)
+
+    # 3. Copy standalone zero-backend Canvas container -> `canvas/index.html`
+    canvas_dst = out_dir / "canvas" / "index.html"
+    canvas_dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(CANVAS_DIR / "index.html", canvas_dst)
+
+    # 4. Compile docs/ Markdown specs -> `docs-data/`
+    docs_out = out_dir / "docs-data"
+    docs_out.mkdir(parents=True, exist_ok=True)
+    doc_index: list[dict[str, Any]] = []
+    for item in DOC_CATALOG:
+        src = REPO_ROOT / item["path"]
+        if not src.is_file():
+            continue
+        raw_md = src.read_text(encoding="utf-8")
+        rendered_html, toc, plain = render_markdown(raw_md, item["path"])
+        doc_payload = {
+            **item,
+            "github_url": f"{REPO_GITHUB_URL}/blob/main/{item['path']}",
+            "raw_url": f"https://raw.githubusercontent.com/YuLab-SMU/gloss-tools/main/{item['path']}",
+            "toc": toc,
+            "html": rendered_html,
+            "plain_text": plain,
+        }
+        (docs_out / f"{item['slug']}.json").write_text(
+            json.dumps(doc_payload, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        doc_index.append(
+            {
+                **item,
+                "github_url": doc_payload["github_url"],
+                "raw_url": doc_payload["raw_url"],
+                "toc_count": len(toc),
+                "excerpt": plain[:240],
+                "search_text": plain[:6000],
+            }
+        )
+    (docs_out / "index.json").write_text(
+        json.dumps({"docs": doc_index}, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+
+    # 5. Copy evaluation scorecard & introspected ecosystem metadata -> `data/`
+    data_out = out_dir / "data"
+    data_out.mkdir(parents=True, exist_ok=True)
+    scorecard_src = REPO_ROOT / "evals" / "results" / "scorecard.json"
+    if scorecard_src.is_file():
+        shutil.copy2(scorecard_src, data_out / "scorecard.json")
+    eco = _collect_ecosystem_data()
+    (data_out / "ecosystem.json").write_text(
+        json.dumps(eco, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    # 6. Export live Living Research Unit demos or preserve from existing gh-pages checkout
+    demos_meta: list[dict[str, Any]] = []
+    if with_demos:
+        for spec in DEMO_SPECS:
+            meta = _export_public_demo(spec, out_dir)
+            if meta is not None:
+                demos_meta.append(meta)
+    elif preserve_demos_from and preserve_demos_from.is_dir():
+        prev_demos = preserve_demos_from / "demos"
+        prev_previews = preserve_demos_from / "assets" / "previews"
+        prev_meta = preserve_demos_from / "data" / "demos.json"
+        if prev_demos.is_dir():
+            shutil.copytree(prev_demos, out_dir / "demos", dirs_exist_ok=True)
+        if prev_previews.is_dir():
+            shutil.copytree(prev_previews, out_dir / "assets" / "previews", dirs_exist_ok=True)
+        if prev_meta.is_file():
+            demos_meta = json.loads(prev_meta.read_text(encoding="utf-8")).get("demos") or []
+
+    # Always emit demo metadata so cards render cleanly even without local showcase exports
+    if not demos_meta:
+        for spec in DEMO_SPECS:
+            demos_meta.append(
+                {
+                    "id": spec["id"],
+                    "url": "",
+                    "preview_svg": "",
+                    "badge_zh": spec["badge_zh"],
+                    "badge_en": spec["badge_en"],
+                    "title_zh": spec["title_zh"],
+                    "title_en": spec["title_en"],
+                    "engines": spec["engines"],
+                    "summary_zh": spec["summary_zh"],
+                    "summary_en": spec["summary_en"],
+                    "highlights_zh": spec["highlights_zh"],
+                    "highlights_en": spec["highlights_en"],
+                    "stats": None,
+                }
+            )
+    (data_out / "demos.json").write_text(
+        json.dumps({"demos": demos_meta}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    # 7. Write `.nojekyll` marker for GitHub Pages
+    (out_dir / ".nojekyll").write_text("", encoding="utf-8")
+
+    return {
+        "ok": True,
+        "out_dir": str(out_dir),
+        "docs_compiled": len(doc_index),
+        "demos_exported": sum(1 for d in demos_meta if d.get("url")),
+        "canvas_bytes": eco["canvas_bytes"],
+        "mcp_tools": eco["tools_count"],
+        "skills": eco["skills_count"],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Build the gloss-tools GitHub Pages static site.")
+    parser.add_argument("--out", default=str(REPO_ROOT / "dist" / "pages"), help="Output directory")
+    parser.add_argument("--with-demos", action="store_true", help="Export fresh interactive .gloss.html demos from local showcase outputs")
+    parser.add_argument("--preserve-demos-from", default="", help="Preserve demos/ and previews/ from an existing gh-pages directory")
+    parser.add_argument("--no-rebuild-canvas", action="store_true", help="Skip re-running packages/canvas/build.py")
+    args = parser.parse_args()
+
+    res = build_pages(
+        Path(args.out),
+        with_demos=args.with_demos,
+        preserve_demos_from=Path(args.preserve_demos_from) if args.preserve_demos_from else None,
+        rebuild_canvas=not args.no_rebuild_canvas,
+    )
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

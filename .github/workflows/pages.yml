@@ -1,0 +1,78 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "site/**"
+      - "docs/**"
+      - "CHANGELOG.md"
+      - "packages/canvas/**"
+      - "packages/mcp/**"
+      - "packages/skills/**"
+      - "evals/results/scorecard.json"
+      - "scripts/build_pages.py"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "pages-deploy"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fetch existing gh-pages demos (if present)
+        run: |
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git fetch origin gh-pages --depth=1
+            git worktree add _prev_gh_pages origin/gh-pages
+          else
+            mkdir -p _prev_gh_pages
+          fi
+
+      - name: Build static Pages site
+        run: |
+          python3 scripts/build_pages.py --out dist/pages --preserve-demos-from _prev_gh_pages
+
+      - name: Publish to gh-pages branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -d _prev_gh_pages/.git ] || [ -f _prev_gh_pages/.git ]; then
+            git worktree remove --force _prev_gh_pages || true
+          fi
+          rm -rf _prev_gh_pages
+
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git fetch origin gh-pages --depth=1
+            git worktree add _publish_gh_pages FETCH_HEAD
+            cd _publish_gh_pages
+            git checkout -B gh-pages
+            find . -maxdepth 1 ! -name '.' ! -name '..' ! -name '.git' -exec rm -rf {} +
+          else
+            git worktree add --orphan -b gh-pages _publish_gh_pages
+            cd _publish_gh_pages
+          fi
+
+          cp -R "${GITHUB_WORKSPACE}/dist/pages/." .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No site changes to publish."
+          else
+            git commit -m "docs(pages): deploy gloss-tools portal from ${GITHUB_SHA::7}"
+            git push origin gh-pages
+          fi

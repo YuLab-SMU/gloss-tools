@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-lang="zh" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>gloss-tools — Gloss Object Space, 5-Primitive Interactive Container &amp; Agent Runtime</title>
+  <meta name="description" content="gloss-tools: Semantic Presentation Engine, Zero-Backend Interactive Container, and Agent Ecosystem Runtime for immutable .gloss scientific figure objects." />
+  <meta property="og:title" content="gloss-tools — Keep the Core Narrow and Hard; Make the Outlets Wide and Alive" />
+  <meta property="og:description" content="Zero-distortion publication styling (Δ=0.000pt), open-world anomaly investigation with mandatory data reverification, and a 285 KB pure-static interactive container for .gloss scientific figures." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d4e89' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='12 2 21 8.5 17.5 20 6.5 20 3 8.5 12 2'/%3E%3Cpolyline points='3 8.5 12 12 21 8.5'/%3E%3Cline x1='12' y1='2' x2='12' y2='20'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("gloss-portal-theme");
+        if (!t && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) t = "dark";
+        if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
+        var l = localStorage.getItem("gloss-portal-lang");
+        if (l === "en" || l === "zh") {
+          document.documentElement.setAttribute("data-lang", l);
+          document.documentElement.lang = l === "en" ? "en" : "zh-CN";
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./assets/style.css" />
+</head>
+<body>
+
+  <!-- ================= Sticky Navbar ================= -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="./">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24"><polygon points="12 2 21 8.5 17.5 20 6.5 20 3 8.5 12 2"/><polyline points="3 8.5 12 12 21 8.5"/><line x1="12" y1="2" x2="12" y2="20"/></svg>
+        </span>
+        <span>gloss-tools</span>
+        <span class="brand-tag">Schema 1.3</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a class="nav-link" href="#demos"><span class="i18n-zh">在线活图演示</span><span class="i18n-en">Live Demos</span></a>
+        <a class="nav-link" href="#setup"><span class="i18n-zh">Agent 接入</span><span class="i18n-en">Agent Setup</span></a>
+        <a class="nav-link" href="#architecture"><span class="i18n-zh">架构与契约</span><span class="i18n-en">Architecture</span></a>
+        <a class="nav-link" href="#benchmarks"><span class="i18n-zh">评测基准</span><span class="i18n-en">Benchmarks</span></a>
+        <a class="nav-link" href="./docs.html"><span class="i18n-zh">文档中心</span><span class="i18n-en">Docs</span></a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn sm accent" href="./canvas/" target="_blank" rel="noopener noreferrer">
+          <svg class="ico sm" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          <span class="i18n-zh">打开画布</span><span class="i18n-en">Open Canvas</span>
+        </a>
+        <button class="btn sm" id="btn-lang-toggle" type="button" title="Switch language / 切换中英文">EN</button>
+        <button class="btn icon-only" id="btn-theme-toggle" type="button" title="Toggle light / dark theme" aria-label="Toggle theme">
+          <svg class="ico sm" id="ico-theme" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        </button>
+        <a class="btn sm" href="https://github.com/YuLab-SMU/gloss-tools" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= Hero ================= -->
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <div class="eyebrow">
+          <svg class="ico sm" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span class="i18n-zh">YuLab-SMU · 开放 .gloss 科研图对象空间与智能体运行时</span>
+          <span class="i18n-en">YuLab-SMU · Open .gloss Scientific Figure Object Space &amp; Agent Runtime</span>
+        </div>
+
+        <h1>
+          <span class="i18n-zh">核窄而硬，<br /><span class="accent-text">出口宽而活。</span></span>
+          <span class="i18n-en">Keep the Core Narrow and Hard;<br /><span class="accent-text">Make the Outlets Wide and Alive.</span></span>
+        </h1>
+
+        <p class="hero-lead">
+          <span class="i18n-zh">
+            面向不可变 <code>.gloss/</code> 科研图表对象的语义呈现引擎、极简五大原语零后端主容器与开放世界 Agent 认知生态。底层以 SHA-256 锁死计算硬事实，上层让零失真出版排版、跨图异常证伪与 Agent 按需编撰的交互微件自由生长。
+          </span>
+          <span class="i18n-en">
+            The Semantic Presentation Engine, 5-Primitive Zero-Backend Main Container, and Open-World Agent Runtime for immutable <code>.gloss/</code> scientific figure objects. Lock computational facts with SHA-256 at the core while unlocking zero-distortion publication styling, data-reverified anomaly investigation, and Agent-authored interactive widgets.
+          </span>
+        </p>
+
+        <div class="contrast-strip">
+          <div class="contrast-cell old">
+            <strong><span class="i18n-zh">传统静态死图</span><span class="i18n-en">Traditional Dead Figures</span></strong>
+            <span class="i18n-zh">数据锁在代码里、静默丢点难察觉、手修易拖偏坐标、AI Agent 只能看像素猜数。</span>
+            <span class="i18n-en">Data locked in scripts, silent NA/OOB drops invisible, manual edits risk distortion, Agents guess pixels.</span>
+          </div>
+          <div class="contrast-cell new">
+            <strong><span class="i18n-zh">gloss + gloss-tools 活对象空间</span><span class="i18n-en">gloss + gloss-tools Object Space</span></strong>
+            <span class="i18n-zh">原图永不原地篡改、排版 <code>Δ=0.000 pt</code> 物理护栏、四层账本强制回炉证伪、一键导出离线 <code>.gloss.html</code>。</span>
+            <span class="i18n-en">Immutable source crystal, <code>Δ=0.000 pt</code> fidelity rail, 4-tier reverified ledger, one-click offline <code>.gloss.html</code>.</span>
+          </div>
+        </div>
+
+        <div class="hero-cta">
+          <a class="btn lg primary" href="#demos">
+            <svg class="ico sm" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span class="i18n-zh">体验在线活图演示</span><span class="i18n-en">Try Live Interactive Demos</span>
+          </a>
+          <a class="btn lg accent" href="./canvas/" target="_blank" rel="noopener noreferrer">
+            <svg class="ico sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span class="i18n-zh">打开零后端主容器</span><span class="i18n-en">Launch Zero-Backend Canvas</span>
+          </a>
+          <a class="btn lg" href="#setup">
+            <svg class="ico sm" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            <span class="i18n-zh">Agent 一键接入</span><span class="i18n-en">1-Sentence Agent Setup</span>
+          </a>
+        </div>
+
+        <div class="metrics-ribbon">
+          <div class="metric-chip">
+            <div class="metric-val green">Δ=0.0000pt</div>
+            <div class="metric-lbl"><span class="i18n-zh">7 套出版视图仿射残差</span><span class="i18n-en">7 Profiles Affine Residual</span></div>
+          </div>
+          <div class="metric-chip">
+            <div class="metric-val">5 / 5</div>
+            <div class="metric-lbl"><span class="i18n-zh">对抗篡改 100% 拦截</span><span class="i18n-en">Adversarial Tamper Caught</span></div>
+          </div>
+          <div class="metric-chip">
+            <div class="metric-val" id="stat-eco-tools">16 · 6</div>
+            <div class="metric-lbl"><span class="i18n-zh">MCP 工具 · 便携 Skills</span><span class="i18n-en">MCP Tools · Portable Skills</span></div>
+          </div>
+          <div class="metric-chip">
+            <div class="metric-val" id="stat-canvas-kb">0 deps</div>
+            <div class="metric-lbl"><span class="i18n-zh">纯 Python 标准库 · 零 R 依赖</span><span class="i18n-en">Pure Python Stdlib · No R Needed</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Gloss Object Space Blueprint -->
+      <div class="space-card" aria-label="Gloss Object Space Interactive Blueprint">
+        <div class="space-card-bar">
+          <div class="space-dots"><span></span><span></span><span></span></div>
+          <span>workspace/ · Gloss Object Space</span>
+          <span class="trust-badge">
+            <svg class="ico sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+            SHA-256 LOCKED
+          </span>
+        </div>
+
+        <div class="space-tabs" role="tablist">
+          <button class="space-tab active" data-space-tab="crystal" role="tab" aria-selected="true">.gloss/</button>
+          <button class="space-tab" data-space-tab="view" role="tab" aria-selected="false">.gloss.view/</button>
+          <button class="space-tab" data-space-tab="work" role="tab" aria-selected="false">.gloss.work/</button>
+          <button class="space-tab" data-space-tab="living" role="tab" aria-selected="false">.gloss.html</button>
+        </div>
+
+        <div class="space-body" id="space-blueprint-body">
+          <!-- Populated dynamically by app.js -->
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Live Interactive Demos ================= -->
+  <section class="section alt" id="demos">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker"><span class="i18n-zh">无需安装 · 浏览器即刻体验</span><span class="i18n-en">Zero Install · Interactive in Your Browser</span></div>
+          <h2 class="section-title"><span class="i18n-zh">三大端到端离线活研究单元（<code>.gloss.html</code>）</span><span class="i18n-en">Three Live Self-Contained Living Research Units</span></h2>
+          <p class="section-sub">
+            <span class="i18n-zh">每个演示均为 <code>glt export-living</code> 导出的真实单文件离线交互图，完整封存只读源图、跨图实体网、多套保真视图、四层证伪账本与 Agent 定制微件。</span>
+            <span class="i18n-en">Every demo is a real single-file offline <code>.gloss.html</code> exported by <code>glt export-living</code> — packing read-only source crystals, cross-figure entity graphs, fidelity-verified views, reverified ledgers, and Agent-authored widgets.</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="demo-selector" id="demo-selector" role="tablist"></div>
+
+      <div class="demo-stage-shell">
+        <div class="demo-stage-bar">
+          <div class="demo-bar-meta" id="demo-bar-meta"></div>
+          <div class="demo-bar-actions">
+            <button class="btn sm accent" id="btn-demo-embed" type="button">
+              <svg class="ico sm" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <span class="i18n-zh">在此页加载实时画布</span><span class="i18n-en">Load Interactive Embed</span>
+            </button>
+            <button class="btn sm" id="btn-demo-close-embed" type="button" style="display:none;">
+              <span class="i18n-zh">返回导览视图</span><span class="i18n-en">Back to Overview</span>
+            </button>
+            <a class="btn sm primary" id="btn-demo-fullscreen" href="#" target="_blank" rel="noopener noreferrer">
+              <svg class="ico sm" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+              <span class="i18n-zh">全屏打开 .gloss.html</span><span class="i18n-en">Open Fullscreen</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="demo-preview-grid" id="demo-preview-grid">
+          <div class="demo-visual-pane">
+            <div class="demo-svg-frame" id="demo-svg-frame"></div>
+            <div class="demo-launch-overlay">
+              <button class="btn primary" id="btn-demo-embed-center" type="button">
+                <svg class="ico sm" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span class="i18n-zh">启动实时交互画布（点击探索数据、微件与视图）</span>
+                <span class="i18n-en">Launch Live Interactive Canvas</span>
+              </button>
+            </div>
+          </div>
+          <div class="demo-info-pane" id="demo-info-pane"></div>
+        </div>
+
+        <div class="demo-iframe-wrap" id="demo-iframe-wrap">
+          <iframe id="demo-iframe" title="Gloss Living Research Unit Interactive Canvas"></iframe>
+        </div>
+      </div>
+
+      <div class="canvas-drop-banner">
+        <div>
+          <strong style="display:block;font-size:15px;margin-bottom:3px;">
+            <span class="i18n-zh">已经生成了自己的 <code>.gloss/</code> 目录或 <code>.gloss.html</code>？</span>
+            <span class="i18n-en">Already have your own <code>.gloss/</code> folder or <code>.gloss.html</code>?</span>
+          </strong>
+          <span style="font-size:13.5px;color:var(--text-sec);">
+            <span class="i18n-zh">纯前端静态主容器 100% 在本地浏览器内运行，无需上传任何科研数据到服务器，拖入即可探索、审校与受约束精修。</span>
+            <span class="i18n-en">The pure-static container runs 100% locally in your browser with zero server upload — drop in any bundle to inspect, audit, and refine safely.</span>
+          </span>
+        </div>
+        <a class="btn primary" href="./canvas/" target="_blank" rel="noopener noreferrer">
+          <svg class="ico sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span class="i18n-zh">打开空白主容器 (./canvas/)</span><span class="i18n-en">Open Blank Container (./canvas/)</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Agent One-Sentence Setup & Ecosystem ================= -->
+  <section class="section" id="setup">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker"><span class="i18n-zh">AI Agent 生态原生载体</span><span class="i18n-en">Native Agent Ecosystem Runtime</span></div>
+          <h2 class="section-title"><span class="i18n-zh">一句话让任意 AI Agent 完成全自动接入</span><span class="i18n-en">One-Sentence Automated Agent Onboarding</span></h2>
+          <p class="section-sub">
+            <span class="i18n-zh">直接把下面这句话发给 Claude Code、Codex、Cursor、Antigravity 或 OpenCode，自动完成 <code>glt</code> CLI、<code>gloss-mcp</code>、6 套 <code>SKILL.md</code> 安装与 <code>glt doctor</code> 自检。</span>
+            <span class="i18n-en">Paste one sentence to Claude Code, Codex, Cursor, Antigravity, or OpenCode to automatically install the <code>glt</code> CLI, wire <code>gloss-mcp</code>, install all 6 portable <code>SKILL.md</code> packs, and run <code>glt doctor</code>.</span>
+          </p>
+        </div>
+        <a class="btn sm" href="./docs.html#doc=agent-setup">
+          <span class="i18n-zh">查看完整接入文档</span><span class="i18n-en">Read Full Setup Guide</span>
+        </a>
+      </div>
+
+      <div class="setup-hero-box">
+        <div class="prompt-tabs">
+          <div class="seg-group" id="prompt-mode-tabs">
+            <button class="seg-btn active" data-prompt-mode="zh-remote" type="button">中文远程一键安装</button>
+            <button class="seg-btn" data-prompt-mode="en-remote" type="button">English One-Liner</button>
+            <button class="seg-btn" data-prompt-mode="zh-local" type="button">本地克隆仓库版</button>
+          </div>
+          <button class="btn sm primary" id="btn-copy-prompt" type="button">
+            <svg class="ico sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span class="i18n-zh">复制给 Agent</span><span class="i18n-en">Copy Prompt</span>
+          </button>
+        </div>
+        <div class="prompt-code-box" id="prompt-code-box"></div>
+      </div>
+
+      <div class="setup-grid">
+        <div class="card">
+          <h3><span class="i18n-zh">按工作台生成手动配置命令</span><span class="i18n-en">Manual Setup by Host Workbench</span></h3>
+          <p><span class="i18n-zh">零外部 Python 依赖（只需 Python ≥ 3.11），无损合并 MCP 配置与便携技能包。</span><span class="i18n-en">Zero external Python dependencies (Python ≥ 3.11 stdlib only), with non-destructive MCP config merging.</span></p>
+          <div class="seg-group" id="client-tabs" style="margin-top:12px;">
+            <button class="seg-btn active" data-client="claude-code" type="button">Claude Code</button>
+            <button class="seg-btn" data-client="cursor" type="button">Cursor</button>
+            <button class="seg-btn" data-client="antigravity" type="button">Antigravity</button>
+            <button class="seg-btn" data-client="codex" type="button">Codex CLI</button>
+            <button class="seg-btn" data-client="http" type="button">HTTP MCP</button>
+          </div>
+          <div class="code-panel">
+            <div class="code-panel-bar">
+              <span id="client-cmd-label">claude-code · project scope</span>
+              <button class="copy-mini" id="btn-copy-client-cmd" type="button">Copy</button>
+            </div>
+            <pre><code id="client-cmd-code"></code></pre>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3><span class="i18n-zh">接入后的一句话日常用法</span><span class="i18n-en">Everyday Prompts After Setup</span></h3>
+          <p><span class="i18n-zh">把任意 <code>.gloss/</code> 目录或 <code>.gloss.html</code> 交给 Agent，用自然语言驱动四大闭环：</span><span class="i18n-en">Hand any <code>.gloss/</code> bundle or <code>.gloss.html</code> to your Agent to drive all four workflows in natural language:</span></p>
+          <ul class="check-list" style="margin-top:14px;">
+            <li>
+              <svg class="ico sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              <div>
+                <strong><span class="i18n-zh">静默丢行体检与图注对账：</span><span class="i18n-en">Silent-Drop Audit &amp; Caption Check: </span></strong>
+                <span class="i18n-zh">排查入图前过滤与 NA/越界静默截断，核对图注样本数与 SD/SE 统计口径。</span>
+                <span class="i18n-en">Catch pre-plot funnel drops and NA/OOB clipping, reconciling manuscript captions against ground truth.</span>
+              </div>
+            </li>
+            <li>
+              <svg class="ico sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              <div>
+                <strong><span class="i18n-zh">按需生长专属微件（反模板化）：</span><span class="i18n-en">Author Bespoke Interactive Widgets: </span></strong>
+                <span class="i18n-zh">读懂图表真实语法，写一个专属交互筛选/对比微件持久化至 <code>artifacts/</code> 并热挂载到主容器。</span>
+                <span class="i18n-en">Synthesize chart-specific interactive lenses using <code>window.gloss</code> SDK and persist them in <code>artifacts/</code>.</span>
+              </div>
+            </li>
+            <li>
+              <svg class="ico sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              <div>
+                <strong><span class="i18n-zh">跨源异常破案与回炉证伪：</span><span class="i18n-en">Cross-Source Investigation &amp; Reverification: </span></strong>
+                <span class="i18n-zh">解码视觉离群点，结合实验记录与跨图实体将证实与证伪分支完整记入账本。</span>
+                <span class="i18n-en">Decode visual outliers, bind lab notes &amp; literature, and record both supported and refuted branches.</span>
+              </div>
+            </li>
+            <li>
+              <svg class="ico sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              <div>
+                <strong><span class="i18n-zh">零失真出版排版与离线交付：</span><span class="i18n-en">Zero-Distortion Styling &amp; Living Export: </span></strong>
+                <span class="i18n-zh">编译 Nature 单双栏/色盲安全版，过仿射保真校验后导出单文件离线 <code>.gloss.html</code>。</span>
+                <span class="i18n-en">Compile journal-ready colorblind-safe variants, verify Δ=0.000 pt, and export self-contained <code>.gloss.html</code>.</span>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Live Ecosystem Explorer -->
+      <div style="margin-top:32px;">
+        <div class="eco-controls">
+          <div class="seg-group" id="eco-tabs">
+            <button class="seg-btn active" data-eco-tab="tools" type="button">MCP Tools (<span id="cnt-tools">16</span>)</button>
+            <button class="seg-btn" data-eco-tab="skills" type="button">Portable Skills (<span id="cnt-skills">6</span>)</button>
+            <button class="seg-btn" data-eco-tab="prompts" type="button">MCP Prompts (<span id="cnt-prompts">4</span>)</button>
+            <button class="seg-btn" data-eco-tab="cli" type="button">glt CLI (17)</button>
+          </div>
+          <input class="eco-search" id="eco-search" type="search" placeholder="筛选工具、技能或命令 / Filter tools, skills, CLI..." />
+        </div>
+        <div class="eco-grid" id="eco-grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Architecture, 5 Primitives & Epistemic Hygiene ================= -->
+  <section class="section alt" id="architecture">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker"><span class="i18n-zh">四层解耦架构 · 五大底层原语 · 四层认识论卫生</span><span class="i18n-en">4-Layer Architecture · 5 Core Primitives · Epistemic Hygiene</span></div>
+          <h2 class="section-title"><span class="i18n-zh">主容器只做通用原语，多样化表达交由空间生长</span><span class="i18n-en">Universal Container Primitives, Open-Ended Agentic Growth</span></h2>
+          <p class="section-sub">
+            <span class="i18n-zh">科学数据可视化天生是长尾且异构的。我们拒绝把图型分支与交互面板写死为僵化模板，而是把护栏做硬、把原语做纯、把过程产物一等持久化。</span>
+            <span class="i18n-en">Scientific figures are inherently long-tail and heterogeneous. Rather than hardcoding rigid templates, gloss-tools enforces deterministic data rails and gives Agents a clean runtime SDK to author and persist bespoke tools.</span>
+          </p>
+        </div>
+        <a class="btn sm" href="./docs.html#doc=architecture">
+          <span class="i18n-zh">阅读架构规范</span><span class="i18n-en">Read Architecture Spec</span>
+        </a>
+      </div>
+
+      <!-- 4-Layer Architecture Stack -->
+      <div class="arch-stack">
+        <div class="arch-layer">
+          <div>
+            <div class="arch-label">L0 · Upstream Compiler</div>
+            <div class="arch-name"><span class="i18n-zh">只读源图编译层</span><span class="i18n-en">Read-Only Compilers</span></div>
+          </div>
+          <div class="arch-nodes">
+            <span class="arch-node"><a href="https://yulab-smu.top/gloss/" target="_blank" rel="noopener noreferrer"><code>YuLab-SMU/gloss</code> (R)</a> · ggplot2 · ComplexHeatmap · ggtree · patchwork · base</span>
+            <span class="arch-node"><code>Schema 1.2 / 1.3</code> · <span class="i18n-zh">开放跨语言协议（面向未来 Python 编译器）</span><span class="i18n-en">Open cross-language contract</span></span>
+          </div>
+        </div>
+
+        <div class="arch-layer highlight">
+          <div>
+            <div class="arch-label">L1 · Deterministic Kernel</div>
+            <div class="arch-name"><span class="i18n-zh">对象空间与确定性内核</span><span class="i18n-en">Object Space &amp; Kernel</span></div>
+          </div>
+          <div class="arch-nodes">
+            <span class="arch-node"><code>packages/engine/</code> · bundle · inspect · query · audit · lineage</span>
+            <span class="arch-node"><code>view_compiler</code> + <code>fidelity_gate</code> · Δ=0.000pt</span>
+            <span class="arch-node"><code>semantic_graph</code> + <code>project_graph</code> · <span class="i18n-zh">跨图实体共振</span><span class="i18n-en">cross-figure graph</span></span>
+            <span class="arch-node"><code>artifacts.py</code> + <code>comments.py</code> · <span class="i18n-zh">过程产物与空间批注</span><span class="i18n-en">persisted artifacts &amp; pins</span></span>
+          </div>
+        </div>
+
+        <div class="arch-layer">
+          <div>
+            <div class="arch-label">L2 · Pure Static Container</div>
+            <div class="arch-name"><span class="i18n-zh">五大原语零后端主容器</span><span class="i18n-en">5-Primitive Main Container</span></div>
+          </div>
+          <div class="arch-nodes">
+            <span class="arch-node"><code>packages/canvas/index.html</code> (~285 KB)</span>
+            <span class="arch-node"><code>window.gloss</code> SDK · <span class="i18n-zh">离线表查询 &amp; 沙箱微件桥</span><span class="i18n-en">offline table query &amp; widget bridge</span></span>
+            <span class="arch-node"><code>Data-Rail</code> · <span class="i18n-zh">自由排版 × 锁死数据坐标</span><span class="i18n-en">free layout × locked data marks</span></span>
+            <span class="arch-node"><code>.gloss.html</code> · <span class="i18n-zh">单文件离线活研究单元</span><span class="i18n-en">offline Living Research Unit</span></span>
+          </div>
+        </div>
+
+        <div class="arch-layer">
+          <div>
+            <div class="arch-label">L3 · Agent Ecosystem</div>
+            <div class="arch-name"><span class="i18n-zh">生态载体与动态生长层</span><span class="i18n-en">Agent Ecosystem Layer</span></div>
+          </div>
+          <div class="arch-nodes">
+            <span class="arch-node"><code>glt</code> CLI · <code>--format compact</code></span>
+            <span class="arch-node"><code>gloss-mcp</code> · 16 Annotated Tools · stdio / HTTP</span>
+            <span class="arch-node"><code>6 × SKILL.md</code> · <code>gloss://skill/*</code></span>
+            <span class="arch-node"><code>SessionStart</code> Hook · <span class="i18n-zh">零噪音态势感知</span><span class="i18n-en">zero-noise context digest</span></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5 Core Primitives -->
+      <h3 style="margin:0 0 14px;font-size:17px;">
+        <span class="i18n-zh">主容器五大通用底层原语（<code>packages/canvas/</code>）</span>
+        <span class="i18n-en">Five Universal Container Primitives (<code>packages/canvas/</code>)</span>
+      </h3>
+      <div class="primitives-grid">
+        <div class="prim-card">
+          <div class="prim-num">PRIMITIVE 01</div>
+          <h4><span class="i18n-zh">空间舞台与四大插槽</span><span class="i18n-en">Stage &amp; 4-Slot Shell</span></h4>
+          <p><span class="i18n-zh">矢量缩放平移、多图自由并排钉选，以及 <code>dock</code> / <code>drawer</code> / <code>overlay</code> / <code>stage</code> 四大通用微件插槽。</span><span class="i18n-en">Crisp SVG zoom/pan, free multi-figure pinning, and 4 universal widget slots (<code>dock</code>, <code>drawer</code>, <code>overlay</code>, <code>stage</code>).</span></p>
+        </div>
+        <div class="prim-card">
+          <div class="prim-num">PRIMITIVE 02</div>
+          <h4><span class="i18n-zh">图元寻址与跨板共振</span><span class="i18n-en">Selection &amp; Resonance Bus</span></h4>
+          <p><span class="i18n-zh">零图型硬编码 <code>asset-map</code> 解析、框选解码、空间图钉批注（<code>M</code>）、跨图同实体共振与 <code>⌘K</code> 全局检索。</span><span class="i18n-en">Generic <code>asset-map</code> addressing, region brushing, spatial pin comments (<code>M</code>), cross-board entity resonance, and <code>⌘K</code> palette.</span></p>
+        </div>
+        <div class="prim-card">
+          <div class="prim-num">PRIMITIVE 03</div>
+          <h4><span class="i18n-zh">受约束直接操纵与护栏</span><span class="i18n-en">Contract-Guarded Editing</span></h4>
+          <p><span class="i18n-zh">可编辑文字 1:1 拖拽、双击原位改字、6 向对齐分布与引线标注；锁定数据图元触发 <code>Data-Rail Δ=0.000pt</code> 物理护栏。</span><span class="i18n-en">1:1 text drag, inline edit, 6-way Figma align/distribute, anchored callouts; locked marks enforce <code>Data-Rail Δ=0.000pt</code>.</span></p>
+        </div>
+        <div class="prim-card">
+          <div class="prim-num">PRIMITIVE 04</div>
+          <h4><span class="i18n-zh">window.gloss 沙箱 SDK</span><span class="i18n-en">window.gloss Runtime SDK</span></h4>
+          <p><span class="i18n-zh">在 <code>sandbox="allow-scripts"</code> 中安全运行任意 Agent 微件，提供离线 <code>queryTable</code>、双向高亮与 <code>saveArtifact</code>。</span><span class="i18n-en">Safely hosts bespoke Agent widgets in sandboxed iframes with offline <code>queryTable</code>, bidirectional selection, and <code>saveArtifact</code>.</span></p>
+        </div>
+        <div class="prim-card">
+          <div class="prim-num">PRIMITIVE 05</div>
+          <h4><span class="i18n-zh">信任检视与多格式导出</span><span class="i18n-en">Trust Inspector &amp; Export</span></h4>
+          <p><span class="i18n-zh">无 Agent 亦开箱可用：SHA-256 核验、漏斗/OOB 透视、视图切换、源码与表查看、SVG / 300 DPI PNG / <code>.gloss.html</code> 导出。</span><span class="i18n-en">Works standalone without an Agent: SHA-256 verification, funnel/OOB X-Ray, views, source &amp; tables, SVG/300 DPI PNG/<code>.gloss.html</code> export.</span></p>
+        </div>
+      </div>
+
+      <!-- 4-Tier Epistemic Hygiene -->
+      <h3 style="margin:0 0 14px;font-size:17px;">
+        <span class="i18n-zh">四层认识论卫生：绝不混淆“生成事实”与“科学真理”</span>
+        <span class="i18n-en">Four-Tier Epistemic Hygiene: Generation Facts ≠ Causal Truth</span>
+      </h3>
+      <div class="hygiene-grid">
+        <div class="hyg-card l1">
+          <span class="pill">TIER 01 · .gloss/</span>
+          <h4><span class="i18n-zh">硬计算生成事实</span><span class="i18n-en">Canonical Generation Facts</span></h4>
+          <p><span class="i18n-zh">图元坐标、表行归属、比例尺变换、入图漏斗与源码快照，由编译器封存并由 SHA-256 永久锁定。</span><span class="i18n-en">Marks, table rows, scales, data funnel, and source code sealed by the upstream compiler under SHA-256.</span></p>
+          <div class="hyg-pills"><span class="pill green">IMMUTABLE</span><span class="pill">ZERO GUESS</span></div>
+        </div>
+        <div class="hyg-card l2">
+          <span class="pill violet">TIER 02 · evidence.json</span>
+          <h4><span class="i18n-zh">带出处外部证据</span><span class="i18n-en">Provenance-Tagged Evidence</span></h4>
+          <p><span class="i18n-zh">严格标注来源域与 <code>source_uri</code>，按实体锚点挂靠实验记录、公共文献或模型预测。</span><span class="i18n-en">Anchored to exact entities with strict source domain tagging and traceable <code>source_uri</code> pointers.</span></p>
+          <div class="hyg-pills"><span class="pill">local_field</span><span class="pill">public_world</span><span class="pill violet">in_silico_model</span></div>
+        </div>
+        <div class="hyg-card l3">
+          <span class="pill amber">TIER 03 · hypotheses.json</span>
+          <h4><span class="i18n-zh">强制回炉硬数据证伪</span><span class="i18n-en">Mandatory Data Reverification</span></h4>
+          <p><span class="i18n-zh">外部猜想必须回查当前与跨图底层数据表，诚实保留被证伪分支与尚未测量的缺口。</span><span class="i18n-en">Every external hypothesis is checked deterministically against bundle/project tables, preserving negative branches.</span></p>
+          <div class="hyg-pills"><span class="pill green">SUPPORTS</span><span class="pill rose">REFUTES</span><span class="pill amber">UNMEASURED</span></div>
+        </div>
+        <div class="hyg-card l4">
+          <span class="pill green">TIER 04 · decisions.json</span>
+          <h4><span class="i18n-zh">人类科学承诺与派生</span><span class="i18n-en">Human Scientific Commitment</span></h4>
+          <p><span class="i18n-zh">由研究者审阅证据链后做出正式裁决，并驱动繁衍带 <code>parent_capture_id</code> 谱系的下一代验证图。</span><span class="i18n-en">Researchers commit final verdicts and spawn verification descendant figures linked via <code>parent_capture_id</code>.</span></p>
+          <div class="hyg-pills"><span class="pill green">accepted</span><span class="pill">ruled_out</span><span class="pill accent">spawn_verification</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Empirical Benchmarks ================= -->
+  <section class="section" id="benchmarks">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker"><span class="i18n-zh">可复现受控评测 · evals/run_evals.py</span><span class="i18n-en">Reproducible Controlled Benchmarks · evals/run_evals.py</span></div>
+          <h2 class="section-title"><span class="i18n-zh">五大实证评测基准全部 100% 通过</span><span class="i18n-en">Five-Suite Empirical Evaluation Scorecard</span></h2>
+          <p class="section-sub">
+            <span class="i18n-zh">直接由仓库 <code>evals/results/scorecard.json</code> 实时水合，覆盖离群溯源、零失真排版与对抗篡改拦截、静默丢行召回、图注定量对账与多层次语义图谱。</span>
+            <span class="i18n-en">Hydrated live from <code>evals/results/scorecard.json</code> across outlier attribution, zero-distortion styling &amp; tamper catching, silent-drop recall, caption reconciliation, and multi-level semantic graph accuracy.</span>
+          </p>
+        </div>
+        <span class="pill green">ALL 5 SUITES · PASS</span>
+      </div>
+
+      <div class="bench-grid" id="bench-grid"></div>
+    </div>
+  </section>
+
+  <!-- ================= Docs Hub ================= -->
+  <section class="section alt" id="docs">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker"><span class="i18n-zh">完整工程规范与协议文档</span><span class="i18n-en">Complete Engineering Specifications</span></div>
+          <h2 class="section-title"><span class="i18n-zh">文档中心（14 篇规范 · 支持全文检索）</span><span class="i18n-en">Documentation Hub (14 Specs · Instant Search)</span></h2>
+          <p class="section-sub">
+            <span class="i18n-zh">构建期与仓库 <code>docs/</code> 自动同步，涵盖 Agent 接入、愿景架构、上游 v1.3 契约与六大核心模块工程规范。</span>
+            <span class="i18n-en">Synced automatically from repository <code>docs/</code> at build time, covering onboarding, architecture, upstream v1.3 contracts, and all six core module specs.</span>
+          </p>
+        </div>
+        <a class="btn primary" href="./docs.html">
+          <span class="i18n-zh">进入在线文档阅读器</span><span class="i18n-en">Open Docs Reader</span>
+        </a>
+      </div>
+
+      <div class="docs-cards-grid" id="docs-cards-grid"></div>
+    </div>
+  </section>
+
+  <!-- ================= Footer ================= -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong style="color:var(--text);">gloss-tools</strong> ·
+        <span class="i18n-zh">YuLab-SMU 开放 <code>.gloss</code> 科研图对象空间与智能体生态运行时（MIT License）</span>
+        <span class="i18n-en">YuLab-SMU Open <code>.gloss</code> Scientific Figure Object Space &amp; Agent Runtime (MIT License)</span>
+      </div>
+      <div class="footer-links">
+        <a href="./canvas/" target="_blank" rel="noopener noreferrer"><span class="i18n-zh">在线画布</span><span class="i18n-en">Canvas</span></a>
+        <a href="./docs.html"><span class="i18n-zh">文档中心</span><span class="i18n-en">Docs</span></a>
+        <a href="https://yulab-smu.top/gloss/" target="_blank" rel="noopener noreferrer"><span class="i18n-zh">上游 R 包 gloss</span><span class="i18n-en">Upstream gloss (R)</span></a>
+        <a href="https://github.com/YuLab-SMU/gloss-tools" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://raw.githubusercontent.com/YuLab-SMU/gloss-tools/main/docs/agent-setup.md" target="_blank" rel="noopener noreferrer">agent-setup.md</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="./assets/app.js"></script>
+</body>
+</html>
