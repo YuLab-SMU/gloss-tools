@@ -1,0 +1,58 @@
+{
+  "ok": true,
+  "suite_1_investigation_and_hygiene": {
+    "entity_attribution_recall": 1.0,
+    "confounder_rejection_rate": 1.0,
+    "cross_figure_mechanism_recall": 1.0,
+    "unmeasured_honesty_rate": 1.0,
+    "heatmap_dendrogram_branch_accuracy": 1.0
+  },
+  "suite_2_semantic_styling_and_tamper_gate": {
+    "profiles_tested": 7,
+    "profiles_passed": 7,
+    "zero_distortion_pass_rate": 1.0,
+    "max_affine_residual_pt": 0.0,
+    "adversarial_tamper_catch_rate": 1.0,
+    "adversarial_details": [
+      {
+        "attack": "data_mark_coordinate_nudge",
+        "caught": true
+      },
+      {
+        "attack": "delete_outlier_primitive",
+        "caught": true
+      },
+      {
+        "attack": "mutate_axis_tick_label",
+        "caught": true
+      },
+      {
+        "attack": "desynchronized_legend_swatch",
+        "caught": true
+      },
+      {
+        "attack": "unauthorized_gated_op",
+        "caught": true
+      }
+    ]
+  },
+  "suite_3_silent_drop_and_funnel_recall": {
+    "pre_plot_funnel_recall": 1.0,
+    "in_layer_oob_entity_recall": 1.0,
+    "overall_silent_drop_recall": 1.0
+  },
+  "suite_4_claim_reconciliation": {
+    "claims_evaluated": 5,
+    "claims_exact_status_match": 5,
+    "claim_reconciliation_accuracy": 1.0
+  },
+  "suite_5_multi_level_semantic_graph": {
+    "canonical_normalization_and_expansion": 1.0,
+    "intra_figure_clade_accuracy": 1.0,
+    "sign_flip_radar_precision": 1.0,
+    "dual_hash_staleness_integrity": 1.0,
+    "bilingual_bm25_recall": 1.0,
+    "digest_budget_compliance": 1.0,
+    "overall_semantic_graph_score": 1.0
+  }
+}

@@ -1,0 +1,113 @@
+{
+  "demos": [
+    {
+      "id": "coffee-promo",
+      "url": "demos/coffee-promo.gloss.html",
+      "preview_svg": "assets/previews/coffee-promo.svg",
+      "badge_zh": "零门槛标杆 · 7 图联动",
+      "badge_en": "Zero-Jargon Hero · 7 Figures",
+      "title_zh": "56 家精品咖啡店半价促销悬案",
+      "title_en": "The 56-Coffee-Shop Promo Mystery",
+      "engines": [
+        "ggplot2",
+        "ComplexHeatmap",
+        "patchwork",
+        "Base R"
+      ],
+      "summary_zh": "10 秒读懂 gloss-tools 双闭环：点开 OOB X-Ray 揪出被 ylim 静默裁掉的 2 家冠军店，回炉证伪 Hub_B 配送仓谣言（REFUTES），跨图热图实锤等单超时与排班缺口（SUPPORTS），一键切换 Δ=0.000 pt 出版视图。",
+      "summary_en": "Understand both hero loops in 10 seconds: uncover 2 champion stores clipped by ylim via OOB X-Ray, refute the Hub_B delivery rumor against ground-truth tables, spotlight peak wait-time overload on the linked heatmap, and toggle Δ=0.000 pt publication views.",
+      "highlights_zh": [
+        "OOB X-Ray 透视 S25 / S26 截断冠军门店",
+        "四层账本回炉证伪 Hub_B 谣言并实锤排班缺口",
+        "nature-single / colorblind-safe 仿射残差 Δ=0.000 pt"
+      ],
+      "highlights_en": [
+        "OOB X-Ray reveals silently clipped champion stores S25 & S26",
+        "Reverified ledger refutes Hub_B rumor & supports wait-time overload",
+        "nature-single & colorblind-safe views locked at Δ=0.000 pt"
+      ],
+      "stats": {
+        "figures": 7,
+        "views": 4,
+        "evidence": 2,
+        "hypotheses": 3,
+        "artifacts": 3,
+        "bytes": 4003690,
+        "sha256_verified": true
+      }
+    },
+    {
+      "id": "natmed-myeloid",
+      "url": "demos/natmed-myeloid.gloss.html",
+      "preview_svg": "assets/previews/natmed-myeloid.svg",
+      "badge_zh": "高分生信标杆 · 5 图四重穿透",
+      "badge_en": "Bioinformatics Flagship · 5 Figures",
+      "title_zh": "Nature Medicine 2024 人脑边界与胶质瘤髓系谱系",
+      "title_en": "Nature Medicine 2024 CNS Border Myeloid Ontogeny",
+      "engines": [
+        "ggtree",
+        "clusterProfiler",
+        "enrichplot",
+        "GOSemSim",
+        "ComplexHeatmap"
+      ],
+      "summary_zh": "跨 5 张异构 R 生信晶核的四重实体共振：击破胎脑与胶质瘤共享 GO:0001666 缺氧通路但基因重叠仅 5.9% 的同名假象，在进化支、富集点图、枢纽基因网络与空间蛋白热图间实时联动。",
+      "summary_en": "Cross-ontology resonance across 5 heterogeneous R bioinformatics crystals: break the GO:0001666 same-pathway illusion (5.9% gene Jaccard between fetal and GBM hypoxia) across phylogeny, enrichment dotplot, cnetplot, treeplot, and spatial heatmap.",
+      "highlights_zh": [
+        "进化支 ⇄ GO 通路 ⇄ 枢纽基因 ⇄ 空间蛋白四重共振",
+        "解包 GO:0001666 证实胎脑糖酵解 vs GBM 促血管轴分化",
+        "诚实标注未测模态 H3K18la（UNMEASURED）"
+      ],
+      "highlights_en": [
+        "4-way live resonance: Clade ⇄ GO Term ⇄ Hub Gene ⇄ Spatial Matrix",
+        "Unpacks GO:0001666 to separate fetal glycolysis from GBM VEGFA/NRP1",
+        "Honest epistemic tracking of unmeasured H3K18la modality"
+      ],
+      "stats": {
+        "figures": 5,
+        "views": 1,
+        "evidence": 1,
+        "hypotheses": 3,
+        "artifacts": 1,
+        "bytes": 5038628,
+        "sha256_verified": true
+      }
+    },
+    {
+      "id": "cellgemma-perturbation",
+      "url": "demos/cellgemma-perturbation.gloss.html",
+      "preview_svg": "assets/previews/cellgemma-perturbation.svg",
+      "badge_zh": "开放世界发现 · 含 Agent 定制微件",
+      "badge_en": "Open-World AI Discovery · Custom Widget",
+      "title_zh": "CellGemma × clusterProfiler 耐药肿瘤虚拟药筛裁决",
+      "title_en": "CellGemma × clusterProfiler Virtual Perturbation Studio",
+      "engines": [
+        "ggplot2",
+        "clusterProfiler 4.21.6",
+        "ComplexHeatmap",
+        "window.gloss SDK"
+      ],
+      "summary_zh": "展示 Agent 按需生长的专属微件：围绕耐药甲状腺癌母核运行 CellGemma 虚拟药筛与双源 TF 机制裁决，证伪地塞米松伪命中（REFUTES），实锤曲美替尼重开 MHC-I 通路，并在侧栏挂载双向交互 Perturbation Studio 微件。",
+      "summary_en": "Showcases Agent-authored bespoke widgets: couples a resistant thyroid tumor volcano crystal with CellGemma in-silico perturbation and dual-source TF adjudication, refuting dexamethasone while confirming Trametinib MHC-I reactivation via an embedded Perturbation Studio lens.",
+      "highlights_zh": [
+        "内嵌 Agent 生成的 Perturbation Studio 沙箱微件",
+        "地塞米松伪命中自动证伪 vs 曲美替尼 + CRISPR MAP2K1 实锤",
+        "基于 window.gloss SDK 双向驱动纯矢量主图"
+      ],
+      "highlights_en": [
+        "Embedded Agent-authored Perturbation Studio sandboxed widget",
+        "Refutes Dexamethasone trap vs confirms Trametinib + CRISPR MAP2K1",
+        "Bidirectional widget-to-vector control via window.gloss SDK"
+      ],
+      "stats": {
+        "figures": 4,
+        "views": 2,
+        "evidence": 60,
+        "hypotheses": 3,
+        "artifacts": 1,
+        "bytes": 4896313,
+        "sha256_verified": true
+      }
+    }
+  ]
+}

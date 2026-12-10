@@ -1,0 +1,183 @@
+{
+  "generated_at": "2026-12-10T14:21:34Z",
+  "version": "0.2.0",
+  "schema_version": "1.3.0",
+  "python_requires": ">=3.11",
+  "external_python_deps": 0,
+  "canvas_bytes": 291018,
+  "tools_count": 16,
+  "prompts_count": 4,
+  "resources_count": 3,
+  "skills_count": 6,
+  "tools": [
+    {
+      "name": "gloss_inspect",
+      "description": "Progressive <4 KB semantic overview of a .gloss figure object (panels, layers, scales, entities, trees, silent drop alerts).",
+      "read_only": true,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_query",
+      "description": "Progressive bounded read-only query over an immutable .gloss crystal (dir, zip, tar, or .gloss.html). Slice/filter/sort data tables (`kind='table'`), read embedded R/Python scripts (`kind='source'`), inspect semantic scene elements/texts/scales/guides/contracts (`kind='scene'`), or list files (`kind='files'`).",
+      "read_only": true,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_artifact",
+      "description": "First-class Agentic persistence layer for a figure (.gloss) or project Gloss Object Space. Use `action='space'` for a compact overview (crystal + views + work + artifacts); `put` to save or iterate any bespoke Agent-authored artifact (interactive widget, lens, layout, script, view, note, data) bound to source crystal hashes without mutating the read-only .gloss crystal; `list` / `get` / `delete` to inspect, maintain, or remove persisted artifacts.",
+      "read_only": false,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_audit",
+      "description": "Run 4-Gate integrity, pre-plot funnel, silent NA/OOB row-drop, quantitative/errorbar claim, and parent lineage verification.",
+      "read_only": true,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_compile_view",
+      "description": "Compile a constraint-safe publication/presentation view into .gloss.view with automatic mathematical fidelity gating.",
+      "read_only": false,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_replay_view",
+      "description": "Replay an existing declarative .gloss.view spec JSON onto an updated .gloss bundle.",
+      "read_only": false,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_verify_view",
+      "description": "Independently verify data mark bijection, affine invariance, text conservation, and legend synchronization on any derived SVG.",
+      "read_only": true,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_focus_probe",
+      "description": "Bidirectional visual focus probe: `decode` a canvas box/elements/dendrogram branch into entities & covariates, or `locate` entities back onto the canvas.",
+      "read_only": false,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_project_graph",
+      "description": "Index or query cross-figure entity trajectories, feature values, drop statuses, and lineage across a project (.gloss-project.json).",
+      "read_only": false,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_graph_read",
+      "description": "Read-only progressive-disclosure projection of a project's four-layer scientific graph (figures, variables, dendrogram clades, network edges, normalized entities, cross-figure sign-flip contradictions, and dual-hash stale hypotheses). Pass project_dir alone for a compact overview; pass node_id to expand 1-2 hops; pass source_id+target_id for cross-figure bridge; pass query for bilingual CJK/English/gene BM25+ search.",
+      "read_only": true,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_work_ledger",
+      "description": "Read or update the four-tier epistemic sidecar (.gloss.work/): anchored evidence, data-reverified hypotheses (supports/refutes/unmeasured), and human decisions.",
+      "read_only": false,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_open_canvas",
+      "description": "Export a self-contained .gloss.html Living Research Unit (embedding immutable crystal, views, epistemic work, and persisted artifacts) and mount the MCP App container UI.",
+      "read_only": false,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_accrete_context",
+      "description": "Attach rich external context onto a .gloss figure object: spatial `canvas_facet` badges tethered to visual clusters/axes or `entity_dossier` profiles onto specific entities.",
+      "read_only": false,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_drive_workbench",
+      "description": "Bidirectional Agent <-> Workbench control: `read_inbox` to inspect human visual brush questions, `resolve_inbox` to mark answered, or `drive` to push live viewport/spotlight/split/stage updates over SSE.",
+      "read_only": false,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_mount_ui",
+      "description": "Convenience proxy that mounts open-ended reactive HTML/SVG/JS widgets (bound to `window.gloss` / `window.glossUI`) and controls directly into the unified `.gloss.work/artifacts/` store without writing a separate ai_ui.json.",
+      "read_only": false,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_comments",
+      "description": "Read, create, reply to, resolve, reopen, or delete spatial comments anchored directly onto figures (`.gloss.work/comments.json`). Call action='list' with status='open' on a project directory or `.gloss` bundle whenever the user asks to inspect their on-canvas annotations/comments, then reply with evidence and optional linked_artifacts/linked_views.",
+      "read_only": false,
+      "idempotent": true
+    }
+  ],
+  "prompts": [
+    {
+      "name": "gloss_author_artifact",
+      "description": "Author and persist a bespoke interactive widget, lens, layout, or analysis artifact tailored to a .gloss object space without rigid templates."
+    },
+    {
+      "name": "gloss_investigate_anomaly",
+      "description": "Run the 4-step open-world crystallization investigation loop with mandatory data reverification."
+    },
+    {
+      "name": "gloss_design_publication",
+      "description": "Compile zero-distortion publication views with Fidelity Gate verification and cross-version replayability."
+    },
+    {
+      "name": "gloss_audit_manuscript",
+      "description": "Audit .gloss crystals against manuscript claims (SHA-256, funnel/OOB drops, stats) and export a self-contained Living Research Unit."
+    }
+  ],
+  "resources": [
+    {
+      "uriTemplate": "gloss://skill/{name}",
+      "name": "Gloss Portable Skill Protocol",
+      "description": "Read a bundled Gloss SKILL.md workflow protocol directly over MCP."
+    },
+    {
+      "uriTemplate": "gloss://space/{target_path}",
+      "name": "Gloss Object Space Overview",
+      "description": "Compact overview of a figure or project Gloss Object Space (crystal, views, work, persisted artifacts)."
+    },
+    {
+      "uriTemplate": "gloss://artifact/{target_path}/{artifact_id}",
+      "name": "Gloss Persisted Process Artifact",
+      "description": "Read a persisted Agent-authored artifact stored inside a Gloss Object Space."
+    }
+  ],
+  "skills": [
+    {
+      "name": "gloss",
+      "resource_uri": "gloss://skill/gloss",
+      "description": "Entrypoint router and progressive perception protocol for .gloss scientific figure objects and Gloss Object Spaces. Use when a workspace contains .gloss/, .gloss.zip, .gloss.html, or .gloss-project.json, or when inspecting, querying, auditing, styling, investigating, or authoring bespoke interactive artifacts for scientific figures.",
+      "source_url": "https://github.com/YuLab-SMU/gloss-tools/blob/main/packages/skills/gloss/SKILL.md"
+    },
+    {
+      "name": "gloss-audit-report",
+      "resource_uri": "gloss://skill/gloss-audit-report",
+      "description": "Pre-submission 4-Gate integrity/funnel/OOB/claim reconciliation, lineage diffing, and self-contained .gloss.html Living Research Unit export preserving all compiled views, epistemic ledgers, and persisted process artifacts.",
+      "source_url": "https://github.com/YuLab-SMU/gloss-tools/blob/main/packages/skills/gloss-audit-report/SKILL.md"
+    },
+    {
+      "name": "gloss-investigate",
+      "resource_uri": "gloss://skill/gloss-investigate",
+      "description": "Open-world investigation loop for .gloss figures — decoding visual anomalies, querying bounded bundle tables/sources, harvesting local & external context, running mandatory data reverification, and persisting findings & custom lenses in the Gloss Object Space.",
+      "source_url": "https://github.com/YuLab-SMU/gloss-tools/blob/main/packages/skills/gloss-investigate/SKILL.md"
+    },
+    {
+      "name": "gloss-perturbation-discovery",
+      "resource_uri": "gloss://skill/gloss-perturbation-discovery",
+      "description": "Cross-platform open-world discovery loop composing gloss-mcp (.gloss object space + persisted interactive artifacts), enrichment/mechanism adjudication MCP servers (e.g. clusterProfiler), elastic GPU compute MCP (e.g. colab-mcp + CellGemma), and literature retrieval.",
+      "source_url": "https://github.com/YuLab-SMU/gloss-tools/blob/main/packages/skills/gloss-perturbation-discovery/SKILL.md"
+    },
+    {
+      "name": "gloss-view-design",
+      "resource_uri": "gloss://skill/gloss-view-design",
+      "description": "Constraint-safe intelligent publication styling, collision solving, synchronized scale palette remapping, non-destructive emphasis, Fidelity Gate verification, and cross-version view replay for .gloss figures.",
+      "source_url": "https://github.com/YuLab-SMU/gloss-tools/blob/main/packages/skills/gloss-view-design/SKILL.md"
+    },
+    {
+      "name": "gloss-workbench-copilot",
+      "resource_uri": "gloss://skill/gloss-workbench-copilot",
+      "description": "Author, iterate, persist, and hot-mount bespoke interactive artifacts (widgets, lenses, layouts, scripts, notes) in a Gloss Object Space, and co-pilot live Gloss container sessions without forcing diverse visualizations into rigid templates.",
+      "source_url": "https://github.com/YuLab-SMU/gloss-tools/blob/main/packages/skills/gloss-workbench-copilot/SKILL.md"
+    }
+  ]
+}
