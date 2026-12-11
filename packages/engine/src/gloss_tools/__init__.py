@@ -5,10 +5,11 @@ from __future__ import annotations
 __version__ = "0.1.0"
 SUPPORTED_SCHEMA_MAJOR = 1
 
-from .bundle import GlossBundle, load_bundle
+from .bundle import GlossBundle, load_bundle, write_sparse_feature_sidecar
 from .inspect import inspect_bundle
 from .query import query_bundle
 from .audit import audit_bundle
+from .perceptual_gate import audit_perceptual, ciede2000, wcag_contrast_ratio
 from .lineage import diff_lineage
 from .view_compiler import THEME_PROFILES, compile_view, replay_view
 from .visual_gate import check_svg_visual
@@ -17,6 +18,7 @@ from .focus import focus_decode, focus_locate
 from .comments import (
     add_comment,
     delete_comment,
+    import_comments,
     list_comments,
     reply_comment,
     set_comment_status,
@@ -61,16 +63,50 @@ from .semantic_graph import (
     read_semantic_graph,
     search_semantic_graph,
 )
+from .living_grammar import (
+    GRAMMAR_VERSION,
+    LIVING_SPEC_KIND,
+    LIVING_SPEC_MIME,
+    auto_compose_living_spec,
+    detect_capabilities,
+    detect_figure_capabilities,
+    load_active_living_spec,
+    parse_layout_algebra,
+    validate_living_spec,
+)
 from .living_unit import export_living_unit
 from .serve import serve_workbench
+from .plugins import (
+    DomainPlugin,
+    PerturbationPlugin,
+    PhylogenyPlugin,
+    PluginRegistry,
+    SpatialPlugin,
+    SurvivalPlugin,
+    get_plugin_registry,
+    list_plugins,
+    register_plugin,
+    run_plugin_operator,
+)
+from .feedback import (
+    compile_feedback_packet,
+    evaluate_convergence,
+    list_feedback_packets,
+    read_convergence_receipt,
+)
+from .contract_v14 import augment_bundle_v14, resign_bundle_manifest
 
 __all__ = [
     "__version__",
     "GlossBundle",
     "load_bundle",
+    "write_sparse_feature_sidecar",
     "inspect_bundle",
     "query_bundle",
     "audit_bundle",
+    "audit_perceptual",
+    "ciede2000",
+    "wcag_contrast_ratio",
     "diff_lineage",
     "THEME_PROFILES",
     "compile_view",
@@ -84,6 +120,7 @@ __all__ = [
     "reply_comment",
     "set_comment_status",
     "delete_comment",
+    "import_comments",
     "put_artifact",
     "list_artifacts",
     "get_artifact",
@@ -117,6 +154,31 @@ __all__ = [
     "export_compact_canvas_graph",
     "search_semantic_graph",
     "compute_claim_dual_hash",
+    "GRAMMAR_VERSION",
+    "LIVING_SPEC_KIND",
+    "LIVING_SPEC_MIME",
+    "detect_figure_capabilities",
+    "detect_capabilities",
+    "parse_layout_algebra",
+    "validate_living_spec",
+    "auto_compose_living_spec",
+    "load_active_living_spec",
     "export_living_unit",
     "serve_workbench",
+    "DomainPlugin",
+    "PluginRegistry",
+    "SurvivalPlugin",
+    "PhylogenyPlugin",
+    "PerturbationPlugin",
+    "SpatialPlugin",
+    "get_plugin_registry",
+    "register_plugin",
+    "list_plugins",
+    "run_plugin_operator",
+    "compile_feedback_packet",
+    "evaluate_convergence",
+    "list_feedback_packets",
+    "read_convergence_receipt",
+    "augment_bundle_v14",
+    "resign_bundle_manifest",
 ]

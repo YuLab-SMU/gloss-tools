@@ -1,6 +1,6 @@
 # 模块 01：核心运行时、协议加载与可信度审计护栏规范
 
-- **所属代码包**：`packages/engine`（核心子模块：`bundle.py`、`inspect.py`、`audit.py`、`lineage.py`）
+- **所属代码包**：`packages/engine`（核心子模块：`bundle.py`、`inspect.py`、`audit.py`、`perceptual_gate.py`、`lineage.py`）
 - **关联资产**：`<fig>.gloss/`（只读输入）、`.gloss-project.json`（谱系输入）
 
 ---
@@ -96,6 +96,12 @@ flowchart LR
 - 过滤条件、坐标变换函数与统计模型参数的变更摘要；
 - 为正当的“假说驱动分层重算”（如从全队列图派生耐药亚群验证图）生成可追溯的演化凭证。
 
+### 3.5 Gate E（可选）— *Points of View* 感知与视觉诚实度体检（`perceptual_gate.py`）
+通过 `glt audit <fig>.gloss --perceptual`（或 `gloss_audit(..., include_perceptual=True)`）按需开启，仅输出 `WARN` / `ADVISORY` 级视觉诊断与可执行 `recommended_view_ops[]`（严守分级纪律，绝不触发硬篡改 `FAIL`）：
+- **色觉与色标数学审计**：基于 Machado (2009) 线性 RGB 投影矩阵与 CIEDE2000 检出红绿色盲分组坍缩（`PERCEPTUAL_CVD_COLLISION`）、灰阶明度坍缩、分类色数过载（`>7`）、连续彩虹非单调亮度及正负有符号数据的发散色标偏心（`PERCEPTUAL_DIVERGING_ASYMMETRY`）；
+- **语法 × 原始数据视觉诚实度**：检出柱状图非零截断基线（`PERCEPTUAL_TRUNCATED_BAR_BASELINE`）、柱+误差棒掩盖双峰/偏态/小样本原始分布（`PERCEPTUAL_DYNAMITE_DISTRIBUTION_LOSS`）、`n < 5` 退化箱线图、实心散点重度遮挡（扫描线重叠率）及热图离群值压缩 动态范围（`PERCEPTUAL_HEATMAP_RANGE_CRUSH`）；
+- **改前/改后对比评估**：支持 `--derived-svg <derived.svg>` 直接对照派生视图验证色盲色差提升、空心降噪与直接标注生效。
+
 ---
 
 ## 4. 标准返回结构与 CLI 契约
@@ -133,8 +139,8 @@ flowchart LR
 # 毫秒级渐进感知摘要（支持 JSON 或终端可读卡片）
 glt inspect <fig>.gloss [--format json|pretty]
 
-# 执行完整性、静默丢行漏斗与图注声明全量门控审计（FAIL 时返回非零退出码）
-glt audit <fig>.gloss [--claims claims.json] [--strict] [--out report.json]
+# 执行完整性、静默丢行漏斗、图注声明与可选 Gate E 感知诚实度全量门控审计（FAIL 时返回非零退出码）
+glt audit <fig>.gloss [--claims claims.json] [--perceptual] [--derived-svg derived.svg] [--strict] [--out report.json]
 
 # 对比前后两代Gloss 对象的样本、过滤规则与统计参数演化差异
 glt diff-lineage <parent>.gloss <child>.gloss [--format json|pretty]

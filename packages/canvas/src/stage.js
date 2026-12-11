@@ -23,7 +23,7 @@
       vp.classList.toggle("brush-active", state.brushTool);
       vp.classList.toggle("comment-active", state.commentTool);
     }
-    if (lbl) lbl.textContent = Math.round(state.zoom * 100) + "%";
+    if (lbl) GlossMotion.renderOdometer(lbl, Math.round(state.zoom * 100) + "%");
     hideCanvasActionPill();
     closeCommentPopover();
   }
@@ -60,6 +60,7 @@
     (payload.kvs || []).slice(0, 3).forEach(function (kv) {
       parts.push('<span class="hh-sep"></span><span class="hh-kv"><span class="hh-k">' + escHtml(kv[0]) + '</span><span class="hh-v">' + escHtml(kv[1]) + "</span></span>");
     });
+    if (payload.extraHtml) parts.push(payload.extraHtml);
     if (payload.badge) parts.push('<span class="hh-sep"></span><span class="hh-meta">' + escHtml(payload.badge) + "</span>");
     hud.innerHTML = parts.join("");
     hud.classList.add("visible");
@@ -627,6 +628,7 @@
     var activeEnts = state.hoveredEntities.length ? state.hoveredEntities : state.selectedEntities;
     var hasFocus = activeEnts.length > 0;
     var hits = hasFocus ? findEntityHitsInCrystal(crys, activeEnts) : { marks: {}, labels: {}, count: 0 };
+    var cutoffFilter = getActiveCutoffFilterForCrystal(crys);
 
     // Also include brushed element IDs directly when brushed on this crystal
     if (state.brushedMarks.length && !state.hoveredEntities.length) {
@@ -636,6 +638,7 @@
     }
     var hasHitMarks = Object.keys(hits.marks).length > 0;
     var hasHitLabels = Object.keys(hits.labels).length > 0;
+    var hasCutoffMarks = Boolean(cutoffFilter && cutoffFilter.active && Object.keys(cutoffFilter.marks).length > 0);
 
     svg.querySelectorAll("[data-gloss-el]").forEach(function (node) {
       var eid = node.getAttribute("data-gloss-el");
@@ -669,8 +672,15 @@
             node.style.strokeWidth = "1.6px";
             node.style.filter = "drop-shadow(0 1.5px 3px rgba(15, 23, 42, 0.30))";
           }
-        } else if (hasHitMarks) {
+        } else if (hasHitMarks && !(state.curtainCompare && (crys.editDoc.activeViewId || "__original__") !== "__original__")) {
           node.style.opacity = "0.18";
+        }
+      } else if (!hasFocus && hasCutoffMarks && em.semantic_role === "data_mark") {
+        // Context-preserving `dim_unmatched` projection (never deletes marks!)
+        if (cutoffFilter.marks[eid]) {
+          node.style.opacity = "1";
+        } else if (!(state.curtainCompare && (crys.editDoc.activeViewId || "__original__") !== "__original__")) {
+          node.style.opacity = "0.16";
         }
       } else if (hasFocus && em.tag === "text" && !isWhiteHaloText(node)) {
         if (hits.labels[eid]) {
@@ -727,6 +737,7 @@
     }
 
     svg.appendChild(uiG);
+    renderGrammarStageOverlays(crys, svg);
     renderCommentOverlays(crys, svg);
   }
 
@@ -896,11 +907,7 @@
       extraHtml +
       '<button class="cap-btn" id="btn-cap-comment" type="button">' + ico("comment", "sm") + "<span>+ 批注</span></button>";
     pill.style.display = "inline-flex";
-    var estW = acts.length ? 370 : 280;
-    var px = Math.max(12, Math.min(window.innerWidth - estW, Math.round(clientX + 10)));
-    var py = Math.max(54, Math.min(window.innerHeight - 64, Math.round(clientY - 38)));
-    pill.style.left = px + "px";
-    pill.style.top = py + "px";
+    GlossMotion.positionAnchoredPopover({ x: clientX, y: clientY }, pill, { placement: "top", offset: 12, fallbackOrigin: "bottom center" });
     pill.onmousedown = function (ev) { ev.stopPropagation(); };
     pill.querySelectorAll("[data-cap-act]").forEach(function (b) {
       b.addEventListener("click", function (ev) {
@@ -923,12 +930,7 @@
   }
 
   function positionCommentPopover(pop, clientX, clientY) {
-    var w = 324, h = 340;
-    var maxRight = state.dockOpen ? Math.max(360, window.innerWidth - state.dockWidth - 18) : (window.innerWidth - 16);
-    var left = Math.max(12, Math.min(maxRight - w, Math.round(clientX + 14)));
-    var top = Math.max(56, Math.min(window.innerHeight - h - 24, Math.round(clientY - 24)));
-    pop.style.left = left + "px";
-    pop.style.top = top + "px";
+    GlossMotion.positionAnchoredPopover({ x: clientX, y: clientY }, pop, { placement: "right-start", offset: 14, fallbackOrigin: "top left" });
   }
 
   function openCommentComposer(figId, anchor, clientPos) {
@@ -953,7 +955,11 @@
       "</div>" +
       '<div class="cp-body">' +
         (ancTags ? '<div class="chip-row">' + ancTags + "</div>" : "") +
-        '<textarea class="textarea" id="inp-cp-body" placeholder="写下你的疑问、核查要求或改图意见… 保存后直接在聊天框让 Agent 查看批注即可。"></textarea>' +
+        '<textarea class="textarea" id="inp-cp-body" placeholder="' +
+          (state.liveServer
+            ? "写下你的疑问、核查要求或改图意见… 保存后可让 AI 助手读取处理。"
+            : "写下您的审阅意见、数据疑问或改图要求… 全部批注完成后可在右侧「批注」栏导出 2 KB 批注回执发回作者。") +
+        '"></textarea>' +
       "</div>" +
       '<div class="cp-ftr">' +
         '<span style="font-size:10px;color:var(--text-muted);">⌘Enter 保存 · Esc 取消</span>' +
@@ -1133,6 +1139,9 @@
     Object.keys(_svgMountCache).forEach(function (fid) {
       if (state.crystals[fid]) renderSvgOverlays(state.crystals[fid], _svgMountCache[fid]);
     });
+    if (state.activeSurface !== "workbench") {
+      renderPlateSurfaceHighlights();
+    }
     renderObjectStrip();
   }
 
@@ -1282,13 +1291,21 @@
       var eid = node.getAttribute("data-gloss-el");
       var em = crys.elMeta[eid];
       var payload = buildHoverPayload(crys, em);
-      if (payload) showHoverHud(payload);
-      else hideHoverHud();
+      if (payload) {
+        payload.extraHtml = collectHudDecorations(crys, em, payload);
+        showHoverHud(payload);
+      } else {
+        hideHoverHud();
+      }
 
       if (em && em.semantic_role === "data_mark") {
+        var capsH = ensureCrystalCapabilities(crys);
+        if (capsH && capsH.has_matrix_2d && em.center) {
+          state.matrixHoverPt = { figId: crys.figure_id, x: em.center[0], y: em.center[1] };
+        }
         var primaryH = em.primary_token || em.row_label || em.tokens[0];
         var hEnts = primaryH ? [primaryH] : [];
-        var hk = hEnts.join("|");
+        var hk = hEnts.join("|") + (state.matrixHoverPt ? (":" + Math.round(state.matrixHoverPt.x) + "," + Math.round(state.matrixHoverPt.y)) : "");
         if (hk !== lastHoverKey) {
           lastHoverKey = hk;
           state.hoveredEntities = hEnts;
@@ -1300,6 +1317,7 @@
 
     svg.addEventListener("mouseleave", function () {
       hideHoverHud();
+      state.matrixHoverPt = null;
       if (lastHoverKey) {
         lastHoverKey = "";
         state.hoveredEntities = [];
@@ -1708,6 +1726,8 @@
     state.selectedTextIds = [];
     state.selectedCalloutId = null;
     state.activeCommentId = null;
+    state.activeClade = null;
+    state.matrixHoverPt = null;
     hideCanvasActionPill();
     closeCommentPopover();
     updateAllStageHighlights();
@@ -1742,15 +1762,15 @@
     }
     wrap.style.display = "flex";
     var ents = state.hoveredEntities.length ? state.hoveredEntities : state.selectedEntities;
-    strip.innerHTML = state.figureOrder.map(function (fid) {
+    strip.innerHTML = state.figureOrder.map(function (fid, idx) {
       var c = state.crystals[fid];
       var isAct = fid === state.activeFigId;
       var isPinned = state.stageFigIds.indexOf(fid) >= 0;
       var hits = ents.length ? findEntityHitsInCrystal(c, ents).count : 0;
       var openC = getCommentsForCrystal(c).filter(function (cm) { return (cm.status || "open") === "open"; }).length;
       return (
-        '<div class="obj-chip' + (isAct ? " active" : "") + (isPinned ? " pinned" : "") + '" data-obj-fig="' + escHtml(fid) + '" title="' + escHtml(getLiveDisplayName(c)) + '">' +
-          '<span>' + escHtml(c.figure_id) + "</span>" +
+        '<div class="obj-chip' + (isAct ? " active" : "") + (isPinned ? " pinned" : "") + '" data-obj-fig="' + escHtml(fid) + '" title="' + escHtml(getLiveDisplayName(c) + " (" + c.figure_id + ")") + '">' +
+          '<span>' + escHtml(getShortObjectLabel(c, idx)) + "</span>" +
           (hits > 0 ? '<span class="obj-hit">' + hits + "</span>" : "") +
           (openC > 0 ? '<span class="obj-hit" style="background:#d97706;">' + openC + "</span>" : "") +
           '<span class="obj-pin-btn" data-pin-fig="' + escHtml(fid) + '" title="' + (isPinned ? "移出舞台并排" : "钉选到舞台并排对比") + '">' + (isPinned ? "×" : "+") + "</span>" +
@@ -1789,6 +1809,13 @@
       if (state.activeFigId === fid) state.activeFigId = state.stageFigIds[0];
     } else {
       state.stageFigIds.push(fid);
+      // Anti-"postage-stamp" yield on laptop viewports (<1220px) when opening 2+ charts side-by-side
+      if (state.stageFigIds.length >= 2 && window.innerWidth < 1220) {
+        var yielded = false;
+        if (state.drawerOpen) { state.drawerOpen = false; state._drawerUserToggled = true; yielded = true; }
+        if (window.innerWidth < 1060 && state.dockOpen) { state.dockOpen = false; yielded = true; }
+        if (yielded) showToast("已自动收起边栏以确保双图清晰可读（可随时从右上角重新展开）");
+      }
     }
     renderAll();
   }
@@ -1868,7 +1895,7 @@
     var rows = Math.ceil(totalBoards / cols);
     var cellW = (availW - (cols - 1) * 14) / cols;
     var cellH = (availH - (rows - 1) * 14) / rows;
-    var headerH = 26;
+    var headerH = 30;
 
     state.stageFigIds.forEach(function (fid) {
       var crys = state.crystals[fid];
@@ -1881,14 +1908,54 @@
 
       var bar = document.createElement("div");
       bar.className = "board-bar";
-      var viewTag = crys.editDoc.activeViewId !== "__original__" ? (" · " + crys.editDoc.activeViewId) : "";
-      var trTag = crys.editDoc.translationActive ? '<span class="chip ok" style="font-size:10px;padding:1px 6px;margin-left:6px;">中文阅读译层</span>' : "";
+      var viewIds = Object.keys(crys.views || {});
+      var activeVid = crys.editDoc.activeViewId || "__original__";
+      var trTag = crys.editDoc.translationActive ? '<span class="chip ok" style="font-size:10px;padding:1px 6px;margin-left:6px;">中文译层</span>' : "";
+      var figOrderIdx = state.figureOrder.indexOf(fid);
+      var humanLabel = getShortObjectLabel(crys, figOrderIdx >= 0 ? figOrderIdx : undefined);
+
+      var viewPillsHtml = "";
+      if (viewIds.length > 0) {
+        viewPillsHtml =
+          '<div class="board-view-bar">' +
+            '<button class="bv-chip' + (activeVid === "__original__" ? " active" : "") + '" data-bvid="__original__" type="button">原图</button>' +
+            viewIds.slice(0, 3).map(function (vid) {
+              return '<button class="bv-chip' + (activeVid === vid ? " active" : "") + '" data-bvid="' + escHtml(vid) + '" title="' + escHtml(vid) + '" type="button">' + escHtml(humanizeViewName(vid)) + "</button>";
+            }).join("") +
+            (activeVid !== "__original__" && totalBoards === 1
+              ? '<button class="bv-chip curtain' + (state.curtainCompare ? " active" : "") + '" data-bcurtain="1" title="拖动卷帘分割线左右对比原图与当前改版" type="button">⇆ 对比原图</button>'
+              : "") +
+          "</div>";
+      }
+
       bar.innerHTML =
-        '<div style="display:flex;align-items:center;min-width:0;overflow:hidden;"><span class="board-badge mono" title="' + escHtml(getLiveDisplayName(crys)) + '">' + escHtml(crys.figure_id + viewTag) + "</span>" + trTag + "</div>" +
-        (state.stageFigIds.length > 1 ? '<button class="board-close" type="button" title="移出并排">' + ico("close", "sm") + "</button>" : "");
+        '<div style="display:flex;align-items:center;min-width:0;overflow:hidden;"><span class="board-badge" title="' + escHtml(getLiveDisplayName(crys) + " (" + crys.figure_id + ")") + '">' + escHtml(humanLabel) + "</span>" + trTag + "</div>" +
+        '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+          viewPillsHtml +
+          (state.stageFigIds.length > 1 ? '<button class="board-close" type="button" title="移出并排">' + ico("close", "sm") + "</button>" : "") +
+        "</div>";
       board.appendChild(bar);
       var closeBtn = bar.querySelector(".board-close");
       if (closeBtn) closeBtn.addEventListener("click", function (ev) { ev.stopPropagation(); toggleStagePin(fid); });
+      bar.querySelectorAll("[data-bvid]").forEach(function (vb) {
+        vb.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var nextV = vb.getAttribute("data-bvid");
+          crys.editDoc.activeViewId = nextV;
+          if (nextV === "__original__") state.curtainCompare = false;
+          state.activeFigId = fid;
+          scheduleSaveCanvasEdits(crys);
+          renderAll();
+        });
+      });
+      var curBtn = bar.querySelector("[data-bcurtain]");
+      if (curBtn) {
+        curBtn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          state.curtainCompare = !state.curtainCompare;
+          renderStage();
+        });
+      }
 
       var host = document.createElement("div");
       host.className = "board-svg-host";
@@ -1909,6 +1976,43 @@
         applyEditDocToSvg(crys, svg);
         renderSvgOverlays(crys, svg);
         wireBoardInteractions(crys, board, svg);
+      }
+
+      // Interactive Curtain Diff overlay (Original left vs Derived View right)
+      if (state.curtainCompare && activeVid !== "__original__" && totalBoards === 1 && crys.origSvg) {
+        var origLayer = document.createElement("div");
+        origLayer.className = "curtain-orig-layer";
+        origLayer.style.clipPath = "inset(0 " + (100 - state.curtainPct).toFixed(1) + "% 0 0)";
+        origLayer.innerHTML = crys.origSvg;
+        var origSvgEl = origLayer.querySelector("svg");
+        if (origSvgEl) {
+          prepareSafeSvgViewport(crys, origSvgEl);
+          origSvgEl.removeAttribute("width");
+          origSvgEl.removeAttribute("height");
+        }
+        var divider = document.createElement("div");
+        divider.className = "curtain-divider";
+        divider.style.left = state.curtainPct.toFixed(1) + "%";
+        divider.innerHTML = '<span class="curtain-knob">◀ 原图 ｜ ' + escHtml(humanizeViewName(activeVid)) + " ▶</span>";
+        host.appendChild(origLayer);
+        host.appendChild(divider);
+        divider.addEventListener("mousedown", function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          function onMove(mv) {
+            var r = host.getBoundingClientRect();
+            var pct = Math.max(5, Math.min(95, ((mv.clientX - r.left) / Math.max(1, r.width)) * 100));
+            state.curtainPct = pct;
+            origLayer.style.clipPath = "inset(0 " + (100 - pct).toFixed(1) + "% 0 0)";
+            divider.style.left = pct.toFixed(1) + "%";
+          }
+          function onUp() {
+            window.removeEventListener("mousemove", onMove);
+            window.removeEventListener("mouseup", onUp);
+          }
+          window.addEventListener("mousemove", onMove);
+          window.addEventListener("mouseup", onUp);
+        });
       }
 
       board.addEventListener("click", function () {

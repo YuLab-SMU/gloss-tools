@@ -107,8 +107,8 @@ def list_skills() -> dict[str, Any]:
     }
 
 
-def read_skill(skill_name: str) -> dict[str, Any]:
-    """Read the full Markdown content of a bundled skill by name."""
+def read_skill(skill_name: str, ref_path: str | None = None) -> dict[str, Any]:
+    """Read the full Markdown content of a bundled skill (or a progressive-disclosure reference file)."""
     sdir = find_skills_dir()
     if not sdir:
         return {
@@ -123,6 +123,44 @@ def read_skill(skill_name: str) -> dict[str, Any]:
         fm = _parse_skill_frontmatter(raw)
         name = fm.get("name") or skill_md.parent.name
         if target in (name, skill_md.parent.name):
+            skill_root = skill_md.parent.resolve()
+            ref_files = sorted(
+                str(p.relative_to(skill_root).as_posix())
+                for p in (skill_root / "references").rglob("*")
+                if p.is_file()
+            ) if (skill_root / "references").is_dir() else []
+
+            if ref_path:
+                clean_ref = str(ref_path).strip().lstrip("/")
+                cand = (skill_root / clean_ref).resolve()
+                try:
+                    cand.relative_to(skill_root)
+                except ValueError:
+                    return {
+                        "ok": False,
+                        "gate_status": "FAIL",
+                        "error_code": "INVALID_SKILL_REFERENCE_PATH",
+                        "summary": f"Reference path escapes skill directory: '{ref_path}'.",
+                    }
+                if not cand.is_file():
+                    return {
+                        "ok": False,
+                        "gate_status": "FAIL",
+                        "error_code": "SKILL_REFERENCE_NOT_FOUND",
+                        "summary": f"Reference '{clean_ref}' not found in skill '{name}'.",
+                        "available_references": ref_files,
+                    }
+                return {
+                    "ok": True,
+                    "gate_status": "PASS",
+                    "name": name,
+                    "reference": clean_ref,
+                    "path": str(cand),
+                    "resource_uri": f"gloss://skill/{name}/{clean_ref}",
+                    "references": ref_files,
+                    "content": cand.read_text(encoding="utf-8"),
+                }
+
             return {
                 "ok": True,
                 "gate_status": "PASS",
@@ -130,6 +168,7 @@ def read_skill(skill_name: str) -> dict[str, Any]:
                 "description": fm.get("description", ""),
                 "path": str(skill_md),
                 "resource_uri": f"gloss://skill/{name}",
+                "references": ref_files,
                 "content": raw,
             }
 

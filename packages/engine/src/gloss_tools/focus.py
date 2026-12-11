@@ -24,6 +24,212 @@ def _boxes_intersect(a: list[float], b: list[float]) -> bool:
     return (a[2] >= b[0]) and (a[0] <= b[2]) and (a[3] >= b[1]) and (a[1] <= b[3])
 
 
+def _point_in_ring(px: float, py: float, ring: list[list[float]]) -> bool:
+    """Ray-casting point-in-polygon test for a 2D closed/open coordinate ring."""
+    n = len(ring)
+    if n < 3:
+        return False
+    inside = False
+    j = n - 1
+    for i in range(n):
+        xi, yi = float(ring[i][0]), float(ring[i][1])
+        xj, yj = float(ring[j][0]), float(ring[j][1])
+        if ((yi > py) != (yj > py)) and (px < (xj - xi) * (py - yi) / ((yj - yi) or 1e-15) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def _orient(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> float:
+    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+
+
+def _segments_intersect(
+    ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float
+) -> bool:
+    if max(ax, bx) < min(cx, dx) or max(cx, dx) < min(ax, bx) or max(ay, by) < min(cy, dy) or max(cy, dy) < min(ay, by):
+        return False
+    o1 = _orient(ax, ay, bx, by, cx, cy)
+    o2 = _orient(ax, ay, bx, by, dx, dy)
+    o3 = _orient(cx, cy, dx, dy, ax, ay)
+    o4 = _orient(cx, cy, dx, dy, bx, by)
+    if (o1 > 0 and o2 < 0 or o1 < 0 and o2 > 0) and (o3 > 0 and o4 < 0 or o3 < 0 and o4 > 0):
+        return True
+    eps = 1e-12
+    return abs(o1) <= eps or abs(o2) <= eps or abs(o3) <= eps or abs(o4) <= eps
+
+
+def _box_intersects_polygon(bx: list[float], poly_bbox: list[float], ring: list[list[float]] | None) -> bool:
+    if not _boxes_intersect(poly_bbox, bx):
+        return False
+    if not ring or len(ring) < 3:
+        return True
+    x0, y0, x1, y1 = bx
+    # 1. Any vertex of polygon inside box
+    for pt in ring:
+        px, py = float(pt[0]), float(pt[1])
+        if x0 <= px <= x1 and y0 <= py <= y1:
+            return True
+    # 2. Any corner of box inside polygon
+    for cx, cy in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+        if _point_in_ring(cx, cy, ring):
+            return True
+    # 3. Any polygon edge intersects any box edge
+    box_edges = ((x0, y0, x1, y0), (x1, y0, x1, y1), (x1, y1, x0, y1), (x0, y1, x0, y0))
+    n = len(ring)
+    for i in range(n):
+        p1 = ring[i]
+        p2 = ring[(i + 1) % n]
+        ax, ay, ex, ey = float(p1[0]), float(p1[1]), float(p2[0]), float(p2[1])
+        for b1x, b1y, b2x, b2y in box_edges:
+            if _segments_intersect(ax, ay, ex, ey, b1x, b1y, b2x, b2y):
+                return True
+    return False
+
+
+def _query_polygon_sidecar(b: GlossBundle, leaf_id: str, bx: list[float]) -> list[dict[str, Any]]:
+    """Fast 2D uniform-grid accelerated exact box-vs-polygon query over `scene/polygons/<leaf_id>.json`."""
+    doc = b.load_polygons(leaf_id)
+    if not doc:
+        return []
+    polys = doc.get("polygons") or []
+    if not polys:
+        return []
+
+    # Build cached 64x64 grid bucket index on first query for O(1) spatial candidate pruning
+    idx_cache = doc.get("_grid_cache")
+    if idx_cache is None:
+        xs0 = [float(p["bbox_pt"][0]) for p in polys if p.get("bbox_pt")]
+        ys0 = [float(p["bbox_pt"][1]) for p in polys if p.get("bbox_pt")]
+        xs1 = [float(p["bbox_pt"][2]) for p in polys if p.get("bbox_pt")]
+        ys1 = [float(p["bbox_pt"][3]) for p in polys if p.get("bbox_pt")]
+        if not xs0:
+            return []
+        min_x, max_x = min(xs0), max(xs1)
+        min_y, max_y = min(ys0), max(ys1)
+        gdim = 64
+        sx = max((max_x - min_x) / gdim, 1e-6)
+        sy = max((max_y - min_y) / gdim, 1e-6)
+        buckets: dict[tuple[int, int], list[int]] = {}
+        for i, p in enumerate(polys):
+            bb = p.get("bbox_pt")
+            if not bb or len(bb) < 4:
+                continue
+            gx0 = max(0, min(gdim - 1, int((float(bb[0]) - min_x) / sx)))
+            gx1 = max(0, min(gdim - 1, int((float(bb[2]) - min_x) / sx)))
+            gy0 = max(0, min(gdim - 1, int((float(bb[1]) - min_y) / sy)))
+            gy1 = max(0, min(gdim - 1, int((float(bb[3]) - min_y) / sy)))
+            for gx in range(gx0, gx1 + 1):
+                for gy in range(gy0, gy1 + 1):
+                    buckets.setdefault((gx, gy), []).append(i)
+        idx_cache = {"min_x": min_x, "min_y": min_y, "sx": sx, "sy": sy, "gdim": gdim, "buckets": buckets}
+        doc["_grid_cache"] = idx_cache
+
+    gdim = idx_cache["gdim"]
+    gx0 = max(0, min(gdim - 1, int((bx[0] - idx_cache["min_x"]) / idx_cache["sx"])))
+    gx1 = max(0, min(gdim - 1, int((bx[2] - idx_cache["min_x"]) / idx_cache["sx"])))
+    gy0 = max(0, min(gdim - 1, int((bx[1] - idx_cache["min_y"]) / idx_cache["sy"])))
+    gy1 = max(0, min(gdim - 1, int((bx[3] - idx_cache["min_y"]) / idx_cache["sy"])))
+
+    cand_indices: set[int] = set()
+    buckets = idx_cache["buckets"]
+    for gx in range(gx0, gx1 + 1):
+        for gy in range(gy0, gy1 + 1):
+            b_list = buckets.get((gx, gy))
+            if b_list:
+                cand_indices.update(b_list)
+
+    hits: list[dict[str, Any]] = []
+    for i in sorted(cand_indices):
+        p = polys[i]
+        bb = [float(v) for v in p["bbox_pt"]]
+        if _box_intersects_polygon(bx, bb, p.get("ring_pt")):
+            hits.append(p)
+    return hits
+
+
+def _resolve_spatial_bridge(
+    b: GlossBundle,
+    raw_rows_by_tid: dict[str, set[int]],
+    entities_hit: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Compute physical tissue bounding box (um) & map cross-resolution IDs via `ir.entity_bridges`."""
+    am = b.asset_map
+    ir = am.get("ir") or {}
+    phys_xs: list[float] = []
+    phys_ys: list[float] = []
+
+    for tid, rids in raw_rows_by_tid.items():
+        if not rids:
+            continue
+        cols = b.table_columns(tid)
+        xcol = next((c for c in ("tissue_x_um", "tissue_x", "x_um", "pxl_col_in_fullres", "imagecol") if c in cols), None)
+        ycol = next((c for c in ("tissue_y_um", "tissue_y", "y_um", "pxl_row_in_fullres", "imagerow") if c in cols), None)
+        if not (xcol and ycol):
+            continue
+        req = [c for c in ("_row_id", xcol, ycol) if c in cols]
+        cdata = b.load_columns(tid, req)
+        if not cdata:
+            continue
+        id_col = cdata.get("_row_id")
+        xs_c = cdata.get(xcol) or []
+        ys_c = cdata.get(ycol) or []
+        for idx in range(len(xs_c)):
+            rid = int(id_col[idx]) if (id_col and idx < len(id_col) and str(id_col[idx]).isdigit()) else (idx + 1)
+            if rid in rids:
+                xv = parse_float(xs_c[idx])
+                yv = parse_float(ys_c[idx])
+                if xv is not None and yv is not None:
+                    phys_xs.append(xv)
+                    phys_ys.append(yv)
+
+    bridges_resolved: list[dict[str, Any]] = []
+    # Collect all hit entity values across roles
+    all_hit_vals: set[str] = set()
+    for einfo in entities_hit.values():
+        all_hit_vals.update(str(v).strip() for v in (einfo.get("values") or []) if str(v).strip())
+
+    for br in ir.get("entity_bridges") or []:
+        btid = str(br.get("table_id") or "")
+        scol = str(br.get("source_col") or "")
+        tcol = str(br.get("target_col") or "")
+        if not (btid and scol and tcol and all_hit_vals):
+            continue
+        bcols = b.load_columns(btid, [scol, tcol])
+        if not bcols or scol not in bcols or tcol not in bcols:
+            continue
+        mapped_targets: set[str] = set()
+        mapped_sources: set[str] = set()
+        for sv, tv in zip(bcols[scol], bcols[tcol]):
+            svs, tvs = str(sv or "").strip(), str(tv or "").strip()
+            if svs in all_hit_vals and tvs:
+                mapped_targets.add(tvs)
+            elif tvs in all_hit_vals and svs:
+                mapped_sources.add(svs)
+        if mapped_targets or mapped_sources:
+            bridges_resolved.append(
+                {
+                    "bridge_id": br.get("bridge_id"),
+                    "source_role": br.get("source_role"),
+                    "target_role": br.get("target_role"),
+                    "mapped_targets": sorted(mapped_targets)[:200],
+                    "n_mapped_targets": len(mapped_targets),
+                    "mapped_sources": sorted(mapped_sources)[:200],
+                    "n_mapped_sources": len(mapped_sources),
+                }
+            )
+
+    if not phys_xs and not bridges_resolved:
+        return None
+    out: dict[str, Any] = {}
+    if phys_xs and phys_ys:
+        out["physical_bbox"] = [round(min(phys_xs), 3), round(min(phys_ys), 3), round(max(phys_xs), 3), round(max(phys_ys), 3)]
+        out["n_physical_points"] = len(phys_xs)
+    if bridges_resolved:
+        out["entity_bridges"] = bridges_resolved
+    return out
+
+
 def _metric_deviation(sel_vals: list[float], grp_vals: list[float], col_name: str, raw_col: str | None = None) -> dict[str, Any] | None:
     if not sel_vals or not grp_vals:
         return None
@@ -124,6 +330,43 @@ def _scan_covariate_clues(b: GlossBundle, raw_rows_by_tid: dict[str, set[int]]) 
     return clues[:10]
 
 
+def _resolve_tree_clade(
+    trees: list[dict[str, Any]],
+    *,
+    tree_id: str | None = None,
+    tree_node_id: str | None = None,
+    mrca_entities: list[str] | None = None,
+    clade_sha256: str | None = None,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Resolve a target clade node by explicit tree_node_id, clade_sha256, or MRCA of leaf entities."""
+    cand_trees = [tr for tr in trees if not tree_id or tr.get("tree_id") == tree_id]
+    if tree_node_id is not None:
+        want_id = str(tree_node_id)
+        for tr in cand_trees:
+            for nd in tr.get("nodes") or []:
+                if str(nd.get("node_id")) == want_id:
+                    return tr, nd
+    if clade_sha256:
+        for tr in cand_trees:
+            for nd in tr.get("nodes") or []:
+                if nd.get("clade_sha256") == clade_sha256:
+                    return tr, nd
+    if mrca_entities:
+        wanted = {str(e).strip() for e in mrca_entities if str(e).strip()}
+        if wanted:
+            best_pair: tuple[int, dict[str, Any], dict[str, Any]] | None = None
+            for tr in cand_trees:
+                for nd in tr.get("nodes") or []:
+                    mems = {str(m).strip() for m in (nd.get("member_labels") or []) if str(m).strip()}
+                    if wanted.issubset(mems):
+                        sz = int(nd.get("n_members") or len(mems))
+                        if best_pair is None or sz < best_pair[0]:
+                            best_pair = (sz, tr, nd)
+            if best_pair is not None:
+                return best_pair[1], best_pair[2]
+    return None, None
+
+
 def focus_decode(
     bundle_or_path: GlossBundle | str | Path,
     box: list[float] | None = None,
@@ -131,6 +374,8 @@ def focus_decode(
     element_ids: list[str] | None = None,
     tree_id: str | None = None,
     tree_node_id: str | None = None,
+    mrca_entities: list[str] | None = None,
+    clade_sha256: str | None = None,
     note: str | None = None,
     save_focus_id: str | None = None,
     work_dir: str | Path | None = None,
@@ -148,66 +393,99 @@ def focus_decode(
     col_indices_by_tid: dict[str, set[int]] = {}
     query_descriptor: dict[str, Any] = {}
 
-    # Mode 1: Dendrogram branch selection (`ir.trees`)
-    if tree_node_id:
+    # Mode 1: Tree / Dendrogram branch or MRCA selection (`ir.trees`)
+    if tree_node_id or mrca_entities or clade_sha256:
         trees = ir.get("trees") or []
-        matched_tree = None
-        matched_node = None
-        for tr in trees:
-            if tree_id and tr.get("tree_id") != tree_id:
-                continue
-            for nd in tr.get("nodes") or []:
-                if nd.get("node_id") == tree_node_id:
-                    matched_tree = tr
-                    matched_node = nd
-                    break
-            if matched_node:
-                break
+        matched_tree, matched_node = _resolve_tree_clade(
+            trees,
+            tree_id=tree_id,
+            tree_node_id=tree_node_id,
+            mrca_entities=mrca_entities,
+            clade_sha256=clade_sha256,
+        )
 
         if not matched_tree or not matched_node:
             return {
                 "ok": False,
                 "gate_status": "FAIL",
                 "error_code": "UNKNOWN_TREE_BRANCH",
-                "summary": f"Could not find tree_node_id='{tree_node_id}' (tree_id={tree_id}).",
-                "retry_guidance": "Call gloss_inspect to list available ir.trees and root/branch node_ids.",
+                "summary": (
+                    f"Could not find tree clade (tree_node_id={tree_node_id!r}, "
+                    f"mrca_entities={mrca_entities!r}, tree_id={tree_id!r})."
+                ),
+                "retry_guidance": "Call gloss_inspect to list available ir.trees, node_ids, and leaf labels.",
             }
 
-        ht_name = str(matched_tree.get("heatmap") or "")
-        axis = str(matched_tree.get("axis") or "col")
+        resolved_nid = str(matched_node.get("node_id") or "")
+        tree_kind = str(matched_tree.get("kind") or ("phylogeny" if matched_tree.get("table_id") else "dendrogram"))
         mem_indices = [int(i) for i in (matched_node.get("member_indices") or [])]
 
-        # Locate matrix table for this heatmap
-        mat_tid = None
-        for lyr in ir.get("layers") or []:
-            if lyr.get("geom") == "HeatmapBody":
-                if (lyr.get("aes") or {}).get("fill") == ht_name or mat_tid is None:
-                    mat_tid = lyr.get("raw_table") or lyr.get("built_table")
-        if mat_tid:
-            if axis == "row":
-                raw_rows_by_tid.setdefault(mat_tid, set()).update(mem_indices)
-            else:
-                col_indices_by_tid.setdefault(mat_tid, set()).update(mem_indices)
-
-        query_descriptor = {
-            "mode": "dendrogram_branch",
-            "tree_id": matched_tree.get("tree_id"),
-            "tree_node_id": tree_node_id,
-            "axis": axis,
-            "branch_height": matched_node.get("height"),
-            "merge_pt": matched_node.get("merge_pt"),
-        }
-        targets.append(
-            {
-                "kind": "dendrogram_subtree",
+        if tree_kind == "phylogeny":
+            raw_tid = str(matched_tree.get("table_id") or "raw")
+            raw_rows_by_tid.setdefault(raw_tid, set()).update(mem_indices)
+            query_descriptor = {
+                "mode": "phylogeny_mrca" if mrca_entities else "phylogeny_clade",
                 "tree_id": matched_tree.get("tree_id"),
-                "node_id": tree_node_id,
-                "axis": axis,
-                "table_id": mat_tid,
-                "member_indices": mem_indices,
-                "member_labels": matched_node.get("member_labels") or [],
+                "tree_node_id": resolved_nid,
+                "panel_id": matched_tree.get("panel_id"),
+                "clade_sha256": matched_node.get("clade_sha256"),
+                "mrca_entities": list(mrca_entities) if mrca_entities else None,
+                "branch_length": matched_node.get("branch_length"),
+                "depth": matched_node.get("depth"),
+                "branch_height": matched_node.get("height"),
+                "merge_pt": matched_node.get("merge_pt"),
+                "collapsed": bool(matched_node.get("collapsed", False)),
             }
-        )
+            targets.append(
+                {
+                    "kind": "phylogeny_clade",
+                    "tree_id": matched_tree.get("tree_id"),
+                    "node_id": resolved_nid,
+                    "raw_row_id": matched_node.get("raw_row_id"),
+                    "label": matched_node.get("label"),
+                    "panel_id": matched_tree.get("panel_id"),
+                    "table_id": raw_tid,
+                    "clade_sha256": matched_node.get("clade_sha256"),
+                    "n_members": len(mem_indices),
+                    "member_indices": mem_indices,
+                    "member_labels": matched_node.get("member_labels") or [],
+                    "collapsed": bool(matched_node.get("collapsed", False)),
+                }
+            )
+        else:
+            ht_name = str(matched_tree.get("heatmap") or "")
+            axis = str(matched_tree.get("axis") or "col")
+            # Locate matrix table for this heatmap
+            mat_tid = None
+            for lyr in ir.get("layers") or []:
+                if lyr.get("geom") == "HeatmapBody":
+                    if (lyr.get("aes") or {}).get("fill") == ht_name or mat_tid is None:
+                        mat_tid = lyr.get("raw_table") or lyr.get("built_table")
+            if mat_tid:
+                if axis == "row":
+                    raw_rows_by_tid.setdefault(mat_tid, set()).update(mem_indices)
+                else:
+                    col_indices_by_tid.setdefault(mat_tid, set()).update(mem_indices)
+
+            query_descriptor = {
+                "mode": "dendrogram_branch",
+                "tree_id": matched_tree.get("tree_id"),
+                "tree_node_id": resolved_nid,
+                "axis": axis,
+                "branch_height": matched_node.get("height"),
+                "merge_pt": matched_node.get("merge_pt"),
+            }
+            targets.append(
+                {
+                    "kind": "dendrogram_subtree",
+                    "tree_id": matched_tree.get("tree_id"),
+                    "node_id": resolved_nid,
+                    "axis": axis,
+                    "table_id": mat_tid,
+                    "member_indices": mem_indices,
+                    "member_labels": matched_node.get("member_labels") or [],
+                }
+            )
 
     # Mode 2: Spatial box or explicit element_ids selection
     else:
@@ -252,6 +530,7 @@ def focus_decode(
                 if None not in (x0, y0, x1, y1) and _boxes_intersect([float(x0), float(y0), float(x1), float(y1)], bx):
                     matched_els_by_leaf.setdefault(lid, []).append(el)
 
+        poly_leaves = set(b.list_polygon_files())
         for lin in am.get("lineage") or []:
             lid = str(lin.get("leaf_id") or "")
             tid = lin.get("table_id")
@@ -262,23 +541,32 @@ def focus_decode(
 
             leaf = leaf_by_id.get(lid, {})
             is_dense = bool(leaf.get("dense"))
+            has_poly_sidecar = lid in poly_leaves
             pan = panel_by_id.get(str(pid)) if pid else None
             pbb = pan.get("bbox_pt") if pan else None
             panel_hits = bool(bx and pbb and _boxes_intersect([float(v) for v in pbb], bx))
 
             el_hits = matched_els_by_leaf.get(lid, [])
-            if not el_hits and not (is_dense and panel_hits):
+            if not el_hits and not ((is_dense or has_poly_sidecar) and panel_hits):
                 continue
-
-            loaded_t = b.load_table(tid)
-            t_rows = loaded_t[1] if loaded_t else []
-            by_rid = {int(r["_row_id"]): r for r in t_rows if r.get("_row_id", "").isdigit()}
 
             matched_brows: set[int] = set()
             matched_bcols: set[int] = set()
             matched_gids: set[str] = set()
+            resolved_via = "element_bridge"
 
-            if not is_dense and el_hits:
+            # Mode 2a: Exact 2D uniform-grid polygon sidecar hit test (`GeomSf` / `GeomPolygon` / `GeomTile`, works even when rasterized!)
+            if has_poly_sidecar and bx is not None:
+                poly_hits = _query_polygon_sidecar(b, lid, bx)
+                for ph in poly_hits:
+                    if ph.get("built_row_id") is not None:
+                        matched_brows.add(int(ph["built_row_id"]))
+                    elif ph.get("raw_row_id") is not None:
+                        matched_brows.add(int(ph["raw_row_id"]))
+                if matched_brows:
+                    resolved_via = "polygon_grid_sidecar"
+
+            if not matched_brows and not is_dense and el_hits:
                 for el in el_hits:
                     if el.get("built_row_id") is not None:
                         matched_brows.add(int(el["built_row_id"]))
@@ -287,33 +575,91 @@ def focus_decode(
                     if el.get("built_col_id") is not None:
                         matched_bcols.add(int(el["built_col_id"]))
 
-            # Inverse coordinate projection fallback for dense rasterized layers
-            if not matched_brows and not matched_gids and bx and pan and panel_hits and t_rows:
+            # Fast columnar fallback for dense rasterized layers (supports Cartesian, Tile bbox, and CoordPolar!)
+            loaded_t = None
+            t_rows: list[dict[str, str]] = []
+            by_rid: dict[int, dict[str, str]] = {}
+            if not matched_brows and not matched_gids and bx and pan and panel_hits:
                 assert pbb is not None
-                qx0, qy0 = max(bx[0], float(pbb[0])), max(bx[1], float(pbb[1]))
-                qx1, qy1 = min(bx[2], float(pbb[2])), min(bx[3], float(pbb[3]))
-                c1 = panel_px_to_rendered(pan, qx0, qy0)
-                c2 = panel_px_to_rendered(pan, qx1, qy1)
-                if c1 and c2:
-                    rx_lo, rx_hi = min(c1[0], c2[0]), max(c1[0], c2[0])
-                    ry_lo, ry_hi = min(c1[1], c2[1]), max(c1[1], c2[1])
-                    pnum = int(str(pid).rsplit("P", 1)[-1]) if (pid and "P" in str(pid) and str(pid).rsplit("P", 1)[-1].isdigit()) else None
-                    is_base = pan.get("coord") == "BaseGraphics"
-                    for r in t_rows:
-                        if pnum is not None and "PANEL" in r and str(r["PANEL"]).isdigit() and int(r["PANEL"]) != pnum:
-                            continue
-                        xv, yv = parse_float(r.get("x")), parse_float(r.get("y"))
-                        if xv is None or yv is None:
-                            continue
-                        if is_base:
-                            xv = apply_axis_trans(xv, pan.get("x_trans"))
-                            yv = apply_axis_trans(yv, pan.get("y_trans"))
+                tcols = b.table_columns(tid)
+                coord_type = str(pan.get("coord") or "")
+                if coord_type == "CoordPolar" and "x" in tcols and "y" in tcols:
+                    cx_p = 0.5 * (float(pbb[0]) + float(pbb[2]))
+                    cy_p = 0.5 * (float(pbb[1]) + float(pbb[3]))
+                    rad_max = 0.5 * min(float(pbb[2]) - float(pbb[0]), float(pbb[3]) - float(pbb[1]))
+                    x_dom = pan.get("x_domain") or [0.0, 1.0]
+                    y_dom = pan.get("y_domain") or [0.0, 1.0]
+                    x_span = max(float(x_dom[1]) - float(x_dom[0]), 1e-9)
+                    y_span = max(float(y_dom[1]) - float(y_dom[0]), 1e-9)
+                    cdata = b.load_columns(tid, [c for c in ("_row_id", "x", "y") if c in tcols])
+                    if cdata:
+                        id_arr = cdata.get("_row_id")
+                        x_arr, y_arr = cdata.get("x") or [], cdata.get("y") or []
+                        for idx in range(len(x_arr)):
+                            xv, yv = parse_float(x_arr[idx]), parse_float(y_arr[idx])
                             if xv is None or yv is None:
                                 continue
-                        if rx_lo <= xv <= rx_hi and ry_lo <= yv <= ry_hi and r.get("_row_id", "").isdigit():
-                            matched_brows.add(int(r["_row_id"]))
+                            theta = ((yv - float(y_dom[0])) / y_span) * 2.0 * math.pi
+                            rr = ((xv - float(x_dom[0])) / x_span) * rad_max
+                            px = cx_p + rr * math.cos(theta)
+                            py = cy_p + rr * math.sin(theta)
+                            if bx[0] <= px <= bx[2] and bx[1] <= py <= bx[3]:
+                                rid = int(id_arr[idx]) if (id_arr and str(id_arr[idx]).isdigit()) else (idx + 1)
+                                matched_brows.add(rid)
+                        if matched_brows:
+                            resolved_via = "polar_inverse_projection"
+                else:
+                    qx0, qy0 = max(bx[0], float(pbb[0])), max(bx[1], float(pbb[1]))
+                    qx1, qy1 = min(bx[2], float(pbb[2])), min(bx[3], float(pbb[3]))
+                    c1 = panel_px_to_rendered(pan, qx0, qy0)
+                    c2 = panel_px_to_rendered(pan, qx1, qy1)
+                    if c1 and c2:
+                        rx_lo, rx_hi = min(c1[0], c2[0]), max(c1[0], c2[0])
+                        ry_lo, ry_hi = min(c1[1], c2[1]), max(c1[1], c2[1])
+                        pnum = int(str(pid).rsplit("P", 1)[-1]) if (pid and "P" in str(pid) and str(pid).rsplit("P", 1)[-1].isdigit()) else None
+                        is_base = coord_type == "BaseGraphics"
+                        has_tile_bounds = {"xmin", "xmax", "ymin", "ymax"}.issubset(set(tcols))
+                        req_cols = [c for c in ("_row_id", "PANEL", "x", "y", "xmin", "xmax", "ymin", "ymax") if c in tcols]
+                        cdata = b.load_columns(tid, req_cols)
+                        if cdata:
+                            n_c = len(cdata[req_cols[0]])
+                            id_arr = cdata.get("_row_id")
+                            p_arr = cdata.get("PANEL")
+                            if has_tile_bounds:
+                                x0a, x1a, y0a, y1a = cdata["xmin"], cdata["xmax"], cdata["ymin"], cdata["ymax"]
+                                for idx in range(n_c):
+                                    if pnum is not None and p_arr and str(p_arr[idx]).isdigit() and int(p_arr[idx]) != pnum:
+                                        continue
+                                    tx0, tx1 = parse_float(x0a[idx]), parse_float(x1a[idx])
+                                    ty0, ty1 = parse_float(y0a[idx]), parse_float(y1a[idx])
+                                    if None not in (tx0, tx1, ty0, ty1) and _boxes_intersect([tx0, ty0, tx1, ty1], [rx_lo, ry_lo, rx_hi, ry_hi]):
+                                        rid = int(id_arr[idx]) if (id_arr and str(id_arr[idx]).isdigit()) else (idx + 1)
+                                        matched_brows.add(rid)
+                                if matched_brows:
+                                    resolved_via = "tile_inverse_projection"
+                            elif "x" in cdata and "y" in cdata:
+                                xa, ya = cdata["x"], cdata["y"]
+                                for idx in range(n_c):
+                                    if pnum is not None and p_arr and str(p_arr[idx]).isdigit() and int(p_arr[idx]) != pnum:
+                                        continue
+                                    xv, yv = parse_float(xa[idx]), parse_float(ya[idx])
+                                    if xv is None or yv is None:
+                                        continue
+                                    if is_base:
+                                        xv = apply_axis_trans(xv, pan.get("x_trans"))
+                                        yv = apply_axis_trans(yv, pan.get("y_trans"))
+                                        if xv is None or yv is None:
+                                            continue
+                                    if rx_lo <= xv <= rx_hi and ry_lo <= yv <= ry_hi:
+                                        rid = int(id_arr[idx]) if (id_arr and str(id_arr[idx]).isdigit()) else (idx + 1)
+                                        matched_brows.add(rid)
+                                if matched_brows:
+                                    resolved_via = "inverse_coord_projection"
 
             if matched_gids and not matched_brows:
+                loaded_t = b.load_table(tid)
+                t_rows = loaded_t[1] if loaded_t else []
+                by_rid = {int(r["_row_id"]): r for r in t_rows if r.get("_row_id", "").isdigit()}
                 for rid_i, r in by_rid.items():
                     if r.get("_group_key") in matched_gids:
                         matched_brows.add(rid_i)
@@ -329,15 +675,25 @@ def focus_decode(
             if raw_tid == tid:
                 raw_rids.update(matched_brows)
             else:
-                for br in sorted(matched_brows):
-                    row = by_rid.get(br, {})
-                    rr = row.get("_raw_row_id", "")
-                    if rr.isdigit():
-                        raw_rids.add(int(rr))
-                    else:
-                        gk = row.get("_group_key", "")
-                        if gk and gk in gidx:
-                            raw_rids.update(gidx[gk])
+                # Project only `_row_id`, `_raw_row_id`, `_group_key` cleanly without full dict inflation
+                mcols = [c for c in ("_row_id", "_raw_row_id", "_group_key") if c in b.table_columns(tid)]
+                mc = b.load_columns(tid, mcols) if mcols else None
+                if mc:
+                    id_a = mc.get("_row_id")
+                    rr_a = mc.get("_raw_row_id")
+                    gk_a = mc.get("_group_key")
+                    n_m = len(mc[mcols[0]])
+                    for idx in range(n_m):
+                        brid_i = int(id_a[idx]) if (id_a and str(id_a[idx]).isdigit()) else (idx + 1)
+                        if brid_i not in matched_brows:
+                            continue
+                        rr_s = str(rr_a[idx]) if (rr_a and idx < len(rr_a)) else ""
+                        if rr_s.isdigit():
+                            raw_rids.add(int(rr_s))
+                        elif gk_a and idx < len(gk_a):
+                            gk = str(gk_a[idx] or "")
+                            if gk and gk in gidx:
+                                raw_rids.update(gidx[gk])
                 for gk in matched_gids:
                     if gk in gidx:
                         raw_rids.update(gidx[gk])
@@ -356,7 +712,7 @@ def focus_decode(
                 "table_id": eff_tid,
                 "row_ids": sorted(raw_rids if raw_tid else matched_brows),
                 "element_ids": [el["element_id"] for el in el_hits],
-                "resolved_via": "inverse_coord_projection" if is_dense else "element_bridge",
+                "resolved_via": resolved_via,
             }
             if matched_bcols:
                 t_rec["col_indices"] = sorted(matched_bcols)
@@ -419,6 +775,7 @@ def focus_decode(
                 )
 
     covariate_clues = _scan_covariate_clues(b, raw_rows_by_tid)
+    spatial_bridge = _resolve_spatial_bridge(b, raw_rows_by_tid, entities_hit)
 
     unrendered_peers: list[dict[str, Any]] = []
     funnel = ir.get("data_funnel")
@@ -468,6 +825,7 @@ def focus_decode(
             "comparisons": comparisons,
             "covariate_clues": covariate_clues,
             "unrendered_peers": unrendered_peers,
+            "spatial_bridge": spatial_bridge,
         },
         "suggested_queries": {
             "in_bundle": f"Check cross-figure trajectories for {', '.join(primary_ent_vals[:6]) or 'selected rows'} via gloss_project_graph.",

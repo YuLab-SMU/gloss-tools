@@ -58,7 +58,7 @@ def test_jsonrpc_initialize_tools_prompts_and_resources() -> None:
     assert list_resp is not None
     tools = list_resp["result"]["tools"]
     tool_names = {t["name"] for t in tools}
-    assert len(TOOLS_MANIFEST) == 16
+    assert len(TOOLS_MANIFEST) == 17
     assert tool_names == {
         "gloss_inspect",
         "gloss_query",
@@ -76,6 +76,7 @@ def test_jsonrpc_initialize_tools_prompts_and_resources() -> None:
         "gloss_drive_workbench",
         "gloss_mount_ui",
         "gloss_comments",
+        "gloss_feedback_loop",
     }
 
     # Every tool must declare title and MCP annotations; read-only tools must declare readOnlyHint=True

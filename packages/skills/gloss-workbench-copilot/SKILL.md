@@ -1,65 +1,55 @@
 ---
 name: gloss-workbench-copilot
-description: Author, iterate, persist, and hot-mount bespoke interactive artifacts (widgets, lenses, layouts, scripts, notes) in a Gloss Object Space, and co-pilot live Gloss container sessions without forcing diverse visualizations into rigid templates.
+description: Author, validate, persist, and mount Grammar-First Living Figure Specs (`gloss-living/v1`) and guarded bespoke interactive artifacts in a Gloss Object Space, with multi-surface delivery (`workbench`, `manuscript-plate`, `scrolly-story`).
 ---
 
-# Gloss Agentic Container Co-Pilot & Artifact Authoring Protocol (`gloss-workbench-copilot`)
+# Gloss Agentic Living Grammar & Container Co-Pilot (`gloss-workbench-copilot`)
 
-Scientific visualizations vary enormously across domains (scRNA-seq UMAPs, spatial histology, phylogenetic trees, survival curves, perturbation networks, heatmaps, composite plates). **Do not squeeze diverse figures into fixed templates.** Instead:
+Scientific visualizations are heterogeneous, yet uncontrolled raw HTML widgets quickly degrade into cluttered BI dashboards or lose dark-mode/epistemic fidelity. Follow the **Grammar-First, Sandbox-Last** authoring discipline:
 
-- **Main Container = Universal Core Primitives**: spatial stage, element addressing & selection, spatial comments (`#1`, `#2` pins & region threads), contract-guarded editing (`Data-Rail`), theme CSS tokens, and the `window.gloss` (`window.glossUI`) runtime SDK.
-- **Agent = Author & Maintainer of Bespoke Artifacts**: inspect the source object's real grammar, address open spatial comments, synthesize focused task-specific widgets/lenses/layouts/scripts, **persist them inside the Gloss Object Space**, and iteratively refine them across turns.
+- **Main Container = 7 Contribution Points + 6 Auto-Activated Capability Packs + Scientific UI Kit**: `in_coord` overlays (`#gloss-grammar-overlay`, Data-Rail safe), `axis_marginal`, hover `hud` sparklines, `context_rail` canonical 4-tier cards (`truth -> contrast -> epistemic -> discourse`), `toolbarTool`, `panelStack`, and pluggable `surface` modes (`workbench`, `manuscript-plate`, `scrolly-story`).
+- **Agent = Author of Validated `gloss-living/v1` Specs First**: inspect real capabilities (`glt grammar inspect` / `gloss_artifact(action="compose")`), compose a restrained 25–40 line `kind="living_spec"` JSON AST that passes all **6 anti-abuse grammar gates**, and reach for raw HTML `widget` (`CustomSandbox`) only when a specialized canvas algorithm genuinely falls outside standard scientific primitives.
 
 ## Core Operating Loop
 
-### 1. Inspect Space, Existing Artifacts & Spatial Comments
-- Survey the object space first:
-  - MCP: `gloss_artifact(action="space", target_path=<bundle_or_project>)`
-  - CLI: `glt space <bundle_or_project>`
-- Inspect grammar, tables, and scene contracts without dumping raw files:
-  - MCP: `gloss_inspect(bundle_path=...)` + `gloss_query(bundle_path=..., kind="table")` + `gloss_query(bundle_path=..., kind="scene", section="summary")`
-  - CLI: `glt inspect <bundle>` + `glt query <bundle> --kind table`
-- Check if a relevant artifact already exists (`gloss_artifact(action="list")` / `gloss_artifact(action="get", artifact_id=...)`). **Prefer iterating an existing artifact (incrementing its revision) over duplicating.**
-- Read open user spatial comments left on the canvas via `gloss_comments(action="list", target_path=<project_or_bundle>, status="open")` (`glt comment list <project_or_bundle> --status open`). After investigating or authoring an artifact/view, reply directly in the thread and link your outputs via `gloss_comments(action="reply", comment_id=..., body=..., linked_artifacts=[...], linked_views=[...], resolve=True)`.
+### 1. Inspect Space, Capabilities & Spatial Comments
+- Survey the object space and real capabilities (never hallucinate column names, tree topologies, or entity IDs!):
+  - MCP: `gloss_artifact(action="space", target_path=<bundle_or_project>)` + `gloss_artifact(action="compose", target_path=<target>)`
+  - CLI: `glt space <target>` + `glt grammar inspect <target>`
+- Read open spatial comments via `gloss_comments(action="list", target_path=<target>, status="open")` (`glt comment list <target> --status open`).
 
-### 2. Author & Persist Bespoke Artifacts (`gloss_artifact` / `glt artifact`)
-Save any process output as a first-class persisted artifact bound to the crystal's `capture_id` and `manifest_sha256` (never mutating `.gloss/`):
-- **Open `kind` examples**: `widget` (interactive HTML/SVG/JS panel), `lens` (custom analytical overlay/comparator), `layout` (JSON multi-figure arrangement), `script` (reverification/analysis script), `view` (derived SVG), `note` (structured Markdown findings), `data` (derived JSON/CSV summary).
-- **Container `slot` hints**: `dock`, `stage`, `overlay`, `drawer`, or `headless`.
-- **Dual-path persistence**:
-  - MCP:
-    ```json
-    {
-      "action": "put",
-      "target_path": "path/to/fig.gloss",
-      "artifact_id": "cohort-responder-lens",
-      "kind": "widget",
-      "slot": "dock",
-      "title": "Responder Stratification Lens",
-      "summary": "Interactive covariate breakdown synced with canvas hover/select.",
-      "anchors": {"entity_ids": ["P047", "P048"]},
-      "tags": ["interactive", "covariates"],
-      "content": "<div id='root'></div><script>glossUI.onUpdate(function(st){ /* ... */ });</script>"
-    }
-    ```
-  - CLI:
-    ```bash
-    glt artifact put path/to/fig.gloss --id cohort-responder-lens --kind widget --slot dock \
-      --title "Responder Stratification Lens" --file ./lens.html
-    ```
-- **Project-level artifacts**: Pass a project directory as `target_path` to persist cross-figure artifacts (e.g., composite narrative layouts or project dashboards) into `<project>/.gloss-space/artifacts/`.
+### 2. Author & Gate-Validate a `gloss-living/v1` Spec (Preferred!)
+Persist a declarative `kind="living_spec"` artifact (`slot="headless"`). Both `gloss_artifact(action="put")` and `glt artifact put` automatically enforce all **6 anti-abuse gates** before writing:
+1. **Schema & Layout Algebra**: valid `gloss-living/v1`, patchwork layout `(figA | figB) / figC`;
+2. **Real Data Bindings**: every `figure`, `table`, `field` exists in real `.gloss` business tables;
+3. **Scale Validity**: `cutoff_gate` / `ThresholdRule` only binds to continuous numeric business columns (never categorical or `built_layer*` internal geom columns), with `scope: "display_subset"`;
+4. **Capability Match**: `CladeHotspots` requires `has_trees`, `MatrixCrosshair` requires `has_matrix_2d`, `FunnelStepBar` requires `has_funnel_or_omitted`;
+5. **Context-Preserving Projection**: only `dim_unmatched` / `highlight` / `annotate` (never delete or move locked data marks!);
+6. **Epistemic Integrity & Budgets**: `EpistemicBalanceTree` must keep `include_refuted: true` (never hide falsified branches); every `@entity(...)`, `@evidence(...)`, `@hypothesis(...)`, `@figure(...)` in `surface.legend` / `steps` must resolve to real data; cognitive budgets enforced (`<= 2` `in_coord` layers, `<= 3` default `context_rail` cards, `<= 2` persistent controls).
 
-### 3. Designing Clean Container-Native Interactive Widgets
-When authoring HTML/JS interactive widgets (for `gloss_artifact` and/or live mounting via `gloss_mount_ui` with `type="reactive_html"`):
-- **Never obstruct the pure figure sheet** with glued HTML boxes unless explicitly building an opt-in overlay.
-- **Inherit Container Design Tokens** so generated widgets visually belong to the container:
-  `var(--bg)`, `var(--subtle)`, `var(--border)`, `var(--text)`, `var(--muted)`, `var(--accent)`, `var(--red)`, `var(--green)`, `var(--amber)`.
-- **Bind Two-Way Reactivity via `window.gloss` (or `window.glossUI`)**:
-  - `window.gloss.onStateChange(function (state) { ... })` / `glossUI.onUpdate(fn)`: reacts in `<16ms` to `state.hoveredEntity`, `state.selectedEntities`, `state.tables`, `state.dossiers`, `state.figureId`, `state.comments`.
-  - `window.gloss.selectEntities(["E1", "E2"])` / `window.gloss.hoverEntity("E1")` / `window.gloss.focusFigure("fig_id", { pin: true })` / `window.gloss.setView("view_id")`: drives live cross-figure highlighting and side-by-side layout on the main graphic stage.
-- **Keep Widgets Lean & Self-Contained**: zero external CDN dependencies so artifacts work offline inside exported `.gloss.html` files!
+Example MCP call:
+```json
+{
+  "action": "put",
+  "target_path": "path/to/project_dir",
+  "artifact_id": "cohort-living-plate",
+  "kind": "living_spec",
+  "slot": "headless",
+  "title": "Interactive Manuscript Plate & Discovery Story",
+  "content": "{\"grammar\":\"gloss-living/v1\",\"title\":\"...\",\"surface\":{\"type\":\"manuscript-plate\",\"layout\":\"(fig1 | fig2) / fig3\",\"legend\":\"Key outlier @entity(P19) ... refuted batch @hypothesis(H_batch).\",\"steps\":[...]},\"selections\":{...},\"views\":[...]}"
+}
+```
+CLI validation & persistence:
+```bash
+glt grammar validate <target> ./living_spec.json
+glt artifact put <target> --id cohort-living-plate --kind living_spec --slot headless --file ./living_spec.json
+```
 
-### 4. Live Mount, Choreograph & Package
-- Persist your reactive widget directly into `artifacts/` with `gloss_artifact(action="put", kind="widget", slot="dock", ...)` (or `glt artifact put`); the live `glt open` container auto-detects and renders it over SSE in `<400ms`.
-- Reply to and resolve the user's spatial comments with `gloss_comments(action="reply", ..., linked_artifacts=[...], resolve=True)`.
-- Export a portable self-contained `.gloss.html` (which automatically embeds the immutable source figure, views, epistemic work, spatial comments, **and all persisted artifacts**) via `gloss_open_canvas` or `glt export-living <bundle> --project-dir <dir>`.
+### 3. Escape Hatch: Guarded Custom Sandboxed Widgets (`kind="widget"`)
+Use raw `text/html` sandboxed widgets only for genuinely custom interactive algorithms outside the 10 standard primitives:
+- Inherit container CSS tokens (`var(--bg)`, `var(--bg-subtle)`, `var(--border)`, `var(--text)`, `var(--accent)`, `var(--green)`, `var(--rose)`, `var(--amber)`) — never hardcode light-only hex colors!
+- Use `window.gloss` (`onUpdate`, `selectEntities`, `hoverEntity`, `focusFigure`, `setView`, `queryTable`, `saveArtifact`) with zero external CDN dependencies.
+
+### 4. Export Multi-Surface Living Research Unit (`.gloss.html`)
+- Export via `gloss_open_canvas(bundle_path=..., project_dir=..., surface="manuscript-plate")` or `glt export-living <bundle> --project-dir <dir> --surface manuscript-plate`.
+- Reply to and resolve spatial comments with `gloss_comments(action="reply", ..., linked_artifacts=[...], resolve=True)`.

@@ -25,6 +25,7 @@ from gloss_tools import (  # noqa: E402
     search_semantic_graph,
     verify_view,
 )
+from eval_points_of_view import run_points_of_view_eval  # noqa: E402
 from run_showcase import WORK_OUT, run_showcase  # noqa: E402
 
 EVAL_RESULTS_DIR = REPO_ROOT / "evals" / "results"
@@ -246,6 +247,9 @@ def run_evals() -> dict:
         "overall_semantic_graph_score": s5_score,
     }
 
+    # Suite 6: Points of Review Perceptual Diagnosis & Zero-Distortion Redesign Benchmark
+    suite6 = run_points_of_view_eval()
+
     scorecard = {
         "ok": (
             suite1["entity_attribution_recall"] == 1.0
@@ -255,12 +259,14 @@ def run_evals() -> dict:
             and suite3["overall_silent_drop_recall"] == 1.0
             and suite4["claim_reconciliation_accuracy"] == 1.0
             and suite5["overall_semantic_graph_score"] == 1.0
+            and suite6["ok"] is True
         ),
         "suite_1_investigation_and_hygiene": suite1,
         "suite_2_semantic_styling_and_tamper_gate": suite2,
         "suite_3_silent_drop_and_funnel_recall": suite3,
         "suite_4_claim_reconciliation": suite4,
         "suite_5_multi_level_semantic_graph": suite5,
+        "suite_6_points_of_review_perceptual": suite6,
     }
 
     (EVAL_RESULTS_DIR / "scorecard.json").write_text(json.dumps(scorecard, indent=2) + "\n", encoding="utf-8")
@@ -274,11 +280,13 @@ def run_evals() -> dict:
         f"| 1 · Investigation & Hygiene | Confounder Rumor Rejection (`refutes`) | `{suite1['confounder_rejection_rate']:.2f}` | PASS |",
         f"| 1 · Investigation & Hygiene | Cross-Figure Mechanism Verification | `{suite1['cross_figure_mechanism_recall']:.2f}` | PASS |",
         f"| 1 · Investigation & Hygiene | Heatmap Dendrogram Subtree Grounding | `{suite1['heatmap_dendrogram_branch_accuracy']:.2f}` | PASS |",
-        f"| 2 · View Compiler & Fidelity | 7 Publication Profiles Pass Rate (`Δ={suite2['max_affine_residual_pt']:.4f} pt`) | `{suite2['zero_distortion_pass_rate']:.2f}` | PASS |",
+        f"| 2 · View Compiler & Fidelity | {suite2['profiles_tested']} Publication Profiles Pass Rate (`Δ={suite2['max_affine_residual_pt']:.4f} pt`) | `{suite2['zero_distortion_pass_rate']:.2f}` | PASS |",
         f"| 2 · View Compiler & Fidelity | Adversarial SVG Tampering Catch Rate (`5/5`) | `{suite2['adversarial_tamper_catch_rate']:.2f}` | PASS |",
         f"| 3 · Sample Funnel & Drops | Pre-Plot Funnel + Scale OOB Drop Recall | `{suite3['overall_silent_drop_recall']:.2f}` | PASS |",
         f"| 4 · Claim Reconciliation | Quantitative & Error-Bar Claim Accuracy (`5/5`) | `{suite4['claim_reconciliation_accuracy']:.2f}` | PASS |",
         f"| 5 · Multi-Level Semantic Graph | Normalization, Clades, Sign-Flip Radar, Dual-Hash & BM25+ (`6/6`) | `{suite5['overall_semantic_graph_score']:.2f}` | PASS |",
+        f"| 6 · Points of Review Perceptual | PoV Flaw Detection Recall (`{suite6['flaws_detected']}/{suite6['flaws_total']}`, `0` Control False WARNs) | `{suite6['flaw_detection_recall']:.2f}` | PASS |",
+        f"| 6 · Points of Review Perceptual | Zero-Distortion Redesign (`ΔE_CVD {suite6['cvd_delta_e_before']}→{suite6['cvd_delta_e_after']}`, `Δ={suite6['max_affine_residual_pt']:.4f} pt`) | `{suite6['auto_redesign_zero_distortion_rate']:.2f}` | PASS |",
         "",
     ]
     (EVAL_RESULTS_DIR / "scorecard.md").write_text("\n".join(md), encoding="utf-8")

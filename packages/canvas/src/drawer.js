@@ -130,7 +130,7 @@
     sec.className = "k-section";
     sec.id = "art-registry-section";
     sec.innerHTML =
-      '<div class="k-hdr"><span class="k-title">对象空间持久化产物 (' + all.length + ')</span><span class="mono" style="font-size:10px;color:var(--text-muted);">artifacts/</span></div>' +
+      '<div class="k-hdr"><span class="k-title">交互工具与附件 (' + all.length + ')</span></div>' +
       '<div class="k-body" id="art-registry-list"></div>';
     container.appendChild(sec);
     var listHost = sec.querySelector("#art-registry-list");
@@ -138,8 +138,9 @@
     if (!all.length) {
       listHost.innerHTML =
         '<div class="muted-empty" style="text-align:left;padding:6px 2px;">' +
-          '当前对象空间尚未挂载专属交互微件。<br/><br/>' +
-          '在左侧图上点选气泡、拖框或按 <code>M</code> 插入图面批注，写下你的需求后，直接回主聊天框让 Agent 读批注并为你生成专属交互微件。' +
+          (state.liveServer
+            ? "当前尚未挂载交互辅助面板。<br/><br/>可在图上点击「批注」写下分析需求，让 AI 助手生成专属对照卡片。"
+            : "当前图表未附带额外交互辅助面板。您可以直接点击左侧图表查看数值，或在「批注」栏留下审阅意见。") +
         "</div>";
     } else {
       all.forEach(function (art) {
@@ -150,7 +151,7 @@
         card.innerHTML =
           '<div class="art-card-top">' +
             '<span class="art-card-title">' + escHtml(art.title || art.artifact_id) + "</span>" +
-            '<div style="display:flex;gap:4px;align-items:center;">' +
+            '<div class="hover-reveal" style="display:flex;gap:4px;align-items:center;">' +
               '<button class="btn sm" data-act="src" type="button">源码</button>' +
               '<button class="btn sm" data-act="toggle" type="button">' + (isOff ? "启用" : "隐藏") + "</button>" +
             "</div>" +
@@ -255,9 +256,13 @@
         '<button class="chip' + (state.commentFilter === "open" ? " active" : "") + '" data-cf="open" type="button">待处理 (' + openCnt + ")</button>" +
         '<button class="chip' + (state.commentFilter === "resolved" ? " active" : "") + '" data-cf="resolved" type="button">已解决 (' + resCnt + ")</button>" +
       "</div>" +
-      '<div style="display:flex;gap:4px;">' +
+      '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
         (resCnt > 0 ? '<button class="btn sm" id="btn-dock-hide-res" type="button">' + (state.hideResolvedPins ? "显示已解决图钉" : "隐藏已解决图钉") + "</button>" : "") +
-        '<button class="btn sm" id="btn-dock-copy-ref" type="button" title="复制未解决批注的简短引用，粘贴给 Agent">' + ico("copy", "sm") + "复制引用</button>" +
+        (state.liveServer
+          ? '<button class="btn sm" id="btn-dock-imp-rev" type="button" title="导入导师或合作者发回的 .gloss-comments.json 批注回执">导入批注</button>' +
+            '<button class="btn sm" id="btn-dock-copy-ref" type="button" title="复制待处理批注摘要">' + ico("copy", "sm") + "复制引用</button>"
+          : '<button class="btn sm accent" id="btn-dock-exp-rev" type="button" title="下载约 2 KB 的轻量批注回执文件，可直接微信或邮件发回作者">' + ico("download", "sm") + "导出批注回执 (.json)</button>" +
+            '<button class="btn sm" id="btn-dock-copy-md" type="button" title="复制 Markdown 格式审阅意见清单">复制意见</button>') +
       "</div>";
     container.appendChild(topBar);
 
@@ -273,16 +278,27 @@
     });
     var copyBtn = topBar.querySelector("#btn-dock-copy-ref");
     if (copyBtn) copyBtn.addEventListener("click", copyCommentsReferencePrompt);
+    var expRevBtn = topBar.querySelector("#btn-dock-exp-rev");
+    if (expRevBtn) expRevBtn.addEventListener("click", downloadReviewReceiptJson);
+    var copyMdBtn = topBar.querySelector("#btn-dock-copy-md");
+    if (copyMdBtn) copyMdBtn.addEventListener("click", copyReviewMarkdown);
+    var impRevBtn = topBar.querySelector("#btn-dock-imp-rev");
+    if (impRevBtn) impRevBtn.addEventListener("click", function () {
+      var inp = document.getElementById("inp-review-import");
+      if (inp) inp.click();
+    });
 
     if (!list.length) {
       var emptyDiv = document.createElement("div");
       emptyDiv.className = "k-section";
       emptyDiv.innerHTML =
-        '<div class="k-hdr"><span class="k-title">图面空间批注</span><span class="mono" style="font-size:10px;color:var(--text-muted);">comments.json</span></div>' +
+        '<div class="k-hdr"><span class="k-title">审阅与讨论批注</span></div>' +
         '<div class="k-body"><div class="muted-empty" style="text-align:left;padding:4px 2px;">' +
           (scopedComments.length
             ? "当前筛选条件下没有批注。"
-            : '还没有图面批注。<br/><br/>• <strong>点击图中任意气泡/文本</strong> → 点击浮出的「+ 批注」<br/>• <strong>按住 Shift 拖框</strong>（或按 <code>B</code>）圈选区域 → 点击「+ 批注」<br/>• 点击底部 <strong>批注图钉 (M)</strong> 直接在图上插钉留言<br/><br/>留完批注后，直接回你的 Agent 聊天框说“帮我看看图上的批注”即可。') +
+            : (state.liveServer
+                ? '还没有图面批注。<br/><br/>• <strong>点击图中任意数据点或文字</strong> → 点击浮出的「+ 批注」<br/>• 点击底部 <strong>「框选」</strong> 圈选区域，或点击 <strong>「批注」</strong> 直接在图上插图钉留言<br/>• 也可点击上方「导入批注」合并导师发回的 <code>.gloss-comments.json</code> 审阅回执。'
+                : '还没有审阅批注。<br/><br/>• <strong>点击底部「批注」按钮</strong>，在图中任意位置点一下即可插图钉写审改意见<br/>• 或点击底部 <strong>「框选」</strong> 圈出一片可疑数据点批量留言<br/><br/><strong>如何发回作者？</strong> 全部写完后，点击上方蓝色的 <strong>「导出批注回执 (.json)」</strong>（仅约 2 KB），微信或邮件发回学生即可直接合并，无需重传整份大网页。')) +
         "</div></div>";
       container.appendChild(emptyDiv);
       return;
@@ -308,7 +324,10 @@
       }
 
       var msgsHtml = (cm.messages || []).map(function (m) {
-        var isAg = String(m.author || "").toLowerCase() !== "user";
+        var rawAuthor = String(m.author || "").trim();
+        var lowAuthor = rawAuthor.toLowerCase();
+        var isAg = lowAuthor === "agent" || lowAuthor.indexOf("agent") >= 0;
+        var dispAuthor = lowAuthor === "user" ? "我" : (lowAuthor === "agent" ? "AI 搭档" : (lowAuthor === "reviewer" ? "审阅者" : (rawAuthor || "审阅者")));
         var linkHtml = "";
         if ((m.linked_artifacts && m.linked_artifacts.length) || (m.linked_views && m.linked_views.length)) {
           linkHtml = '<div class="chip-row" style="margin-top:3px;">' +
@@ -318,7 +337,7 @@
         }
         return (
           '<div class="comment-msg' + (isAg ? " agent" : "") + '">' +
-            '<div class="comment-msg-meta"><strong>' + escHtml(isAg ? "Agent" : "我") + "</strong><span>" + escHtml((m.at || "").slice(11, 16)) + "</span></div>" +
+            '<div class="comment-msg-meta"><strong>' + escHtml(dispAuthor) + "</strong><span>" + escHtml((m.at || "").slice(11, 16)) + "</span></div>" +
             '<div class="comment-msg-body">' + escHtml(m.body || "") + "</div>" +
             linkHtml +
           "</div>"
@@ -333,9 +352,9 @@
             (state.commentScope === "all" ? '<span class="chip mono" style="font-size:10px;padding:1px 6px;">' + escHtml(targetFigId) + "</span>" : "") +
             '<span class="chip ' + (isRes ? "ok" : "warn") + '" style="font-size:10px;padding:1px 6px;">' + (isRes ? "已解决" : "待处理") + "</span>" +
           "</div>" +
-          '<div style="display:flex;gap:4px;">' +
+          '<div class="hover-reveal" style="display:flex;gap:4px;">' +
             '<button class="btn sm" data-c-act="toggle" type="button">' + (isRes ? "重开" : "解决") + "</button>" +
-            '<button class="btn sm" data-c-act="del" type="button" title="删除批注">' + ico("trash", "sm") + "</button>" +
+            '<button class="btn sm" data-c-act="del" type="button" title="长按 0.6 秒确认删除批注（防误触）">' + ico("trash", "sm") + "</button>" +
           "</div>" +
         "</div>" +
         '<div class="comment-card-body">' +
@@ -352,12 +371,26 @@
       });
       card.querySelector('[data-c-act="toggle"]').addEventListener("click", function (ev) {
         ev.stopPropagation();
-        setSpatialCommentStatus(targetFigId, cm.comment_id, isRes ? "open" : "resolved");
+        if (state.commentFilter !== "all") {
+          GlossMotion.animateExitAndRun(card, function () {
+            setSpatialCommentStatus(targetFigId, cm.comment_id, isRes ? "open" : "resolved");
+          });
+        } else {
+          setSpatialCommentStatus(targetFigId, cm.comment_id, isRes ? "open" : "resolved");
+        }
       });
-      card.querySelector('[data-c-act="del"]').addEventListener("click", function (ev) {
-        ev.stopPropagation();
-        deleteSpatialComment(targetFigId, cm.comment_id);
-      });
+      var delBtn = card.querySelector('[data-c-act="del"]');
+      if (delBtn) {
+        GlossMotion.wireHoldToConfirm(
+          delBtn,
+          function () {
+            GlossMotion.animateExitAndRun(card, function () {
+              deleteSpatialComment(targetFigId, cm.comment_id);
+            });
+          },
+          { duration: 600, cancelMessage: "长按删除按钮 0.6 秒可确认删除批注（已取消防误触）" }
+        );
+      }
       var rInp = card.querySelector("[data-c-reply-inp]");
       function doReply() {
         var v = (rInp.value || "").trim();
@@ -401,13 +434,14 @@
       return;
     }
 
+    var bizTableCount = Object.keys(crys.tables).filter(function (t) { return !isInternalBuiltTable(t); }).length || Object.keys(crys.tables).length;
     var subBar = document.createElement("div");
     subBar.className = "chip-row";
     [
-      { id: "selection", label: "当前选中" },
-      { id: "table", label: "数据表 (" + Object.keys(crys.tables).length + ")" },
-      { id: "source", label: "源码 (" + crys.sources.length + ")" },
-      { id: "trust", label: "信任与视图" },
+      { id: "selection", label: "数据检视" },
+      { id: "table", label: "原始表 (" + bizTableCount + ")" },
+      { id: "source", label: "绘图代码 (" + crys.sources.length + ")" },
+      { id: "trust", label: "版本与核验" },
     ].forEach(function (t) {
       var b = document.createElement("button");
       b.className = "chip" + (state.inspectSubTab === t.id ? " active" : "");
@@ -583,7 +617,40 @@
         });
       }
 
-      // Figure-level Vector Text Polish Bar (for cnetplot / treeplot / labels + Translation Toggle + Reset All)
+      // 1st-class quick version switcher in Inspect top when views exist
+      var quickViewIds = Object.keys(crys.views || {});
+      if (quickViewIds.length > 0) {
+        var qvSec = document.createElement("div");
+        qvSec.className = "k-section";
+        var curV = crys.editDoc.activeViewId || "__original__";
+        qvSec.innerHTML =
+          '<div class="k-hdr"><span class="k-title">排版与配色版本</span>' +
+          (curV !== "__original__" ? '<button class="btn sm' + (state.curtainCompare ? " ink" : "") + '" id="btn-dock-curtain" type="button">⇆ 卷帘对比原图</button>' : "") +
+          "</div>" +
+          '<div class="k-body"><div class="chip-row">' +
+            '<button class="chip' + (curV === "__original__" ? " active" : "") + '" data-qvid="__original__" type="button">原图</button>' +
+            quickViewIds.map(function (vid) {
+              return '<button class="chip' + (curV === vid ? " active" : "") + '" data-qvid="' + escHtml(vid) + '" title="' + escHtml(vid) + '" type="button">' + escHtml(humanizeViewName(vid)) + "</button>";
+            }).join("") +
+          "</div></div>";
+        container.appendChild(qvSec);
+        qvSec.querySelectorAll("[data-qvid]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            crys.editDoc.activeViewId = b.getAttribute("data-qvid");
+            if (crys.editDoc.activeViewId === "__original__") state.curtainCompare = false;
+            scheduleSaveCanvasEdits(crys);
+            renderAll();
+          });
+        });
+        var dcBtn = qvSec.querySelector("#btn-dock-curtain");
+        if (dcBtn) dcBtn.addEventListener("click", function () {
+          state.curtainCompare = !state.curtainCompare;
+          renderStage();
+          renderDock();
+        });
+      }
+
+      // Figure-level Vector Text Polish Bar — ONLY shown in Edit Mode (never clutters Advisor/Reviewer Review Mode!)
       var editableLabelCount = Object.keys(crys.elMeta).filter(function (k) {
         var e = crys.elMeta[k];
         return e && e.tag === "text" && e.semantic_role === "data_label" && !e.is_halo_clone;
@@ -597,20 +664,20 @@
         Object.keys((crys.editDoc && crys.editDoc.textOverrides) || {}).length > 0 ||
         Object.keys((crys.editDoc && crys.editDoc.textStyles) || {}).length > 0;
       var hasTranslationLayer = Boolean(crys.editDoc && crys.editDoc.translations && Object.keys(crys.editDoc.translations).length > 0);
-      if (editableLabelCount >= 2 || hiddenIds.length > 0 || hasTranslationLayer || hasAnyVectorEdits) {
+      if (state.uiMode === "edit" && (editableLabelCount >= 2 || hiddenIds.length > 0 || hasTranslationLayer || hasAnyVectorEdits)) {
         var polSec = document.createElement("div");
         polSec.className = "k-section";
         polSec.innerHTML =
-          '<div class="k-hdr"><span class="k-title">原位矢量排版工具</span>' +
-          '<span class="mono" style="font-size:10px;color:var(--text-muted);">' + (totalHaloClones ? (editableLabelCount + " 标签 · " + totalHaloClones + " 白边已配对") : (editableLabelCount + " 可编辑标签")) + "</span></div>" +
+          '<div class="k-hdr"><span class="k-title">文字排版微调</span>' +
+          '<span style="font-size:10.5px;color:var(--text-muted);">' + (totalHaloClones ? (editableLabelCount + " 处标签 · 白边同步") : (editableLabelCount + " 处可调文字")) + "</span></div>" +
           '<div class="k-body">' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-              (editableLabelCount >= 2 ? '<button class="btn sm accent" id="btn-auto-deoverlap" type="button">' + ico("sparkle", "sm") + "一键智能避让防重叠</button>" : "") +
+              (editableLabelCount >= 2 ? '<button class="btn sm accent" id="btn-auto-deoverlap" type="button">' + ico("sparkle", "sm") + "自动拉开重叠文字</button>" : "") +
               (hiddenIds.length > 0 ? '<button class="btn sm" id="btn-restore-hidden" type="button">恢复隐藏标签 (' + hiddenIds.length + ")</button>" : "") +
-              (hasTranslationLayer ? '<button class="btn sm' + (crys.editDoc.translationActive ? " ink" : "") + '" id="btn-toggle-trans" type="button">' + (crys.editDoc.translationActive ? "切回英文投稿原版" : "开启中文阅读译层") + "</button>" : "") +
-              (hasAnyVectorEdits ? '<button class="btn sm" id="btn-reset-all-layout" type="button">重置全部排版</button>' : "") +
+              (hasTranslationLayer ? '<button class="btn sm' + (crys.editDoc.translationActive ? " ink" : "") + '" id="btn-toggle-trans" type="button">' + (crys.editDoc.translationActive ? "切回英文原版" : "开启中文阅读译层") + "</button>" : "") +
+              (hasAnyVectorEdits ? '<button class="btn sm" id="btn-reset-all-layout" type="button">重置文字排版</button>' : "") +
             "</div>" +
-            '<div style="font-size:11px;color:var(--text-muted);">直接拖拽文字移位（自动对齐吸附）、方向键微调、双击改字；所有排版实时保存至 <code>.gloss.work/canvas_edits.json</code>，且数据点坐标由 Data-Rail 锁死 (Δ = 0.000 pt)。</div>' +
+            '<div style="font-size:11px;color:var(--text-muted);">可拖拽文字微调位置、双击改标题；底层数据点几何坐标全程锁定不被拖偏。</div>' +
           "</div>";
         container.appendChild(polSec);
         var bDeov = polSec.querySelector("#btn-auto-deoverlap");
@@ -645,6 +712,59 @@
           renderAll();
           showToast("已重置该图全部矢量文字排版（⌘Z 可撤销）");
         });
+      }
+
+      // Edit-Mode-Only Points-of-View Perceptual Advisory Card (strictly hidden in Reviewer Review Mode)
+      var percAud = crys.perceptualAudit;
+      if (state.uiMode === "edit" && percAud && Array.isArray(percAud.findings) && percAud.findings.length > 0) {
+        var POV_CODE_LABELS = {
+          PERCEPTUAL_CVD_COLLISION: "色盲区分度提醒",
+          PERCEPTUAL_GRAYSCALE_COLLAPSE: "黑白印刷明度提醒",
+          PERCEPTUAL_DIVERGING_ASYMMETRY: "正负色标对称性提醒",
+          PERCEPTUAL_NON_MONOTONIC_RAMP: "连续色阶单调性提醒",
+          PERCEPTUAL_COLOR_OVERLOAD: "分类颜色过多提醒",
+          PERCEPTUAL_TRUNCATED_BAR_BASELINE: "柱状图非零基线提醒",
+          PERCEPTUAL_DYNAMITE_DISTRIBUTION_LOSS: "柱状图分布遮蔽提醒",
+          PERCEPTUAL_SMALL_N_BOXPLOT: "小样本箱线图提醒",
+          PERCEPTUAL_OPAQUE_OVERPLOTTING: "实心散点重叠提醒",
+          PERCEPTUAL_HEATMAP_RANGE_CRUSH: "热图色阶动态范围提醒",
+          PERCEPTUAL_HEATMAP_UNCLUSTERED: "热图聚类排序提示",
+          PERCEPTUAL_CHROME_AND_LEGEND_FRICTION: "去噪与直接标注建议",
+        };
+        var pSec = document.createElement("div");
+        pSec.className = "k-section";
+        var nWarnP = (percAud.counts && percAud.counts.warn) || 0;
+        var pBadge = nWarnP > 0
+          ? '<span style="font-size:10.5px;color:var(--amber);font-weight:600;">' + nWarnP + " 项视觉提醒</span>"
+          : '<span style="font-size:10.5px;color:var(--accent);">' + percAud.findings.length + " 项优化建议</span>";
+        var pItems = percAud.findings.slice(0, 4).map(function (fd) {
+          var lbl = POV_CODE_LABELS[fd.code] || fd.code;
+          var dotCol = fd.severity === "WARN" ? "var(--amber)" : "var(--accent)";
+          return '<div style="padding:5px 7px;border-left:3px solid ' + dotCol + ';background:var(--bg-subtle);border-radius:4px;">' +
+            '<div style="font-size:11px;font-weight:600;color:var(--text);">' + escHtml(lbl) + "</div>" +
+            '<div style="font-size:10.8px;color:var(--text-sec);margin-top:2px;">' + escHtml(fd.remediation || "") + "</div>" +
+          "</div>";
+        }).join("");
+        var hasAltView = quickViewIds.length > 0;
+        pSec.innerHTML =
+          '<div class="k-hdr"><span class="k-title">视觉呈现体检（Points of View）</span>' + pBadge + "</div>" +
+          '<div class="k-body">' +
+            pItems +
+            (hasAltView
+              ? '<button class="btn sm accent" id="btn-pov-preview-curtain" type="button">⇆ 切换优化版本并卷帘对比原图</button>'
+              : "") +
+          "</div>";
+        container.appendChild(pSec);
+        var bCurt = pSec.querySelector("#btn-pov-preview-curtain");
+        if (bCurt) {
+          bCurt.addEventListener("click", function () {
+            var pref = quickViewIds.find(function (v) { return /pov|colorblind|nature/i.test(v); }) || quickViewIds[0];
+            crys.editDoc.activeViewId = pref;
+            state.curtainCompare = true;
+            scheduleSaveCanvasEdits(crys);
+            renderAll();
+          });
+        }
       }
 
       // Selected callout inspector (Text + Size + Color + Delete)
@@ -712,20 +832,23 @@
       mSec.className = "k-section";
       if (state.selectedMark && state.selectedMark.row) {
         var r = state.selectedMark.row;
-        var rowsHtml = Object.keys(r).filter(function (k) { return k !== "_raw_row_id"; }).map(function (k) {
+        var visKeys = Object.keys(r).filter(function (k) { return state.showInternalCols || !isInternalGeomCol(k); });
+        if (!visKeys.length) visKeys = Object.keys(r).filter(function (k) { return k !== "_raw_row_id"; });
+        var rowsHtml = visKeys.map(function (k) {
           return '<span class="kv-k">' + escHtml(k) + '</span><span class="kv-v">' + escHtml(r[k]) + "</span>";
         }).join("");
         mSec.innerHTML =
-          '<div class="k-hdr"><span class="k-title">底层绑定真值 · ' + escHtml(state.selectedMark.elementId) + '</span>' +
+          '<div class="k-hdr"><span class="k-title">数据点原始数值</span>' +
           '<div style="display:flex;gap:4px;"><button class="btn sm accent" id="btn-mark-cmt" type="button">' + ico("comment", "sm") + '批注</button><button class="btn sm" id="btn-clr-sel" type="button">清除</button></div></div>' +
           '<div class="k-body"><div class="kv-grid">' + rowsHtml + "</div></div>";
       } else if (state.selectedEntities.length || state.brushedMarks.length) {
         var bmTableHtml = "";
         var bmRows = state.brushedMarks.filter(function (bm) { return bm.row; });
         if (bmRows.length > 1) {
-          var sampleCols = Object.keys(bmRows[0].row).filter(function (k) { return k !== "_row_id" && k !== "_raw_row_id"; }).slice(0, 5);
+          var sampleCols = Object.keys(bmRows[0].row).filter(function (k) { return !isInternalGeomCol(k); }).slice(0, 5);
+          if (!sampleCols.length) sampleCols = Object.keys(bmRows[0].row).slice(0, 5);
           bmTableHtml =
-            '<div style="font-size:11px;font-weight:600;color:var(--text-sec);margin-top:4px;">框选图元真值明细 (' + bmRows.length + ' 项)</div>' +
+            '<div style="font-size:11px;font-weight:600;color:var(--text-sec);margin-top:4px;">框选数据明细 (' + bmRows.length + ' 项)</div>' +
             '<div class="mini-table-wrap"><table class="mini-table"><thead><tr>' +
               sampleCols.map(function (c) { return "<th>" + escHtml(c) + "</th>"; }).join("") +
             "</tr></thead><tbody>" +
@@ -735,17 +858,30 @@
                 }).join("") + "</tr>";
               }).join("") +
             "</tbody></table></div>";
+        } else if (!state.activeClade && state.selectedEntities.length <= 2) {
+          // Immediately surface primary business fields for 1-2 selected entities (for >=3 or clade selection, keep compact so Clade/GroupContrast cards sit above the fold!)
+          var entSummaries = extractEntitySummaryFields(crys, state.selectedEntities);
+          if (entSummaries.length) {
+            bmTableHtml = entSummaries.map(function (es) {
+              var kvHtml = es.pairs.map(function (p) {
+                return '<span class="kv-k">' + escHtml(p[0]) + '</span><span class="kv-v">' + escHtml(p[1]) + "</span>";
+              }).join("");
+              return '<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border-subtle);">' +
+                '<div style="font-size:11px;font-weight:600;color:var(--text-sec);margin-bottom:4px;">' + escHtml(es.entity) + ' · ' + escHtml(humanizeTableName(es.table)) + '</div>' +
+                '<div class="kv-grid">' + kvHtml + "</div></div>";
+            }).join("");
+          }
         }
         mSec.innerHTML =
-          '<div class="k-hdr"><span class="k-title">' + (bmRows.length > 1 ? ("框选命中 (" + bmRows.length + " 项)") : ("选中实体 (" + state.selectedEntities.length + ")")) + '</span>' +
+          '<div class="k-hdr"><span class="k-title">' + (bmRows.length > 1 ? ("框选数据 (" + bmRows.length + " 项)") : ("已选对象 (" + state.selectedEntities.length + ")")) + '</span>' +
           '<div style="display:flex;gap:4px;"><button class="btn sm accent" id="btn-mark-cmt" type="button">' + ico("comment", "sm") + '批注</button><button class="btn sm" id="btn-clr-sel" type="button">清除</button></div></div>' +
           '<div class="k-body"><div class="chip-row">' +
             state.selectedEntities.slice(0, 30).map(function (e) { return '<span class="chip active">' + escHtml(e) + "</span>"; }).join("") +
           "</div>" + bmTableHtml + "</div>";
       } else {
         mSec.innerHTML =
-          '<div class="k-hdr"><span class="k-title">图元与真值检视</span></div>' +
-          '<div class="k-body"><div class="muted-empty" style="text-align:left;padding:4px 2px;">点击任意数据图元查看绑定行数据并添加批注；按住 <code>Shift</code> 拖框可圈选区域；按 <code>M</code> 直接在图中插钉留言；双击可编辑标题原位改字。</div></div>';
+          '<div class="k-hdr"><span class="k-title">点击图表查原始数值</span></div>' +
+          '<div class="k-body"><div class="muted-empty" style="text-align:left;padding:4px 2px;">• <strong>点击任意数据点、色块或样本名</strong>：直接查看对应的原始数值并可添加批注<br/>• <strong>点击底部「框选」</strong>：拖框对比多个样本的原始数据明细</div></div>';
       }
       container.appendChild(mSec);
       var clrBtn = mSec.querySelector("#btn-clr-sel");
@@ -768,85 +904,89 @@
         );
       });
 
-      // Cross-figure presence strip when multiple crystals exist
-      if (state.selectedEntities.length && state.figureOrder.length > 1) {
-        var cfSec = document.createElement("div");
-        cfSec.className = "k-section";
-        var cfRows = state.figureOrder.map(function (fid) {
-          var c = state.crystals[fid];
-          var h = findEntityHitsInCrystal(c, state.selectedEntities);
-          if (!h.count) return "";
-          var pinned = state.stageFigIds.indexOf(fid) >= 0;
-          return (
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;">' +
-              '<span class="mono">' + escHtml(fid) + '</span>' +
-              '<div style="display:flex;align-items:center;gap:6px;">' +
-                '<span class="tab-badge">' + h.count + ' 处</span>' +
-                '<button class="btn sm" data-cf-pin="' + escHtml(fid) + '" type="button">' + (pinned ? "已在舞台" : "并排对比") + "</button>" +
-              "</div>" +
-            "</div>"
-          );
-        }).filter(Boolean).join("");
-        if (cfRows) {
-          cfSec.innerHTML = '<div class="k-hdr"><span class="k-title">跨图共享实体足迹</span></div><div class="k-body">' + cfRows + "</div>";
-          container.appendChild(cfSec);
-          cfSec.querySelectorAll("[data-cf-pin]").forEach(function (b) {
-            b.addEventListener("click", function () {
-              var fid = b.getAttribute("data-cf-pin");
-              if (state.stageFigIds.indexOf(fid) < 0) toggleStagePin(fid);
-            });
-          });
-        }
-      }
+      // Canonical Grammar Context-Rail Cards (ordered: contrast -> epistemic -> discourse, bounded by budget)
+      renderGrammarContextRailCards(crys, container);
       return;
     }
 
     if (state.inspectSubTab === "table") {
-      var tids = Object.keys(crys.tables);
-      if (!tids.length) { container.appendChild(document.createTextNode("无嵌入数据表")); return; }
-      if (!state.activeTableId || !crys.tables[state.activeTableId]) state.activeTableId = crys.primaryTableId || tids[0];
-      var res = queryCrystalTable(crys, state.activeTableId, { search: state.tableSearch, limit: 60 });
+      var allTids = Object.keys(crys.tables);
+      if (!allTids.length) { container.appendChild(document.createTextNode("无嵌入数据表")); return; }
+      var bizTids = allTids.filter(function (t) { return !isInternalBuiltTable(t); });
+      var internalTids = allTids.filter(function (t) { return isInternalBuiltTable(t); });
+      var visibleTids = (state.showInternalTables || !bizTids.length) ? allTids : bizTids;
+      if (!state.activeTableId || visibleTids.indexOf(state.activeTableId) < 0) {
+        state.activeTableId = (crys.primaryTableId && visibleTids.indexOf(crys.primaryTableId) >= 0) ? crys.primaryTableId : visibleTids[0];
+      }
 
       var tSec2 = document.createElement("div");
       tSec2.className = "k-section";
       tSec2.innerHTML =
-        '<div class="k-hdr"><div class="chip-row">' +
-          tids.map(function (id) { return '<button class="chip' + (id === state.activeTableId ? " active" : "") + '" data-tid="' + escHtml(id) + '" type="button">' + escHtml(id) + "</button>"; }).join("") +
-        '</div><span class="mono" style="font-size:10px;color:var(--text-muted);">' + res.matched_rows + "/" + res.total_rows + "</span></div>" +
+        '<div class="k-hdr" style="flex-wrap:wrap;gap:4px;"><div class="chip-row">' +
+          visibleTids.map(function (id) { return '<button class="chip' + (id === state.activeTableId ? " active" : "") + '" data-tid="' + escHtml(id) + '" title="' + escHtml(id) + '" type="button">' + escHtml(humanizeTableName(id)) + "</button>"; }).join("") +
+          (internalTids.length && bizTids.length
+            ? '<button class="chip" id="btn-tog-int-tbl" type="button" style="opacity:0.75;">' + (state.showInternalTables ? "隐藏绘图中间表" : ("+ 绘图中间表 (" + internalTids.length + ")")) + "</button>"
+            : "") +
+        '</div><span class="mono" id="tbl-match-count" style="font-size:10px;color:var(--text-muted);"></span></div>' +
         '<div class="k-body">' +
-          '<input class="input" id="inp-tbl-q" placeholder="过滤表格行…" value="' + escHtml(state.tableSearch) + '" />' +
-          '<div class="mini-table-wrap"><table class="mini-table"><thead><tr>' +
-            res.columns.slice(0, 12).map(function (c) { return "<th>" + escHtml(c) + "</th>"; }).join("") +
-          "</tr></thead><tbody>" +
-            res.rows.map(function (r, rIdx) {
-              return '<tr data-tbl-row="' + rIdx + '">' + res.columns.slice(0, 12).map(function (c) { return "<td>" + escHtml(String(r[c] || "").slice(0, 36)) + "</td>"; }).join("") + "</tr>";
-            }).join("") +
-          "</tbody></table></div>" +
-          '<div style="font-size:10.5px;color:var(--text-muted);">点击任意数据行可在左侧图面上反向定位高亮对应实体</div>' +
+          '<div style="display:flex;gap:6px;align-items:center;">' +
+            '<input class="input" id="inp-tbl-q" placeholder="输入样本名、基因或数值实时筛选…" value="' + escHtml(state.tableSearch) + '" style="flex:1;" />' +
+            '<button class="btn sm" id="btn-tog-int-col" type="button" title="显示或隐藏绘图坐标等内部列">' + (state.showInternalCols ? "精简列" : "全部列") + "</button>" +
+          "</div>" +
+          '<div class="mini-table-wrap" id="tbl-results-host"></div>' +
+          '<div style="font-size:10.5px;color:var(--text-muted);">点击任意数据行可在左侧图面上反向定位高亮对应样本/基因</div>' +
         "</div>";
       container.appendChild(tSec2);
-      tSec2.querySelectorAll("[data-tbl-row]").forEach(function (tr) {
-        tr.addEventListener("click", function () {
-          var rowObj = res.rows[Number(tr.getAttribute("data-tbl-row"))];
-          if (!rowObj) return;
-          var hits = [];
-          Object.keys(rowObj).forEach(function (k) {
-            if (k === "_row_id" || k === "_raw_row_id") return;
-            var tok = cleanToken(rowObj[k]);
-            if (tok && (crys.entityToMarks[tok] || crys.entityToLabels[tok]) && hits.indexOf(tok) < 0) hits.push(tok);
+
+      function updateTableResultsDom() {
+        var res = queryCrystalTable(crys, state.activeTableId, { search: state.tableSearch, limit: 60 });
+        var cntEl = tSec2.querySelector("#tbl-match-count");
+        if (cntEl) cntEl.textContent = res.matched_rows + " / " + res.total_rows + " 行";
+        var cols = res.columns.filter(function (c) { return state.showInternalCols || !isInternalGeomCol(c); });
+        if (!cols.length) cols = res.columns;
+        cols = cols.slice(0, 12);
+        var hostEl = tSec2.querySelector("#tbl-results-host");
+        if (!hostEl) return;
+        hostEl.innerHTML =
+          '<table class="mini-table"><thead><tr>' +
+            cols.map(function (c) { return "<th>" + escHtml(c) + "</th>"; }).join("") +
+          "</tr></thead><tbody>" +
+            res.rows.map(function (r, rIdx) {
+              return '<tr data-tbl-row="' + rIdx + '">' + cols.map(function (c) { return "<td>" + escHtml(String(r[c] !== undefined ? r[c] : "").slice(0, 36)) + "</td>"; }).join("") + "</tr>";
+            }).join("") +
+          "</tbody></table>";
+        hostEl.querySelectorAll("[data-tbl-row]").forEach(function (tr) {
+          tr.addEventListener("click", function () {
+            var rowObj = res.rows[Number(tr.getAttribute("data-tbl-row"))];
+            if (!rowObj) return;
+            var hits = [];
+            Object.keys(rowObj).forEach(function (k) {
+              if (k === "_row_id" || k === "_raw_row_id") return;
+              var tok = cleanToken(rowObj[k]);
+              if (tok && (crys.entityToMarks[tok] || crys.entityToLabels[tok]) && hits.indexOf(tok) < 0) hits.push(tok);
+            });
+            if (hits.length) {
+              setSelection([hits[0]], {});
+              showToast("已在图中定位高亮：" + hits[0]);
+            }
           });
-          if (hits.length) {
-            setSelection([hits[0]], {});
-            showToast("已在图中定位高亮：" + hits[0]);
-          }
         });
-      });
+      }
+
+      updateTableResultsDom();
       tSec2.querySelectorAll("[data-tid]").forEach(function (b) {
         b.addEventListener("click", function () { state.activeTableId = b.getAttribute("data-tid"); renderDock(); });
       });
-      tSec2.querySelector("#inp-tbl-q").addEventListener("input", function (ev) {
+      var bIntTbl = tSec2.querySelector("#btn-tog-int-tbl");
+      if (bIntTbl) bIntTbl.addEventListener("click", function () { state.showInternalTables = !state.showInternalTables; renderDock(); });
+      var bIntCol = tSec2.querySelector("#btn-tog-int-col");
+      if (bIntCol) bIntCol.addEventListener("click", function () { state.showInternalCols = !state.showInternalCols; updateTableResultsDom(); bIntCol.textContent = state.showInternalCols ? "精简列" : "全部列"; });
+
+      // P0 FIX: Update ONLY table rows in-place; NEVER destroy/recreate #inp-tbl-q on keystroke!
+      var qInp = tSec2.querySelector("#inp-tbl-q");
+      qInp.addEventListener("input", function (ev) {
         state.tableSearch = ev.target.value;
-        renderDock();
+        updateTableResultsDom();
       });
       return;
     }
@@ -890,16 +1030,18 @@
     trSec.className = "k-section";
     var gate = aud.gate_status || "PASS";
     var gateCls = gate === "FAIL" ? "bad" : (gate === "WARN" ? "warn" : "ok");
+    var gateLabel = gate === "FAIL" ? "校验未通过" : (gate === "WARN" ? "存在展示筛选提示" : "渲染层几何通过");
     trSec.innerHTML =
-      '<div class="k-hdr"><span class="k-title">只读源图与可信护栏</span><span class="chip ' + gateCls + '">' + escHtml(gate) + "</span></div>" +
+      '<div class="k-hdr"><span class="k-title">图形保真与核验记录</span><span class="chip ' + gateCls + '">' + escHtml(gateLabel) + "</span></div>" +
       '<div class="k-body"><div class="kv-grid">' +
-        '<span class="kv-k">Capture ID</span><span class="kv-v">' + escHtml((crys.capture_id || "").slice(0, 26)) + "…</span>" +
-        '<span class="kv-k">Engine</span><span class="kv-v">' + escHtml(crys.engine + " · schema " + crys.schema_version) + "</span>" +
-        '<span class="kv-k">SHA-256</span><span class="kv-v">' + (aud.manifest_valid !== false ? "Verified (" + (aud.checked_files || "—") + " files)" : "TAMPERED") + "</span>" +
-        '<span class="kv-k">Data-Rail</span><span class="kv-v">Δ = ' + getActiveReceiptDelta(crys) + " pt</span>" +
+        '<span class="kv-k">源文件指纹</span><span class="kv-v mono">' + escHtml((crys.capture_id || "").slice(0, 22)) + "…</span>" +
+        '<span class="kv-k">绘图引擎</span><span class="kv-v">' + escHtml(crys.engine || "R/SVG") + "</span>" +
+        '<span class="kv-k">文件完整性</span><span class="kv-v">' + (aud.manifest_valid !== false ? ("未篡改 (" + (aud.checked_files || "—") + " 项已核对)") : "检测到文件改动") + "</span>" +
+        '<span class="kv-k">几何位置偏差</span><span class="kv-v">' + getActiveReceiptDelta(crys) + " pt（零手工拖偏）</span>" +
       "</div>" +
+      '<div style="font-size:10.8px;color:var(--text-muted);line-height:1.45;background:var(--bg-subtle);padding:6px 8px;border-radius:6px;">注：本校验仅证明成图坐标与作图输入表一致、无静默越界丢点；上游实验设计、分组合理性与统计检验方法仍需研究者与审稿人独立把关。</div>' +
       (crys.dropXray && (crys.dropXray.n_upstream_excluded > 0 || crys.dropXray.n_unique_layer_drops > 0)
-        ? '<div class="chip warn" style="width:fit-content;">入图前排除 ' + (crys.dropXray.n_upstream_excluded || 0) + " · 图层丢行 " + (crys.dropXray.n_unique_layer_drops || 0) + "</div>"
+        ? '<div class="chip warn" style="width:fit-content;">入图前筛选 ' + (crys.dropXray.n_upstream_excluded || 0) + " 项 · 坐标越界隐藏 " + (crys.dropXray.n_unique_layer_drops || 0) + " 项</div>"
         : "") +
       "</div>";
     container.appendChild(trSec);
@@ -908,37 +1050,39 @@
     var vSec = document.createElement("div");
     vSec.className = "k-section";
     vSec.innerHTML =
-      '<div class="k-hdr"><span class="k-title">受契约签核视图 (.gloss.view)</span><span class="mono" style="font-size:10px;">' + (viewIds.length + 1) + "</span></div>" +
+      '<div class="k-hdr"><span class="k-title">排版与配色版本</span><span class="mono" style="font-size:10px;">' + (viewIds.length + 1) + " 个版本</span></div>" +
       '<div class="k-body"><div class="chip-row">' +
-        '<button class="chip' + (crys.editDoc.activeViewId === "__original__" ? " active" : "") + '" data-vid="__original__" type="button">原始源图</button>' +
+        '<button class="chip' + (crys.editDoc.activeViewId === "__original__" ? " active" : "") + '" data-vid="__original__" type="button">原图</button>' +
         viewIds.map(function (vid) {
-          return '<button class="chip' + (crys.editDoc.activeViewId === vid ? " active" : "") + '" data-vid="' + escHtml(vid) + '" type="button">' + escHtml(vid) + "</button>";
+          return '<button class="chip' + (crys.editDoc.activeViewId === vid ? " active" : "") + '" data-vid="' + escHtml(vid) + '" title="' + escHtml(vid) + '" type="button">' + escHtml(humanizeViewName(vid)) + "</button>";
         }).join("") +
       "</div></div>";
     container.appendChild(vSec);
     vSec.querySelectorAll("[data-vid]").forEach(function (b) {
       b.addEventListener("click", function () {
         crys.editDoc.activeViewId = b.getAttribute("data-vid");
+        if (crys.editDoc.activeViewId === "__original__") state.curtainCompare = false;
         scheduleSaveCanvasEdits(crys);
         renderAll();
       });
     });
 
-    // 3. Compact Epistemic Ledger Summary (read-only mirror of .gloss.work/)
+    // 3. Compact Verification & Discussion Summary (plain scientific language!)
     var ws = crys.workspace || {};
     var hyps = ws.hypotheses || [];
     var evs = ws.evidence || [];
     if (hyps.length || evs.length) {
+      var verdictCn = { supports: "数据支持", refutes: "已排除/证伪", unmeasured: "暂未测量" };
       var epSec = document.createElement("div");
       epSec.className = "k-section";
       epSec.innerHTML =
-        '<div class="k-hdr"><span class="k-title">认识论账本 (.gloss.work)</span><span class="mono" style="font-size:10px;">' + evs.length + " 证据 · " + hyps.length + " 假说</span></div>" +
+        '<div class="k-hdr"><span class="k-title">验证与讨论记录</span><span style="font-size:10.5px;color:var(--text-muted);">' + evs.length + " 条依据 · " + hyps.length + " 项核验</span></div>" +
         '<div class="k-body">' +
           hyps.map(function (h) {
             var st = h.reverification_status || "pending_check";
             var cls = st === "supports" ? "ok" : (st === "refutes" ? "bad" : "warn");
             return '<div style="font-size:12px;display:flex;flex-direction:column;gap:3px;padding-bottom:6px;border-bottom:1px solid var(--border-subtle);">' +
-              '<div><span class="chip ' + cls + '" style="font-size:10px;padding:1px 6px;">' + escHtml(st) + '</span> <strong class="mono">' + escHtml(h.hypothesis_id || "") + "</strong></div>" +
+              '<div><span class="chip ' + cls + '" style="font-size:10px;padding:1px 6px;">' + escHtml(verdictCn[st] || st) + '</span> <strong>' + escHtml(h.hypothesis_id || "") + "</strong></div>" +
               '<div style="color:var(--text-sec);">' + escHtml(h.statement || "") + "</div>" +
             "</div>";
           }).join("") +
@@ -965,9 +1109,9 @@
     var totalOpenCmt = getOpenCommentsSummary().length;
     var openCmtCount = activeOpenCmt || totalOpenCmt;
     tabsEl.innerHTML = [
-      { id: "inspect", label: "检视", badge: state.selectedEntities.length || null, amber: false },
+      { id: "inspect", label: "数据检视", badge: state.selectedEntities.length || null, amber: false },
       { id: "comments", label: "批注", badge: openCmtCount || null, amber: openCmtCount > 0 },
-      { id: "artifacts", label: "微件", badge: artCount || null, amber: false },
+      { id: "artifacts", label: "辅助工具", badge: artCount || null, amber: false },
     ].map(function (t) {
       return (
         '<button class="dock-tab' + (state.dockTab === t.id ? " active" : "") + '" data-dock-tab="' + t.id + '" role="tab" type="button">' +
@@ -983,6 +1127,12 @@
         renderDock();
       });
     });
+    var activeDockTabBtn = tabsEl.querySelector(".dock-tab.active");
+    if (activeDockTabBtn) {
+      requestAnimationFrame(function () {
+        GlossMotion.syncSlidingIndicator(tabsEl, activeDockTabBtn, "dock-tab-indicator");
+      });
+    }
 
     var preserveArtifactsDom = (state.dockTab === "artifacts" && scrollEl.getAttribute("data-rendered-tab") === "artifacts");
     if (!preserveArtifactsDom) {
@@ -992,6 +1142,9 @@
     if (state.dockTab === "comments") renderCommentsTab(scrollEl);
     else if (state.dockTab === "artifacts") renderArtifactsTab(scrollEl);
     else renderInspectTab(scrollEl);
+    if (!preserveArtifactsDom) {
+      GlossMotion.staggerEnter(scrollEl, ".gk-card, .comment-card, .art-card", { maxItems: 7, stepSec: 0.03 });
+    }
   }
 
   function openModal(title, bodyHtml) {
@@ -1039,13 +1192,13 @@
     var aud = crys.auditSummary || {};
     var hasDrops = Boolean(crys.dropXray && crys.dropXray.n_unique_layer_drops > 0);
     var gate = aud.gate_status || "PASS";
-    var gateCn = gate === "FAIL" ? "存在阻断告警 (FAIL)" : (gate === "WARN" ? "有数据筛选/丢行提示 (WARN)" : "全部通过 (PASS)");
+    var gateCn = gate === "FAIL" ? "存在阻断告警 (FAIL)" : (gate === "WARN" ? "有展示筛选/越界提示 (需核对图注)" : "成图几何与文件指纹校验通过");
     var findings = (aud.findings || []).map(function (f) {
       var sev = f.severity || "INFO";
       var cls = sev === "FAIL" ? "bad" : (sev === "WARN" ? "warn" : "ok");
       var rem = f.remediation || "";
       if (f.code === "PRE_PLOT_FUNNEL_EXCLUSION" || f.code === "PRE_PLOT_EXCLUSIONS") {
-        rem = "可在图注或论文 Methods 中写明展示条目筛选规则（如每组 Top-N / p.adjust 阈值），或在聊天框让 Agent 检索被隐藏条目。";
+        rem = "建议在论文图注或方法段写明展示条目筛选标准（如每组 Top-N 或显著性阈值）。";
       }
       return (
         '<div class="art-card" style="cursor:default;">' +
@@ -1054,17 +1207,20 @@
           (rem ? '<div style="font-size:11px;color:var(--text-muted);">建议：' + escHtml(rem) + "</div>" : "") +
         "</div>"
       );
-    }).join("") || '<div class="muted-empty">所有数据完整性与坐标保真检查均已通过。</div>';
+    }).join("") || '<div class="muted-empty">成图几何坐标与输入数据表核对一致，未检出静默越界丢点。</div>';
     openModal(
-      "数据可信度与展示说明",
+      "绘图几何校验与核验边界说明",
       '<div class="kv-grid">' +
-        '<span class="kv-k">图表对象</span><span class="kv-v">' + escHtml(crys.figure_id) + "</span>" +
-        '<span class="kv-k">检查结论</span><span class="kv-v">' + escHtml(gateCn) + "</span>" +
-        '<span class="kv-k">坐标保真</span><span class="kv-v">未发生数据偏移 (Δ = ' + getActiveReceiptDelta(crys) + " pt)</span>" +
-        '<span class="kv-k">只读指纹</span><span class="kv-v">' + escHtml((crys.capture_id || "").slice(0, 32)) + "…</span>" +
+        '<span class="kv-k">当前图表</span><span class="kv-v">' + escHtml(getLiveDisplayName(crys)) + "</span>" +
+        '<span class="kv-k">渲染层结论</span><span class="kv-v">' + escHtml(gateCn) + "</span>" +
+        '<span class="kv-k">几何偏移量</span><span class="kv-v">Δ = ' + getActiveReceiptDelta(crys) + " pt（数据点未被手工拖偏）</span>" +
+        '<span class="kv-k">源文件指纹</span><span class="kv-v mono">' + escHtml((crys.capture_id || "").slice(0, 30)) + "…</span>" +
+      "</div>" +
+      '<div style="margin:10px 0;padding:8px 10px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);font-size:11.8px;color:var(--text-sec);line-height:1.5;">' +
+        "<strong>严谨边界声明：</strong>本绿标仅证明「绘图脚本生成的几何位置与打包后文件未被篡改」，<strong>不代表对上游实验设计、样本分组合理性或统计检验方法的背书</strong>，科学结论仍须经研究者与同行审稿人独立把关。" +
       "</div>" +
       (hasDrops
-        ? '<div style="display:flex;justify-content:flex-end;"><button class="btn sm accent" id="btn-modal-xray" type="button">' + ico("eye", "sm") + (state.showOobXray ? "关闭越界丢点透视" : "在图中透视越界丢点 (OOB X-Ray)") + "</button></div>"
+        ? '<div style="display:flex;justify-content:flex-end;"><button class="btn sm accent" id="btn-modal-xray" type="button">' + ico("eye", "sm") + (state.showOobXray ? "关闭越界丢点透视" : "在图中透视越界隐藏点") + "</button></div>"
         : "") +
       findings
     );
@@ -1081,17 +1237,21 @@
     var crys = getActiveCrystal();
     if (!crys) return;
     openModal(
-      "导出与打包交付",
-      '<div class="art-card" id="exp-svg"><div class="art-card-top"><span class="art-card-title">导出纯净出版级矢量 SVG</span><span class="mono">.svg</span></div><div class="art-card-sum">自动剔除交互选框/压暗状态，无损保留文字排版、白边描边、牵引线与锚定引线。</div></div>' +
-      '<div class="art-card" id="exp-png"><div class="art-card-top"><span class="art-card-title">下载 300 DPI 高清位图</span><span class="mono">.png</span></div><div class="art-card-sum">适合论文预览与幻灯片插入。</div></div>' +
-      '<div class="art-card" id="exp-copy-png"><div class="art-card-top"><span class="art-card-title">复制 300 DPI 高清图到剪贴板</span><span class="mono">Clipboard</span></div><div class="art-card-sum">一键直接粘贴至 Keynote / PowerPoint / Word / 飞书 / Notion。</div></div>' +
-      '<div class="art-card" id="exp-living"><div class="art-card-top"><span class="art-card-title">导出离线交互图 (.gloss.html)</span><span class="mono">.gloss.html</span></div><div class="art-card-sum">单文件自包含打包：只读源图 + 主容器 + 矢量排版 + 视图 + 批注与认知账本 + 全部微件。</div></div>'
+      "导出图表与审阅回执",
+      '<div class="art-card" id="exp-review-json" style="border-color:var(--accent);background:var(--accent-soft);"><div class="art-card-top"><span class="art-card-title">导出轻量批注回执（推荐导师/审稿人回传）</span><span class="mono">~2 KB .json</span></div><div class="art-card-sum">仅打包您在图上留下的审阅批注与坐标锚点，微信/邮件秒发；作者拖入画布或运行 glt comment import 即可一键合并。</div></div>' +
+      '<div class="art-card" id="exp-single-html"><div class="art-card-top"><span class="art-card-title">导出当前单图轻量审阅网页</span><span class="mono">单图 .gloss.html</span></div><div class="art-card-sum">仅包含当前这一张图、对应原始表与批注，体积轻巧，适合微信/邮箱单独分享。</div></div>' +
+      '<div class="art-card" id="exp-svg"><div class="art-card-top"><span class="art-card-title">导出纯净出版级矢量 SVG</span><span class="mono">.svg</span></div><div class="art-card-sum">自动剔除交互选框与压暗态，无损保留排版、白边与引线标注，可直接用于期刊投稿。</div></div>' +
+      '<div class="art-card" id="exp-png"><div class="art-card-top"><span class="art-card-title">下载 300 DPI 高清位图</span><span class="mono">.png</span></div><div class="art-card-sum">适合插入组会 PPT 或 Word 初稿。</div></div>' +
+      '<div class="art-card" id="exp-copy-png"><div class="art-card-top"><span class="art-card-title">复制 300 DPI 高清图到剪贴板</span><span class="mono">Clipboard</span></div><div class="art-card-sum">一键直接粘贴至 PowerPoint / Keynote / Word / 飞书。</div></div>' +
+      '<div class="art-card" id="exp-living"><div class="art-card-top"><span class="art-card-title">导出全课题离线交互包</span><span class="mono">全集 .gloss.html</span></div><div class="art-card-sum">打包课题全部关联图表、版本、讨论记录与辅助工具，离线双击即可跨图联查。</div></div>'
     );
     var mb = document.getElementById("modal-body");
-    mb.querySelector("#exp-svg").addEventListener("click", function () { closeModal(); downloadActiveSvg(); });
-    mb.querySelector("#exp-png").addEventListener("click", function () { closeModal(); downloadActivePng(); });
-    mb.querySelector("#exp-copy-png").addEventListener("click", function () { closeModal(); copyActivePngToClipboard(); });
-    mb.querySelector("#exp-living").addEventListener("click", function () { closeModal(); downloadLivingHtml(); });
+    mb.querySelector("#exp-review-json").addEventListener("click", function () { closeModal(); downloadReviewReceiptJson(); });
+    mb.querySelector("#exp-single-html").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadSingleFigureHtml(); closeModal(); }); });
+    mb.querySelector("#exp-svg").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadActiveSvg(); closeModal(); }); });
+    mb.querySelector("#exp-png").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadActivePng(); closeModal(); }); });
+    mb.querySelector("#exp-copy-png").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { return copyActivePngToClipboard(); }).then(closeModal); });
+    mb.querySelector("#exp-living").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadLivingHtml(); closeModal(); }); });
   }
 
   function openShortcutsModal() {

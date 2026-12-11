@@ -12,7 +12,7 @@ import webbrowser
 from .artifacts import delete_artifact, get_artifact, inspect_space, list_artifacts, put_artifact
 from .audit import audit_bundle
 from .bundle import load_bundle
-from .comments import add_comment, delete_comment, list_comments, reply_comment, set_comment_status
+from .comments import add_comment, delete_comment, import_comments, list_comments, reply_comment, set_comment_status
 from .living_unit import build_crystal_envelope, load_canvas_template
 from .project_graph import build_project_index
 from .query import query_bundle
@@ -343,6 +343,9 @@ def serve_workbench(
                     res = set_comment_status(bp, comment_id=str(body.get("comment_id") or ""), status="open")
                 elif act == "delete":
                     res = delete_comment(bp, comment_id=str(body.get("comment_id") or ""))
+                elif act == "import":
+                    target_imp: Path = srv_state["project_dir"] if body.get("scope") == "project" else bp
+                    res = import_comments(target_imp, body.get("receipt") or {})
                 else:
                     res = {
                         "ok": False,

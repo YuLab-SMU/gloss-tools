@@ -21,11 +21,13 @@ from .scene_graph import (
     NUM_RE,
     SVG_NS,
     SemanticSceneGraph,
+    apply_affine_box,
     get_style_prop,
     local_tag,
     normalize_hex,
     panel_rendered_to_px,
     parse_svg_num,
+    parse_transform_matrix,
     primitive_local_bbox,
     set_style_prop,
 )
@@ -41,6 +43,17 @@ PALETTES: dict[str, list[str]] = {
     "magma": ["#000004", "#3B0F70", "#8C2981", "#DE4968", "#FE9F6D", "#FCFDBF"],
     "puor-safe": ["#2D004B", "#542788", "#998EC3", "#F7F7F7", "#FDB863", "#E08214", "#B35806"],
 }
+
+
+def _normalize_aes_channel(aes_name: str | None) -> str:
+    a = str(aes_name or "").strip().lower()
+    if not a:
+        return ""
+    if re.match(r"^(colour|color)(_ggnewscale_\d+|_new.*)?$", a):
+        return "colour"
+    if re.match(r"^fill(_ggnewscale_\d+|_new.*)?$", a):
+        return "fill"
+    return a
 
 
 def _hex_to_rgb(h: str) -> tuple[int, int, int] | None:
@@ -101,25 +114,25 @@ def _project_hex_along_stops(hex_color: str, stops: list[tuple[float, tuple[int,
 
 THEME_PROFILES: dict[str, dict[str, Any]] = {
     "nature-single": {
-        "description": "Nature single-column (89 mm), Helvetica/Arial 7pt/6pt hierarchy, collision-solved labels",
+        "description": "Nature single-column (89 mm), Helvetica/Arial 7pt/6pt hierarchy, clean white chrome, tabular numerals, collision-solved labels",
         "operations": [
             {"op": "set_canvas_physical_size", "width_mm": 89.0},
-            {"op": "set_typography", "font_family": "Arial, Helvetica, sans-serif", "target_physical_pt": {
+            {"op": "set_typography", "font_family": "Arial, Helvetica, sans-serif", "tabular_nums": True, "target_physical_pt": {
                 "plot_title": 7.5, "axis_title": 7.0, "strip_label": 6.5, "axis_tick": 6.0, "guide_label": 6.0, "data_label": 6.0
             }},
-            {"op": "style_chrome", "axis_stroke_width": 0.6, "grid_opacity": 0.25},
+            {"op": "style_chrome", "axis_stroke_width": 0.6, "grid_opacity": 0.2, "panel_bg_fill": "#FFFFFF", "minor_grid": "hide", "axis_color": "#334155"},
             {"op": "wrap_text", "roles": ["plot_title", "strip_label"], "max_chars": 34},
             {"op": "avoid_label_collisions"},
         ],
     },
     "nature-double": {
-        "description": "Nature double-column (183 mm), Helvetica/Arial 8pt/7pt hierarchy, Okabe-Ito colorblind-safe option",
+        "description": "Nature double-column (183 mm), Helvetica/Arial 8pt/7pt hierarchy, clean chrome & tabular numerals",
         "operations": [
             {"op": "set_canvas_physical_size", "width_mm": 183.0},
-            {"op": "set_typography", "font_family": "Arial, Helvetica, sans-serif", "target_physical_pt": {
+            {"op": "set_typography", "font_family": "Arial, Helvetica, sans-serif", "tabular_nums": True, "target_physical_pt": {
                 "plot_title": 8.5, "axis_title": 7.5, "strip_label": 7.0, "axis_tick": 6.5, "guide_label": 6.5, "data_label": 6.5
             }},
-            {"op": "style_chrome", "axis_stroke_width": 0.65, "grid_opacity": 0.3},
+            {"op": "style_chrome", "axis_stroke_width": 0.65, "grid_opacity": 0.22, "panel_bg_fill": "#FFFFFF", "minor_grid": "hide", "axis_color": "#334155"},
             {"op": "wrap_text", "roles": ["plot_title", "strip_label"], "max_chars": 52},
             {"op": "avoid_label_collisions"},
         ],
@@ -128,11 +141,22 @@ THEME_PROFILES: dict[str, dict[str, Any]] = {
         "description": "Science single-column (90 mm) crisp publication layout",
         "operations": [
             {"op": "set_canvas_physical_size", "width_mm": 90.0},
-            {"op": "set_typography", "font_family": "Helvetica, Arial, sans-serif", "target_physical_pt": {
+            {"op": "set_typography", "font_family": "Helvetica, Arial, sans-serif", "tabular_nums": True, "target_physical_pt": {
                 "plot_title": 7.5, "axis_title": 7.0, "strip_label": 6.5, "axis_tick": 6.0, "guide_label": 6.0, "data_label": 6.0
             }},
-            {"op": "style_chrome", "axis_stroke_width": 0.6, "grid_opacity": 0.15},
+            {"op": "style_chrome", "axis_stroke_width": 0.6, "grid_opacity": 0.15, "panel_bg_fill": "#FFFFFF", "minor_grid": "hide", "axis_color": "#334155"},
             {"op": "avoid_label_collisions"},
+        ],
+    },
+    "pov-minimal": {
+        "description": "Nature Methods Points-of-View high data-ink minimal profile: white canvas, L-axes, Okabe-Ito, direct group labels & rail callouts",
+        "operations": [
+            {"op": "style_chrome", "panel_bg_fill": "#FFFFFF", "frame_mode": "l_axes", "minor_grid": "hide", "axis_stroke_width": 0.65, "axis_color": "#334155", "grid_opacity": 0.16},
+            {"op": "remap_palette", "aesthetic": "colour", "palette": "okabe-ito"},
+            {"op": "remap_palette", "aesthetic": "fill", "palette": "okabe-ito"},
+            {"op": "set_typography", "font_family": "Arial, Helvetica, sans-serif", "tabular_nums": True},
+            {"op": "direct_label_groups", "align_rail": True},
+            {"op": "avoid_label_collisions", "mode": "rail"},
         ],
     },
     "colorblind-safe": {
@@ -144,20 +168,21 @@ THEME_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "slide-spotlight": {
-        "description": "Keynote/group-meeting presentation theme: bold typography, enlarged marks, high contrast",
+        "description": "Keynote/group-meeting presentation theme: bold typography, enlarged marks, clean white backdrop & high contrast",
         "operations": [
-            {"op": "set_typography", "font_family": "Inter, Helvetica Neue, Arial, sans-serif", "font_size_scale": 1.25},
+            {"op": "set_typography", "font_family": "Inter, Helvetica Neue, Arial, sans-serif", "font_size_scale": 1.25, "tabular_nums": True},
             {"op": "resize_points", "scale": 1.25},
-            {"op": "style_chrome", "axis_stroke_width": 1.1, "grid_opacity": 0.2},
+            {"op": "style_chrome", "axis_stroke_width": 1.1, "grid_opacity": 0.15, "panel_bg_fill": "#FFFFFF", "minor_grid": "hide"},
             {"op": "avoid_label_collisions"},
         ],
     },
     "grayscale-print": {
-        "description": "Print-safe perceptual grayscale remapping with crisp stroke outlines",
+        "description": "Print-safe perceptual grayscale remapping with dual-channel dasharray & hollow-ring redundancy",
         "operations": [
             {"op": "remap_palette", "aesthetic": "colour", "palette": "grayscale"},
             {"op": "remap_palette", "aesthetic": "fill", "palette": "grayscale"},
-            {"op": "style_chrome", "axis_stroke_width": 0.75, "grid_opacity": 0.2},
+            {"op": "encode_dual_channel", "channels": ["dasharray", "hollow_marks"]},
+            {"op": "style_chrome", "axis_stroke_width": 0.75, "grid_opacity": 0.18, "panel_bg_fill": "#FFFFFF", "minor_grid": "hide"},
             {"op": "avoid_label_collisions"},
         ],
     },
@@ -166,7 +191,7 @@ THEME_PROFILES: dict[str, dict[str, Any]] = {
         "operations": [
             {"op": "remap_palette", "aesthetic": "colour", "palette": "okabe-ito"},
             {"op": "annotate_outliers", "z_threshold": 1.8},
-            {"op": "avoid_label_collisions"},
+            {"op": "avoid_label_collisions", "mode": "rail"},
         ],
     },
 }
@@ -309,12 +334,80 @@ def _boxes_overlap(a: tuple[float, float, float, float], b: tuple[float, float, 
     return ox * oy
 
 
-def _solve_label_collisions(sg: SemanticSceneGraph) -> dict[str, Any]:
-    """Deterministic multi-obstacle candidate placement solver for movable data_label elements."""
+def _text_world_bbox(el: ET.Element) -> tuple[float, float, float, float] | None:
+    """Compute world-space bounding box of a <text> element, accounting for transform=translate/rotate."""
+    local_bb = primitive_local_bbox(el, "text")
+    if local_bb is None:
+        return None
+    tf = el.attrib.get("transform")
+    if not tf:
+        return local_bb
+    mat = parse_transform_matrix(tf)
+    return apply_affine_box(local_bb, mat)
+
+
+def _ensure_desat_filter(svg_root: ET.Element, filter_id: str = "gloss-pov-desat") -> str:
+    """Inject a contract-safe SVG <defs><filter> desaturation filter (preserves exact fill/stroke hex tokens)."""
+    defs_tag = f"{{{SVG_NS}}}defs"
+    defs_el = svg_root.find(defs_tag)
+    if defs_el is None:
+        defs_el = ET.Element(defs_tag)
+        svg_root.insert(0, defs_el)
+    for child in defs_el:
+        if local_tag(child) == "filter" and child.attrib.get("id") == filter_id:
+            return filter_id
+    flt = ET.SubElement(defs_el, f"{{{SVG_NS}}}filter", {"id": filter_id})
+    ET.SubElement(flt, f"{{{SVG_NS}}}feColorMatrix", {"type": "saturate", "values": "0.06"})
+    return filter_id
+
+
+def _relax_vertical_positions(ys: list[float], min_gap: float, y_lo: float, y_hi: float) -> list[float]:
+    """Deterministic 1D non-overlapping vertical relaxation preserving original top-to-bottom order."""
+    n = len(ys)
+    if n <= 1:
+        return [max(y_lo, min(y_hi, y)) for y in ys]
+    order = sorted(range(n), key=lambda i: ys[i])
+    pos = [max(y_lo, min(y_hi, ys[i])) for i in order]
+    # Forward push-down pass + backward pull-up pass
+    for _ in range(4):
+        for k in range(1, n):
+            if pos[k] - pos[k - 1] < min_gap:
+                pos[k] = pos[k - 1] + min_gap
+        if pos[-1] > y_hi:
+            shift = pos[-1] - y_hi
+            pos[-1] = y_hi
+            for k in range(n - 2, -1, -1):
+                if pos[k + 1] - pos[k] < min_gap:
+                    pos[k] = pos[k + 1] - min_gap
+                else:
+                    pos[k] = max(y_lo, pos[k] - shift * 0.5)
+        if pos[0] < y_lo:
+            pos[0] = y_lo
+            for k in range(1, n):
+                if pos[k] - pos[k - 1] < min_gap:
+                    pos[k] = min(y_hi, pos[k - 1] + min_gap)
+    out = [0.0] * n
+    for rank_idx, orig_idx in enumerate(order):
+        out[orig_idx] = pos[rank_idx]
+    return out
+
+
+_DUAL_CHANNEL_DASHARRAYS: list[str] = [
+    "none",
+    "6,2.5",
+    "2,2",
+    "7,2.5,1.8,2.5",
+    "10,3",
+    "3,2,1,2",
+]
+
+
+def _solve_label_collisions(sg: SemanticSceneGraph, mode: str = "radial") -> dict[str, Any]:
+    """Coordinate-aware multi-obstacle placement solver for movable data_label elements (`mode='radial'|'rail'`)."""
     am = sg.bundle.asset_map
-    layer_geom_by_id: dict[Any, str] = {}
+    layer_by_id: dict[Any, dict[str, Any]] = {}
     for lyr in (am.get("ir") or {}).get("layers") or []:
-        layer_geom_by_id[lyr.get("layer_id")] = str(lyr.get("geom") or "")
+        layer_by_id[lyr.get("layer_id")] = lyr
     lin_by_leaf = {str(ln.get("leaf_id") or ""): ln for ln in (am.get("lineage") or [])}
 
     # Group co-located `shadowtext` / `ggrepel` white halo clones sharing `(layer_id, built_row_id)`
@@ -322,7 +415,7 @@ def _solve_label_collisions(sg: SemanticSceneGraph) -> dict[str, Any]:
     halo_peers_by_master: dict[str, list[ET.Element]] = {}
     row_buckets: dict[tuple[Any, Any], list[tuple[str, ET.Element, tuple[float, float, float, float]]]] = {}
     for lid, lf in sg.leaf_by_id.items():
-        if lf.get("semantic_role") != "data_label":
+        if lf.get("semantic_role") != "data_label" or lf.get("edit_policy") == "geometry_locked":
             continue
         lin = lin_by_leaf.get(lid, {})
         for el in sg.els_by_leaf.get(lid, []):
@@ -331,7 +424,7 @@ def _solve_label_collisions(sg: SemanticSceneGraph) -> dict[str, Any]:
             eid = el.attrib.get("data-gloss-el", "")
             em = sg.el_meta_by_id.get(eid, {})
             brid = em.get("built_row_id")
-            bb = primitive_local_bbox(el, "text")
+            bb = _text_world_bbox(el)
             if brid is not None and bb is not None:
                 row_buckets.setdefault((lin.get("layer_id"), brid), []).append((eid, el, bb))
 
@@ -353,16 +446,16 @@ def _solve_label_collisions(sg: SemanticSceneGraph) -> dict[str, Any]:
     for eid, em in sg.el_meta_by_id.items():
         lid = str(em.get("leaf_id") or "")
         role = sg.leaf_by_id.get(lid, {}).get("semantic_role", "")
-        if role in ("data_mark", "axis_tick"):
+        if role in ("data_mark", "axis_tick", "scale_bar"):
             el = sg.el_by_id.get(eid)
             if el is not None:
-                bb = primitive_local_bbox(el)
+                bb = _text_world_bbox(el) if local_tag(el) == "text" else primitive_local_bbox(el)
                 if bb:
                     obstacles.append(bb)
 
     placed_labels: list[tuple[float, float, float, float]] = []
     moved_count = 0
-    candidate_offsets = [
+    default_offsets = [
         (0.0, 0.0),
         (10.0, -10.0),
         (-10.0, -10.0),
@@ -378,46 +471,108 @@ def _solve_label_collisions(sg: SemanticSceneGraph) -> dict[str, Any]:
         (26.0, -16.0),
         (-26.0, -16.0),
     ]
+    rect_tree_offsets = [
+        (0.0, 0.0),
+        (0.0, -6.0),
+        (0.0, 6.0),
+        (8.0, 0.0),
+        (8.0, -6.0),
+        (8.0, 6.0),
+        (16.0, -8.0),
+        (16.0, 8.0),
+        (24.0, 0.0),
+    ]
 
     for lid, lf in sg.leaf_by_id.items():
-        if lf.get("semantic_role") != "data_label":
+        if lf.get("semantic_role") != "data_label" or lf.get("edit_policy") == "geometry_locked":
             continue
         lin = lin_by_leaf.get(lid, {})
-        geom_name = layer_geom_by_id.get(lin.get("layer_id"), "")
-        if geom_name == "GeomTextRepel" or "GGtree" in geom_name:
+        lyr_info = layer_by_id.get(lin.get("layer_id")) or {}
+        geom_name = str(lyr_info.get("geom") or "")
+        stat_name = str(lyr_info.get("stat") or "")
+        if geom_name == "GeomTextRepel":
             continue
+        pid = str(lin.get("panel_id") or "")
+        pan = sg.panel_by_id.get(pid) or {}
+        is_polar_panel = str(pan.get("coord") or "") == "CoordPolar"
+        is_tree_lbl = ("TreeLabel" in stat_name) or ("GGtree" in geom_name)
+        pb = pan.get("bbox_pt") or [0.0, 0.0, sg.width_pt, sg.height_pt]
+        pcx, pcy = 0.5 * (float(pb[0]) + float(pb[2])), 0.5 * (float(pb[1]) + float(pb[3]))
         cbox = lf.get("clip_bbox_pt") or [4.0, 4.0, sg.width_pt - 4.0, sg.height_pt - 4.0]
+
         for el in sg.els_by_leaf.get(lid, []):
             if local_tag(el) != "text":
                 continue
             eid = el.attrib.get("data-gloss-el", "")
             if eid in halo_clones:
                 continue
-            cur_bb = primitive_local_bbox(el, "text")
+            em = sg.el_meta_by_id.get(eid, {})
+            if em.get("clipped_out") is True:
+                continue
+            cur_bb = _text_world_bbox(el)
             if not cur_bb:
                 continue
 
-            cur_pen = sum(_boxes_overlap(cur_bb, lb, pad=2.0) * 4.0 for lb in placed_labels)
-            cur_pen += sum(_boxes_overlap(cur_bb, ob, pad=1.0) for ob in obstacles)
+            tf_str = el.attrib.get("transform", "")
+            is_rotated = "rotate(" in tf_str
+            # For tree labels (which sit immediately beside branch tips), only collide against other labels
+            # (not their own branch line/tip dot), preventing spurious jitter on clean trees.
+            obs_list = [] if is_tree_lbl else obstacles
+            pad_lbl = 0.8 if (is_polar_panel or is_rotated) else 2.0
+
+            cur_pen = sum(_boxes_overlap(cur_bb, lb, pad=pad_lbl) * 4.0 for lb in placed_labels)
+            cur_pen += sum(_boxes_overlap(cur_bb, ob, pad=1.0) for ob in obs_list)
             out_pen = 0.0
-            if cur_bb[0] < cbox[0] or cur_bb[1] < cbox[1] or cur_bb[2] > cbox[2] or cur_bb[3] > cbox[3]:
+            if not is_tree_lbl and (cur_bb[0] < cbox[0] or cur_bb[1] < cbox[1] or cur_bb[2] > cbox[2] or cur_bb[3] > cbox[3]):
                 out_pen = 500.0
 
             if cur_pen + out_pen <= 0.01:
                 placed_labels.append(cur_bb)
                 continue
 
+            if is_polar_panel or is_rotated:
+                # Outward radial + tiny tangential candidate offsets preserving rotation angle
+                lcx, lcy = 0.5 * (cur_bb[0] + cur_bb[2]), 0.5 * (cur_bb[1] + cur_bb[3])
+                rx, ry = lcx - pcx, lcy - pcy
+                rnorm = math.hypot(rx, ry) or 1.0
+                ux, uy = rx / rnorm, ry / rnorm
+                tx, ty = -uy, ux
+                cand_list = []
+                for r_step in (6.0, 12.0, 18.0, 26.0, 36.0):
+                    for t_step in (0.0, 5.0, -5.0, 10.0, -10.0):
+                        cand_list.append((r_step * ux + t_step * tx, r_step * uy + t_step * ty))
+            elif is_tree_lbl:
+                cand_list = rect_tree_offsets[1:]
+            elif mode == "rail":
+                # PoV Labels & Callouts: prefer crisp panel-edge vertical rail columns before radial fallback
+                lcx = 0.5 * (cur_bb[0] + cur_bb[2])
+                lbl_w = cur_bb[2] - cur_bb[0]
+                right_rail_x = min(sg.width_pt - lbl_w - 4.0, float(pb[2]) - lbl_w - 4.0)
+                left_rail_x = max(4.0, float(pb[0]) + 4.0)
+                dx_right = right_rail_x - cur_bb[0]
+                dx_left = left_rail_x - cur_bb[0]
+                primary_dx = dx_right if lcx >= pcx else dx_left
+                secondary_dx = dx_left if lcx >= pcx else dx_right
+                rail_cands = [
+                    (primary_dx, dy) for dy in (0.0, -11.0, 11.0, -22.0, 22.0, -33.0, 33.0)
+                ] + [
+                    (secondary_dx, dy) for dy in (0.0, -11.0, 11.0)
+                ]
+                cand_list = rail_cands + default_offsets[1:]
+            else:
+                cand_list = default_offsets[1:]
+
             best_dx, best_dy = 0.0, 0.0
             best_score = cur_pen + out_pen
             best_bb = cur_bb
 
-            for ox, oy in candidate_offsets[1:]:
+            for ox, oy in cand_list:
                 cand = (cur_bb[0] + ox, cur_bb[1] + oy, cur_bb[2] + ox, cur_bb[3] + oy)
-                score = sum(_boxes_overlap(cand, lb, pad=2.0) * 4.0 for lb in placed_labels)
-                score += sum(_boxes_overlap(cand, ob, pad=1.0) for ob in obstacles)
+                score = sum(_boxes_overlap(cand, lb, pad=pad_lbl) * 4.0 for lb in placed_labels)
+                score += sum(_boxes_overlap(cand, ob, pad=1.0) for ob in obs_list)
                 if cand[0] < 2.0 or cand[1] < 2.0 or cand[2] > sg.width_pt - 2.0 or cand[3] > sg.height_pt - 2.0:
                     score += 800.0
-                elif cand[0] < cbox[0] or cand[1] < cbox[1] or cand[2] > cbox[2] or cand[3] > cbox[3]:
+                elif not is_tree_lbl and (cand[0] < cbox[0] or cand[1] < cbox[1] or cand[2] > cbox[2] or cand[3] > cbox[3]):
                     score += 120.0
                 score += 0.04 * math.hypot(ox, oy)
                 if score < best_score:
@@ -438,7 +593,7 @@ def _solve_label_collisions(sg: SemanticSceneGraph) -> dict[str, Any]:
 
             placed_labels.append(best_bb)
 
-    return {"op": "avoid_label_collisions", "moved_labels": moved_count}
+    return {"op": "avoid_label_collisions", "mode": mode, "moved_labels": moved_count}
 
 
 def _find_outlier_entities(b: GlossBundle, z_threshold: float = 1.8) -> list[str]:
@@ -585,14 +740,35 @@ def compile_view(
             fs_scale = op.get("font_size_scale")
             phys_map: dict[str, float] = op.get("target_physical_pt") or {}
             rot_deg = op.get("rotation")
+            tabular_nums = bool(op.get("tabular_nums", False))
+            italic_roles = {str(r).strip().lower() for r in (op.get("italicize_entities_by_role") or []) if str(r).strip()}
+            italic_terms = {str(t).strip() for t in (op.get("italicize_terms") or []) if str(t).strip()}
+            if italic_roles:
+                for ent in b.asset_map.get("entities") or []:
+                    erole = str(ent.get("entity_role") or ent.get("role") or "").strip().lower()
+                    if erole in italic_roles:
+                        tid_e = str(ent.get("table_id") or "")
+                        col_e = str(ent.get("column") or "")
+                        loaded_e = b.load_table(tid_e) if tid_e else None
+                        if loaded_e and col_e in loaded_e[0]:
+                            for row_e in loaded_e[1]:
+                                val_e = str(row_e.get(col_e) or "").strip()
+                                if val_e:
+                                    italic_terms.add(val_e)
             n_changed = 0
+            n_italicized = 0
 
             for eid, el in sg.el_by_id.items():
                 if local_tag(el) != "text":
                     continue
                 lid = str(sg.el_meta_by_id.get(eid, {}).get("leaf_id") or "")
                 role = str(sg.leaf_by_id.get(lid, {}).get("semantic_role") or "")
-                if roles and role not in roles:
+                if roles:
+                    if role not in roles:
+                        continue
+                elif role == "data_mark":
+                    # Never resize geometric symbol glyphs drawn as <text> inside data_mark leaves
+                    # (e.g., survminer censoring '+' ticks, ComplexHeatmap cell_fun '*' stars).
                     continue
                 if ff:
                     set_style_prop(el, "font-family", str(ff))
@@ -617,6 +793,13 @@ def compile_view(
                     set_style_prop(el, "font-size", f"{cur_fs * float(fs_scale):.2f}px")
                     el.attrib.pop("textLength", None)
                     el.attrib.pop("lengthAdjust", None)
+                if tabular_nums and role in ("axis_tick", "guide_label", "data_label"):
+                    set_style_prop(el, "font-variant-numeric", "tabular-nums")
+                if italic_terms:
+                    txt_v = "".join(el.itertext()).strip()
+                    if txt_v in italic_terms:
+                        set_style_prop(el, "font-style", "italic")
+                        n_italicized += 1
                 if rot_deg is not None:
                     em = sg.el_meta_by_id.get(eid, {})
                     ax = em.get("anchor_x") if em.get("anchor_x") is not None else parse_svg_num(el.attrib.get("x"))
@@ -627,21 +810,110 @@ def compile_view(
                     if float(rot_deg) < 0:
                         set_style_prop(el, "text-anchor", "end")
                 n_changed += 1
-            applied_log.append({"op": kind, "n_changed": n_changed})
+            applied_log.append({"op": kind, "n_changed": n_changed, "n_italicized": n_italicized})
 
         elif kind == "style_chrome":
             ax_sw = op.get("axis_stroke_width")
             grid_op = op.get("grid_opacity")
+            panel_bg_fill = op.get("panel_bg_fill")
+            minor_grid = str(op.get("minor_grid") or "keep").lower()
+            frame_mode = str(op.get("frame_mode") or "keep").lower()
+            axis_color = op.get("axis_color")
+            tick_color = op.get("tick_color")
+
+            panels_with_axis_lines = {
+                str(lf.get("panel_id") or "")
+                for lf in sg.leaf_by_id.values()
+                if lf.get("semantic_role") == "axis_line"
+            }
+            n_bg_cleaned = 0
+            n_minor_hidden = 0
+            n_l_axes = 0
+
             for lid, lf in sg.leaf_by_id.items():
-                role = lf.get("semantic_role")
-                if role in ("axis_line", "panel_frame") and ax_sw is not None:
+                role = str(lf.get("semantic_role") or "")
+                slot_name = str(lf.get("layout_slot") or lf.get("grob_path") or "").lower()
+                if role in ("panel_bg", "panel_background") and panel_bg_fill:
                     for el in sg.els_by_leaf.get(lid, []):
-                        set_style_prop(el, "stroke-width", f"{float(ax_sw):.2f}")
-                elif role == "panel_grid" and grid_op is not None:
+                        if local_tag(el) == "rect":
+                            set_style_prop(el, "fill", str(panel_bg_fill))
+                            n_bg_cleaned += 1
+                elif role == "panel_frame":
+                    for el in sg.els_by_leaf.get(lid, []):
+                        if ax_sw is not None:
+                            set_style_prop(el, "stroke-width", f"{float(ax_sw):.2f}")
+                        if axis_color and frame_mode == "keep":
+                            set_style_prop(el, "stroke", str(axis_color))
+                        if local_tag(el) == "rect":
+                            if panel_bg_fill and normalize_hex(get_style_prop(el, "fill")):
+                                set_style_prop(el, "fill", str(panel_bg_fill))
+                                n_bg_cleaned += 1
+                            if frame_mode in ("l_axes", "minimal"):
+                                # Preserve <rect> geometry for fidelity_gate affine fitting while visually hiding top/right box borders
+                                set_style_prop(el, "stroke-opacity", "0")
+                                if frame_mode == "l_axes" and str(lf.get("panel_id") or "") not in panels_with_axis_lines:
+                                    rbb = primitive_local_bbox(el, "rect")
+                                    if rbb:
+                                        x0, y0, x1, y1 = rbb
+                                        st_col = str(axis_color or "#334155")
+                                        st_w = f"{float(ax_sw or 0.65):.2f}"
+                                        l_grp = ET.SubElement(overlay_group, f"{{{SVG_NS}}}g", {"data-gloss-l-axes": "true"})
+                                        ET.SubElement(
+                                            l_grp,
+                                            f"{{{SVG_NS}}}line",
+                                            {"x1": f"{x0:.2f}", "y1": f"{y0:.2f}", "x2": f"{x0:.2f}", "y2": f"{y1:.2f}", "stroke": st_col, "stroke-width": st_w},
+                                        )
+                                        ET.SubElement(
+                                            l_grp,
+                                            f"{{{SVG_NS}}}line",
+                                            {"x1": f"{x0:.2f}", "y1": f"{y1:.2f}", "x2": f"{x1:.2f}", "y2": f"{y1:.2f}", "stroke": st_col, "stroke-width": st_w},
+                                        )
+                                        n_l_axes += 1
+                elif role == "axis_line":
+                    for el in sg.els_by_leaf.get(lid, []):
+                        if ax_sw is not None:
+                            set_style_prop(el, "stroke-width", f"{float(ax_sw):.2f}")
+                        if axis_color:
+                            set_style_prop(el, "stroke", str(axis_color))
+                elif role == "axis_tick":
+                    for el in sg.els_by_leaf.get(lid, []):
+                        tg_t = local_tag(el)
+                        if tg_t in ("line", "polyline", "path") and axis_color:
+                            set_style_prop(el, "stroke", str(axis_color))
+                        elif tg_t == "text" and tick_color:
+                            set_style_prop(el, "fill", str(tick_color))
+                elif role == "panel_grid":
                     gnode = sg.g_by_leaf.get(lid)
-                    if gnode is not None:
-                        gnode.attrib["opacity"] = f"{float(grid_op):.2f}"
-            applied_log.append({"op": kind})
+                    els_g = sg.els_by_leaf.get(lid, [])
+                    is_minor_leaf = "minor" in slot_name
+                    if minor_grid == "hide" and is_minor_leaf:
+                        if gnode is not None:
+                            gnode.attrib["opacity"] = "0.00"
+                        for el in els_g:
+                            set_style_prop(el, "stroke-opacity", "0")
+                            n_minor_hidden += 1
+                    else:
+                        if minor_grid == "hide" and els_g:
+                            # Heuristic for combined grid leaves: hide thinner secondary grid strokes while preserving DOM count
+                            sws = [parse_svg_num(get_style_prop(e, "stroke-width"), 0.5) for e in els_g]
+                            if sws and max(sws) > min(sws) * 1.25:
+                                thresh = 0.5 * (max(sws) + min(sws))
+                                for el, sw_v in zip(els_g, sws):
+                                    if sw_v < thresh:
+                                        set_style_prop(el, "stroke-opacity", "0")
+                                        n_minor_hidden += 1
+                        if grid_op is not None and gnode is not None:
+                            gnode.attrib["opacity"] = f"{float(grid_op):.2f}"
+            applied_log.append(
+                {
+                    "op": kind,
+                    "frame_mode": frame_mode,
+                    "minor_grid": minor_grid,
+                    "n_bg_cleaned": n_bg_cleaned,
+                    "n_minor_hidden": n_minor_hidden,
+                    "n_l_axes_added": n_l_axes,
+                }
+            )
 
         elif kind == "resize_points":
             scale_r = float(op.get("scale", 1.0))
@@ -681,6 +953,7 @@ def compile_view(
             pal_name = op.get("palette")
             explicit_map = {str(k): str(v).upper() for k, v in (op.get("mapping") or {}).items()}
 
+            target_ch = _normalize_aes_channel(target_aes) if target_aes else ""
             matched_scales: list[dict[str, Any]] = []
             for sc in (b.asset_map.get("ir") or {}).get("scales") or []:
                 if sc.get("aesthetic") in ("x", "y"):
@@ -690,15 +963,23 @@ def compile_view(
                 elif target_skey and sc.get("semantic_key") == target_skey:
                     matched_scales.append(sc)
                 elif not target_sid and not target_skey:
-                    if not target_aes or sc.get("aesthetic") == target_aes or (target_aes == "colour" and sc.get("aesthetic") == "color"):
+                    sc_ch = _normalize_aes_channel(sc.get("channel") or sc.get("aesthetic"))
+                    if not target_ch or sc_ch == target_ch:
                         matched_scales.append(sc)
 
             n_data_upd = 0
             n_guide_upd = 0
+            any_tokens_in_bundle = any(
+                bool(em.get("color_token") or em.get("fill_token"))
+                for em in sg.el_meta_by_id.values()
+            )
+            discrete_scale_idx = 0
+            discrete_sig_offset: dict[tuple[str, tuple[str, ...]], int] = {}
 
             for sc in matched_scales:
                 sid = str(sc.get("scale_id") or "")
                 stype = sc.get("scale_type")
+                sc_ch = _normalize_aes_channel(sc.get("channel") or sc.get("aesthetic"))
                 pal_colors = PALETTES.get(str(pal_name or ""), [])
                 if pal_name and not pal_colors:
                     return {
@@ -714,13 +995,23 @@ def compile_view(
 
                 if stype == "discrete":
                     entries_m = sc.get("map") or []
+                    dom_sig = (
+                        str(sc.get("field") or sc.get("name") or "").strip().lower(),
+                        tuple(str(m.get("domain", "")) for m in entries_m),
+                    )
+                    if dom_sig in discrete_sig_offset:
+                        pal_offset = discrete_sig_offset[dom_sig]
+                    else:
+                        pal_offset = (discrete_scale_idx * 2) % max(len(pal_colors), 1) if pal_colors else 0
+                        discrete_sig_offset[dom_sig] = pal_offset
+                        discrete_scale_idx += 1
                     for idx_m, m in enumerate(entries_m):
                         dom = str(m.get("domain", ""))
                         lbl = str(m.get("label", dom))
                         old_h = normalize_hex(str(m.get("value", "")))
                         new_h = explicit_map.get(dom) or explicit_map.get(lbl)
                         if not new_h and pal_colors:
-                            new_h = pal_colors[idx_m % len(pal_colors)]
+                            new_h = pal_colors[(pal_offset + idx_m) % len(pal_colors)]
                         if new_h and dom:
                             if sid:
                                 token_to_hex[f"{sid}::{dom}"] = new_h
@@ -728,8 +1019,13 @@ def compile_view(
                                 old_to_new[old_h] = new_h
 
                     # Update tokenized elements (data marks AND guide swatches!)
+                    # Require at least one non-guide data element token before skipping scoped fallback.
                     has_any_token = any(
-                        (em.get("color_token") or "").startswith(f"{sid}::") or (em.get("fill_token") or "").startswith(f"{sid}::")
+                        sg.leaf_by_id.get(str(em.get("leaf_id") or ""), {}).get("semantic_role") != "guide_key"
+                        and (
+                            (em.get("color_token") or "").startswith(f"{sid}::")
+                            or (em.get("fill_token") or "").startswith(f"{sid}::")
+                        )
                         for em in sg.el_meta_by_id.values()
                     )
                     if sid and has_any_token:
@@ -757,15 +1053,23 @@ def compile_view(
                                         else:
                                             n_data_upd += 1
                     else:
-                        # Legacy untokenized bundle fallback
-                        for lid, lin in sg.lineage_by_leaf.items():
-                            if lin.get("layer_id") is not None:
-                                for el in sg.els_by_leaf.get(lid, []):
-                                    for prop in ("fill", "stroke"):
-                                        cur_v = normalize_hex(get_style_prop(el, prop))
-                                        if cur_v in old_to_new:
-                                            set_style_prop(el, prop, old_to_new[cur_v])
-                                            n_data_upd += 1
+                        # Scoped fallback: restrict to layers whose scale_refs bind this scale_id (or all layers on legacy bundles)
+                        bound_lids = {
+                            lid
+                            for lid, lin in sg.lineage_by_leaf.items()
+                            if lin.get("layer_id") is not None
+                            and (
+                                not any_tokens_in_bundle
+                                or sid in (sg.layer_by_id.get(int(lin["layer_id"]), {}).get("scale_refs") or {}).values()
+                            )
+                        }
+                        for lid in bound_lids:
+                            for el in sg.els_by_leaf.get(lid, []):
+                                for prop in ("fill", "stroke"):
+                                    cur_v = normalize_hex(get_style_prop(el, prop))
+                                    if cur_v in old_to_new:
+                                        set_style_prop(el, prop, old_to_new[cur_v])
+                                        n_data_upd += 1
 
                     # Ensure ir.guides swatches are 100% synced even if untokenized
                     for gent in ((b.asset_map.get("ir") or {}).get("guides") or {}).get("entries") or []:
@@ -815,9 +1119,19 @@ def compile_view(
                             if rgb_s is not None:
                                 orig_stops.append((mi / max(1, len(m_list) - 1), rgb_s))
 
-                    # 1. Recolor continuous data marks bound to this scale
-                    aes_prop = "fill" if sc.get("aesthetic") == "fill" else "stroke"
+                    # 1. Recolor continuous data marks strictly bound to this scale (never hijack unmapped or other-scale marks!)
+                    aes_prop = "fill" if sc_ch == "fill" else "stroke"
                     cont_tok = f"{sid}::continuous"
+                    has_cont_token = any(
+                        em.get("fill_token") == cont_tok or em.get("color_token") == cont_tok
+                        for em in sg.el_meta_by_id.values()
+                    )
+                    bound_cont_lids = {
+                        lid
+                        for lid, lin in sg.lineage_by_leaf.items()
+                        if lin.get("layer_id") is not None
+                        and sid in (sg.layer_by_id.get(int(lin["layer_id"]), {}).get("scale_refs") or {}).values()
+                    }
                     if len(orig_stops) >= 2:
                         for eid, em in sg.el_meta_by_id.items():
                             lid_e = str(em.get("leaf_id") or "")
@@ -825,16 +1139,35 @@ def compile_view(
                                 continue
                             ftok = str(em.get("fill_token") or "")
                             ctok = str(em.get("color_token") or "")
-                            if (ftok and ftok == cont_tok) or (ctok and ctok == cont_tok) or (not ftok and not ctok):
+                            token_match = (ftok == cont_tok) or (ctok == cont_tok)
+                            legacy_layer_match = (
+                                not has_cont_token
+                                and not ftok
+                                and not ctok
+                                and (lid_e in bound_cont_lids or (not any_tokens_in_bundle and not bound_cont_lids))
+                            )
+                            if token_match or legacy_layer_match:
                                 el = sg.el_by_id.get(eid)
                                 if el is None:
                                     continue
                                 cur_h = normalize_hex(get_style_prop(el, aes_prop))
+                                if not cur_h and aes_prop == "stroke":
+                                    cur_h = normalize_hex(get_style_prop(el, "fill"))
                                 if not cur_h:
                                     continue
                                 t_proj = _project_hex_along_stops(cur_h, orig_stops)
                                 if t_proj is not None:
-                                    set_style_prop(el, aes_prop, _interp_hex_ramp(eff_ramp, t_proj))
+                                    new_hex = _interp_hex_ramp(eff_ramp, t_proj)
+                                    if aes_prop == "fill":
+                                        set_style_prop(el, "fill", new_hex)
+                                    else:
+                                        cur_stroke = normalize_hex(get_style_prop(el, "stroke"))
+                                        cur_fill = normalize_hex(get_style_prop(el, "fill"))
+                                        if cur_stroke:
+                                            set_style_prop(el, "stroke", new_hex)
+                                        # Solid circles mapped via `colour` (e.g. geom_nodepoint) carry identical fill & stroke
+                                        if cur_fill and not ftok and (not cur_stroke or cur_fill == cur_stroke):
+                                            set_style_prop(el, "fill", new_hex)
                                     n_data_upd += 1
 
                     # 2. Synchronize colorbar guide (<image> raster PNG OR vector <rect> stack)
@@ -966,7 +1299,28 @@ def compile_view(
                     "retry_guidance": "Only movable text/label roles (data_label, plot_title, axis_title, annotation) may be translated.",
                 }
             el = sg.el_by_id[eid]
+            orig_bb = _text_world_bbox(el)
             _translate_primitive(el, dx, dy)
+            # Co-move any sibling shadowtext halo clones sharing (layer_id, built_row_id) within 4.5 pt
+            t_brid = em.get("built_row_id")
+            t_layer = sg.lineage_by_leaf.get(lid, {}).get("layer_id")
+            if t_brid is not None and orig_bb is not None:
+                mcx = 0.5 * (orig_bb[0] + orig_bb[2])
+                mcy = 0.5 * (orig_bb[1] + orig_bb[3])
+                for cand_id, cand_em in sg.el_meta_by_id.items():
+                    if cand_id == eid or cand_em.get("built_row_id") != t_brid:
+                        continue
+                    c_lid = str(cand_em.get("leaf_id") or "")
+                    if sg.lineage_by_leaf.get(c_lid, {}).get("layer_id") != t_layer:
+                        continue
+                    cand_el = sg.el_by_id.get(cand_id)
+                    if cand_el is None or local_tag(cand_el) != "text":
+                        continue
+                    c_bb = _text_world_bbox(cand_el)
+                    if c_bb is not None:
+                        ccx, ccy = 0.5 * (c_bb[0] + c_bb[2]), 0.5 * (c_bb[1] + c_bb[3])
+                        if math.hypot(ccx - mcx, ccy - mcy) < 4.5:
+                            _translate_primitive(cand_el, dx, dy)
             bb = primitive_local_bbox(el, "text")
             nc = (0.5 * (bb[0] + bb[2]), 0.5 * (bb[1] + bb[3])) if bb else None
             ldr_upd = _update_or_create_leader(sg, eid, dx, dy, new_label_center=nc)
@@ -1002,18 +1356,127 @@ def compile_view(
                     gnode.attrib["transform"] = f"translate({dx:.2f},{dy:.2f}) {prev}".strip()
             applied_log.append({"op": kind, "n_leaves": len(target_lids), "dx": round(dx, 2), "dy": round(dy, 2)})
 
-        elif kind == "spotlight_entities":
+        elif kind in ("spotlight_entities", "spotlight_groups"):
+            bg_mode = str(op.get("background_mode") or "desaturate").lower()
+            dim_op = float(op.get("dim_opacity", 0.42 if bg_mode == "desaturate" else 0.22))
+            desat_id = _ensure_desat_filter(sg.root) if bg_mode == "desaturate" else None
+
+            if kind == "spotlight_groups":
+                target_groups = {str(v) for v in (op.get("groups") or []) if str(v).strip()}
+                target_sid = op.get("scale_id")
+                hit_eids: set[str] = set()
+                hit_lids: set[str] = set()
+                for eid, em in sg.el_meta_by_id.items():
+                    lid = str(em.get("leaf_id") or "")
+                    if sg.leaf_by_id.get(lid, {}).get("semantic_role") != "data_mark":
+                        continue
+                    toks = [str(em.get("color_token") or ""), str(em.get("fill_token") or "")]
+                    matched = False
+                    for tok in toks:
+                        if "::" not in tok:
+                            continue
+                        sid_t, dom_t = tok.split("::", 1)
+                        if target_sid and sid_t != str(target_sid):
+                            continue
+                        if dom_t in target_groups:
+                            matched = True
+                            break
+                    if matched:
+                        hit_eids.add(str(eid))
+                        hit_lids.add(lid)
+                for lid in hit_lids:
+                    gnode = sg.g_by_leaf.get(lid)
+                    promote: list[ET.Element] = []
+                    for el in sg.els_by_leaf.get(lid, []):
+                        eid = str(el.attrib.get("data-gloss-el") or "")
+                        if eid not in hit_eids:
+                            set_style_prop(el, "opacity", f"{dim_op:.2f}")
+                            if desat_id:
+                                el.attrib["filter"] = f"url(#{desat_id})"
+                        elif gnode is not None and el in list(gnode):
+                            promote.append(el)
+                    for pel in promote:
+                        gnode.remove(pel)
+                        gnode.append(pel)
+                applied_log.append(
+                    {
+                        "op": kind,
+                        "groups": sorted(target_groups),
+                        "background_mode": bg_mode,
+                        "matched_marks": len(hit_eids),
+                    }
+                )
+                continue
+
             ent_vals = [str(v) for v in (op.get("entities") or [])]
-            dim_op = float(op.get("dim_opacity", 0.22))
+            mrca_vals = [str(v) for v in (op.get("mrca_entities") or [])]
+            clade_sha = op.get("clade_sha256")
+            tnid = op.get("tree_node_id")
+            resolved_clade_info: dict[str, Any] | None = None
+            if mrca_vals or clade_sha or tnid:
+                from .focus import _resolve_tree_clade
+
+                tr_m, nd_m = _resolve_tree_clade(
+                    (b.asset_map.get("ir") or {}).get("trees") or [],
+                    tree_id=op.get("tree_id"),
+                    tree_node_id=str(tnid) if tnid is not None else None,
+                    mrca_entities=mrca_vals or None,
+                    clade_sha256=str(clade_sha) if clade_sha else None,
+                )
+                if tr_m and nd_m:
+                    clade_mems = [str(m) for m in (nd_m.get("member_labels") or []) if str(m).strip()]
+                    ent_vals = list(dict.fromkeys(ent_vals + clade_mems))
+                    resolved_clade_info = {
+                        "tree_id": tr_m.get("tree_id"),
+                        "node_id": nd_m.get("node_id"),
+                        "clade_sha256": nd_m.get("clade_sha256"),
+                        "n_members": len(clade_mems),
+                    }
             anchors = sg.resolve_entity_anchors(ent_vals, entity_role=op.get("entity_role"))
+            if (ent_vals or mrca_vals or clade_sha or tnid) and not anchors:
+                warnings.append(
+                    {
+                        "code": "UNMATCHED_SPOTLIGHT_ENTITIES",
+                        "requested_entities": ent_vals[:20],
+                        "mrca_entities": mrca_vals,
+                        "tree_node_id": tnid,
+                        "message": "spotlight_entities matched 0 rendered marks in target bundle.",
+                    }
+                )
             hit_eids = {a["element_id"] for a in anchors if a.get("element_id")}
-            hit_lids = {a["leaf_id"] for a in anchors if a.get("leaf_id")}
+            hit_lids = {a["leaf_id"] for a in anchors if a.get("leaf_id") and a.get("element_id")}
             for lid in hit_lids:
+                gnode = sg.g_by_leaf.get(str(lid))
+                promote_els: list[ET.Element] = []
                 for el in sg.els_by_leaf.get(str(lid), []):
                     eid = el.attrib.get("data-gloss-el")
                     if eid not in hit_eids:
                         set_style_prop(el, "opacity", f"{dim_op:.2f}")
+                        if desat_id:
+                            el.attrib["filter"] = f"url(#{desat_id})"
+                    elif gnode is not None and el in list(gnode):
+                        promote_els.append(el)
+                for pel in promote_els:
+                    gnode.remove(pel)
+                    gnode.append(pel)
             for a in anchors:
+                sband = a.get("slice_band_pt")
+                if sband and len(sband) == 4:
+                    bx0, by0, bx1, by1 = [float(v) for v in sband]
+                    ET.SubElement(
+                        overlay_group,
+                        f"{{{SVG_NS}}}rect",
+                        {
+                            "x": f"{bx0:.2f}",
+                            "y": f"{by0:.2f}",
+                            "width": f"{max(1.5, bx1 - bx0):.2f}",
+                            "height": f"{max(1.5, by1 - by0):.2f}",
+                            "fill": "#D55E00",
+                            "fill-opacity": "0.14",
+                            "stroke": "#D55E00",
+                            "stroke-width": "1.20",
+                        },
+                    )
                 px, py = a["anchor_pt"]
                 ET.SubElement(
                     overlay_group,
@@ -1027,7 +1490,278 @@ def compile_view(
                         "stroke-width": "1.50",
                     },
                 )
-            applied_log.append({"op": kind, "matched_entities": [a["entity"] for a in anchors]})
+            log_ent: dict[str, Any] = {
+                "op": kind,
+                "background_mode": bg_mode,
+                "matched_entities": [a["entity"] for a in anchors],
+            }
+            if resolved_clade_info:
+                log_ent["resolved_clade"] = resolved_clade_info
+            applied_log.append(log_ent)
+
+        elif kind == "encode_dual_channel":
+            channels = [str(c).strip().lower() for c in (op.get("channels") or ["dasharray", "hollow_marks"])]
+            target_sid = op.get("scale_id")
+            sw_ring = float(op.get("stroke_width", 1.2))
+            ir_scales = (b.asset_map.get("ir") or {}).get("scales") or []
+            ir_guides = ((b.asset_map.get("ir") or {}).get("guides") or {}).get("entries") or []
+
+            # Build deterministic level index per discrete colour/fill scale
+            level_idx_by_tok: dict[str, int] = {}
+            for sc in ir_scales:
+                sid = str(sc.get("scale_id") or "")
+                if target_sid and sid != str(target_sid):
+                    continue
+                if str(sc.get("scale_type") or "").lower() != "discrete":
+                    continue
+                aes = _normalize_aes_channel(sc.get("aesthetic"))
+                if aes not in ("colour", "fill"):
+                    continue
+                for idx_l, mp in enumerate(sc.get("map") or []):
+                    dom = str(mp.get("domain") or "")
+                    if dom:
+                        level_idx_by_tok[f"{sid}::{dom}"] = idx_l
+
+            n_dashed = 0
+            n_hollow = 0
+            n_guide_synced = 0
+            hollow_tokens: set[str] = set()
+            dashed_tokens: dict[str, str] = {}
+
+            for eid, em in sg.el_meta_by_id.items():
+                lid = str(em.get("leaf_id") or "")
+                if sg.leaf_by_id.get(lid, {}).get("semantic_role") != "data_mark":
+                    continue
+                el = sg.el_by_id.get(eid)
+                if el is None:
+                    continue
+                tg = local_tag(el)
+                tok = str(em.get("color_token") or em.get("fill_token") or "")
+                if target_sid and tok and not tok.startswith(f"{target_sid}::"):
+                    continue
+
+                if "dasharray" in channels and tg in ("path", "polyline", "line") and tok in level_idx_by_tok:
+                    dash = _DUAL_CHANNEL_DASHARRAYS[level_idx_by_tok[tok] % len(_DUAL_CHANNEL_DASHARRAYS)]
+                    set_style_prop(el, "stroke-dasharray", dash)
+                    dashed_tokens[tok] = dash
+                    n_dashed += 1
+
+                if "hollow_marks" in channels and tg == "circle":
+                    cur_col = normalize_hex(get_style_prop(el, "stroke")) or normalize_hex(get_style_prop(el, "fill"))
+                    if cur_col:
+                        set_style_prop(el, "fill", "none")
+                        set_style_prop(el, "stroke", cur_col)
+                        set_style_prop(el, "stroke-width", f"{sw_ring:.2f}")
+                        if tok:
+                            hollow_tokens.add(tok)
+                        n_hollow += 1
+
+            # Synchronize legend swatches atomically with dual-channel marks
+            for gent in ir_guides:
+                if gent.get("kind") != "legend":
+                    continue
+                sids = gent.get("scale_ids") or ([gent.get("scale_id")] if gent.get("scale_id") else [])
+                for sid in sids:
+                    for item in gent.get("items") or []:
+                        dom = str(item.get("domain") or "")
+                        tok = f"{sid}::{dom}"
+                        for sw_id in item.get("swatch_elements") or []:
+                            sw_el = sg.el_by_id.get(str(sw_id))
+                            if sw_el is None:
+                                continue
+                            sw_tg = local_tag(sw_el)
+                            if tok in dashed_tokens and sw_tg in ("line", "polyline", "path"):
+                                set_style_prop(sw_el, "stroke-dasharray", dashed_tokens[tok])
+                                n_guide_synced += 1
+                            if tok in hollow_tokens and sw_tg == "circle":
+                                sw_col = normalize_hex(get_style_prop(sw_el, "stroke")) or normalize_hex(get_style_prop(sw_el, "fill"))
+                                if sw_col:
+                                    set_style_prop(sw_el, "fill", "none")
+                                    set_style_prop(sw_el, "stroke", sw_col)
+                                    set_style_prop(sw_el, "stroke-width", f"{sw_ring:.2f}")
+                                    n_guide_synced += 1
+
+            applied_log.append(
+                {
+                    "op": kind,
+                    "channels": channels,
+                    "n_dashed_marks": n_dashed,
+                    "n_hollow_marks": n_hollow,
+                    "n_guide_swatches_synced": n_guide_synced,
+                }
+            )
+
+        elif kind == "direct_label_groups":
+            target_sid = op.get("scale_id")
+            anchor_strategy = str(op.get("anchor_strategy") or "auto").lower()
+            align_rail = bool(op.get("align_rail", True))
+            lbl_fs = float(op.get("font_size", 8.5))
+            hide_guide = bool(op.get("hide_redundant_guide", False))
+            ir_scales = (b.asset_map.get("ir") or {}).get("scales") or []
+
+            chosen_scale: dict[str, Any] | None = None
+            for sc in ir_scales:
+                if str(sc.get("scale_type") or "").lower() != "discrete":
+                    continue
+                aes = _normalize_aes_channel(sc.get("aesthetic"))
+                if aes not in ("colour", "fill"):
+                    continue
+                if target_sid and str(sc.get("scale_id") or "") != str(target_sid):
+                    continue
+                mp = sc.get("map") or []
+                if 2 <= len(mp) <= 6:
+                    chosen_scale = sc
+                    break
+
+            n_direct_labels = 0
+            labeled_domains: list[str] = []
+            if chosen_scale is not None:
+                csid = str(chosen_scale.get("scale_id") or "")
+                dom_labels = {
+                    str(m.get("domain") or ""): str(m.get("label") or m.get("domain") or "")
+                    for m in (chosen_scale.get("map") or [])
+                    if str(m.get("domain") or "")
+                }
+                dom_fallback_hex = {
+                    str(m.get("domain") or ""): normalize_hex(str(m.get("value") or "")) or "#334155"
+                    for m in (chosen_scale.get("map") or [])
+                    if str(m.get("domain") or "")
+                }
+                lin_by_leaf = {str(ln.get("leaf_id") or ""): ln for ln in (b.asset_map.get("lineage") or [])}
+
+                # Group rendered mark geometry & live rendered color by (panel_id, domain)
+                grp_pts: dict[tuple[str, str], list[tuple[float, float, str, str]]] = {}
+                for eid, em in sg.el_meta_by_id.items():
+                    lid = str(em.get("leaf_id") or "")
+                    if sg.leaf_by_id.get(lid, {}).get("semantic_role") != "data_mark":
+                        continue
+                    tok = None
+                    for cand_tok in (em.get("color_token"), em.get("fill_token")):
+                        if cand_tok and str(cand_tok).startswith(f"{csid}::"):
+                            tok = str(cand_tok)
+                            break
+                    if not tok:
+                        continue
+                    dom = tok.split("::", 1)[1]
+                    if dom not in dom_labels:
+                        continue
+                    el = sg.el_by_id.get(eid)
+                    if el is None:
+                        continue
+                    tg = local_tag(el)
+                    bb = primitive_local_bbox(el, tg)
+                    if not bb:
+                        continue
+                    live_hex = normalize_hex(get_style_prop(el, "stroke")) or normalize_hex(get_style_prop(el, "fill")) or dom_fallback_hex.get(dom, "#334155")
+                    pid = str(lin_by_leaf.get(lid, {}).get("panel_id") or (next(iter(sg.panel_by_id.keys()), "P1")))
+                    if tg in ("path", "polyline", "line") and anchor_strategy in ("auto", "line_end"):
+                        ax, ay = bb[2], 0.5 * (bb[1] + bb[3])
+                    else:
+                        ax, ay = 0.5 * (bb[0] + bb[2]), 0.5 * (bb[1] + bb[3])
+                    grp_pts.setdefault((pid, dom), []).append((ax, ay, tg, live_hex))
+
+                by_panel: dict[str, list[dict[str, Any]]] = {}
+                for (pid, dom), pts in grp_pts.items():
+                    if not pts:
+                        continue
+                    is_line_grp = any(p[2] in ("path", "polyline", "line") for p in pts)
+                    if is_line_grp and anchor_strategy in ("auto", "line_end"):
+                        best_p = max(pts, key=lambda p: p[0])
+                        ax, ay = best_p[0], best_p[1]
+                    else:
+                        xs = sorted(p[0] for p in pts)
+                        ys = sorted(p[1] for p in pts)
+                        ax = xs[len(xs) // 2]
+                        ay = ys[len(ys) // 2]
+                    by_panel.setdefault(pid, []).append(
+                        {
+                            "domain": dom,
+                            "label": dom_labels[dom],
+                            "anchor": (ax, ay),
+                            "color": pts[0][3],
+                        }
+                    )
+
+                if by_panel:
+                    dl_grp = ET.SubElement(
+                        overlay_group,
+                        f"{{{SVG_NS}}}g",
+                        {"data-gloss-direct-labels": "true", "data-gloss-scale-id": csid},
+                    )
+                    for pid, items in by_panel.items():
+                        pan = sg.panel_by_id.get(pid) or {}
+                        pb = pan.get("bbox_pt") or [20.0, 20.0, sg.width_pt - 20.0, sg.height_pt - 20.0]
+                        px0, py0, px1, py1 = [float(v) for v in pb]
+                        raw_ys = [it["anchor"][1] for it in items]
+                        relaxed_ys = _relax_vertical_positions(
+                            raw_ys,
+                            min_gap=max(11.0, lbl_fs * 1.4),
+                            y_lo=py0 + lbl_fs + 2.0,
+                            y_hi=py1 - 4.0,
+                        )
+                        # Place rail inside right edge if canvas margin is narrow, else just outside panel right edge
+                        outside_room = sg.width_pt - px1
+                        use_inside_right = outside_room < 44.0
+                        rail_x = (px1 - 5.0) if use_inside_right else (px1 + 6.0)
+                        t_anchor = "end" if use_inside_right else "start"
+
+                        for it, ly in zip(items, relaxed_ys):
+                            ax, ay = it["anchor"]
+                            lx = rail_x if align_rail else min(px1 - 4.0, ax + 6.0)
+                            # Subtle non-obtrusive leader line connecting cluster/endpoint to direct label
+                            if math.hypot(lx - ax, ly - ay) >= 8.0:
+                                ET.SubElement(
+                                    dl_grp,
+                                    f"{{{SVG_NS}}}line",
+                                    {
+                                        "x1": f"{ax:.2f}",
+                                        "y1": f"{ay:.2f}",
+                                        "x2": f"{(lx - 3.0 if use_inside_right else lx - 2.0):.2f}",
+                                        "y2": f"{ly - 2.5:.2f}",
+                                        "stroke": it["color"],
+                                        "stroke-width": "0.65",
+                                        "stroke-opacity": "0.55",
+                                        "stroke-dasharray": "2,1.5",
+                                    },
+                                )
+                            txt_el = ET.SubElement(
+                                dl_grp,
+                                f"{{{SVG_NS}}}text",
+                                {
+                                    "x": f"{lx:.2f}",
+                                    "y": f"{ly:.2f}",
+                                    "text-anchor": t_anchor if align_rail else "start",
+                                    "style": (
+                                        f"font-family: Arial, Helvetica, sans-serif; font-size: {lbl_fs:.1f}px; "
+                                        f"font-weight: 700; fill: {it['color']}; paint-order: stroke; "
+                                        "stroke: #FFFFFF; stroke-width: 2.2px; stroke-linejoin: round;"
+                                    ),
+                                },
+                            )
+                            txt_el.text = it["label"]
+                            n_direct_labels += 1
+                            if it["domain"] not in labeled_domains:
+                                labeled_domains.append(it["domain"])
+
+                    if hide_guide and n_direct_labels > 0:
+                        for gent in ((b.asset_map.get("ir") or {}).get("guides") or {}).get("entries") or []:
+                            sids = gent.get("scale_ids") or ([gent.get("scale_id")] if gent.get("scale_id") else [])
+                            if csid in sids and gent.get("kind") == "legend":
+                                for glid in gent.get("leaf_ids") or []:
+                                    gnode = sg.g_by_leaf.get(str(glid))
+                                    if gnode is not None:
+                                        gnode.attrib["opacity"] = "0.00"
+
+            applied_log.append(
+                {
+                    "op": kind,
+                    "scale_id": chosen_scale.get("scale_id") if chosen_scale else None,
+                    "n_labels": n_direct_labels,
+                    "labeled_groups": labeled_domains,
+                    "align_rail": align_rail,
+                    "hide_redundant_guide": hide_guide,
+                }
+            )
 
         elif kind in ("annotate_entities", "annotate_outliers", "add_callout"):
             if kind == "annotate_outliers":
@@ -1176,7 +1910,8 @@ def compile_view(
                     applied_log.append({"op": kind, "panel_id": pid, "inset_bbox_pt": [round(ix0, 1), round(iy0, 1), round(ix0 + iw, 1), round(iy0 + ih, 1)]})
 
         elif kind == "avoid_label_collisions":
-            res_col = _solve_label_collisions(sg)
+            col_mode = str(op.get("mode") or "radial").lower()
+            res_col = _solve_label_collisions(sg, mode=col_mode)
             applied_log.append(res_col)
 
         else:

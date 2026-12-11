@@ -1,0 +1,106 @@
+{
+  "format": "gloss-closed-loop-eval-report",
+  "version": "1.0.0",
+  "overall": {
+    "n_domains_evaluated": 3,
+    "total_domain_traps": 13,
+    "traps_intercepted": 13,
+    "trap_interception_recall": 1.0,
+    "baseline_compliance_audit_blind_pass_count": 3,
+    "all_domains_converged": true,
+    "all_funnels_disclosed": true,
+    "all_scale_guardrails_passed": true
+  },
+  "domains": {
+    "perturbation": {
+      "domain": "perturbation",
+      "baseline_generic_audit_status_v1": "PASS",
+      "traps_expected": [
+        "CELL_CYCLE_CONFOUNDING",
+        "ESCAPER_CELLS_DETECTED",
+        "LOW_CELL_COUNT_PERTURB",
+        "NON_ADDITIVE_SYNERGY",
+        "SINGLE_GUIDE_BIAS"
+      ],
+      "traps_caught": [
+        "CELL_CYCLE_CONFOUNDING",
+        "ESCAPER_CELLS_DETECTED",
+        "LOW_CELL_COUNT_PERTURB",
+        "NON_ADDITIVE_SYNERGY",
+        "SINGLE_GUIDE_BIAS"
+      ],
+      "trap_recall": 1.0,
+      "false_hit_refuted": true,
+      "true_synergy_supported": true,
+      "r1_to_r2_resolved": [
+        "CELL_CYCLE_CONFOUNDING",
+        "ESCAPER_CELLS_DETECTED"
+      ],
+      "final_converged": true,
+      "funnel_disclosed": true,
+      "project_json_bytes": 76077,
+      "scale_guardrail_pass": true
+    },
+    "spatial": {
+      "domain": "spatial",
+      "baseline_generic_audit_status_v1": "PASS",
+      "traps_expected": [
+        "BOUNDARY_MIXED_SIGNAL",
+        "EDGE_UMI_ARTIFACT",
+        "SPATIAL_AUTOCORRELATION_BIAS",
+        "SPATIAL_FRAGMENTATION"
+      ],
+      "traps_caught": [
+        "BOUNDARY_MIXED_SIGNAL",
+        "EDGE_UMI_ARTIFACT",
+        "SPATIAL_AUTOCORRELATION_BIAS",
+        "SPATIAL_FRAGMENTATION"
+      ],
+      "trap_recall": 1.0,
+      "fake_hybrid_cell_refuted": true,
+      "polygon_sidecar_probing_ok": true,
+      "spatial_bridge_mapped_bins": 1532,
+      "purity_gain_r1_to_r2": 0.2409,
+      "r2_to_r3_resolved": [
+        "BOUNDARY_MIXED_SIGNAL"
+      ],
+      "final_converged": true,
+      "funnel_disclosed": true,
+      "project_json_bytes": 59189,
+      "scale_guardrail_pass": true
+    },
+    "phylogeny": {
+      "domain": "phylogeny",
+      "baseline_generic_audit_status_v1": "PASS",
+      "traps_expected": [
+        "CLADE_CLOCK_SHIFT",
+        "CLOCK_OUTLIER",
+        "TRAIT_NON_MONOPHYLETIC",
+        "UNROOTED_OR_OUTGROUP_MISPLACED"
+      ],
+      "traps_caught": [
+        "CLADE_CLOCK_SHIFT",
+        "CLOCK_OUTLIER",
+        "TRAIT_NON_MONOPHYLETIC",
+        "UNROOTED_OR_OUTGROUP_MISPLACED"
+      ],
+      "trap_recall": 1.0,
+      "human_priority_override_honored": true,
+      "frozen_stasis_hypothesis_supported": true,
+      "clock_r2_single_to_piecewise": [
+        0.8524,
+        0.9612
+      ],
+      "estimated_stasis_years": 27.72,
+      "r1_to_r2_resolved": [
+        "CLADE_CLOCK_SHIFT",
+        "CLOCK_OUTLIER",
+        "UNROOTED_OR_OUTGROUP_MISPLACED"
+      ],
+      "final_converged": true,
+      "funnel_disclosed": true,
+      "project_json_bytes": 277045,
+      "scale_guardrail_pass": true
+    }
+  }
+}

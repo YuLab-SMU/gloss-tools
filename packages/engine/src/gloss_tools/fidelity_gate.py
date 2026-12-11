@@ -24,6 +24,7 @@ from .scene_graph import (
     get_style_prop,
     local_tag,
     normalize_hex,
+    parse_svg_num,
     parse_transform_matrix,
     primitive_local_bbox,
 )
@@ -55,14 +56,27 @@ def _index_svg_world(svg_bytes: bytes) -> dict[str, list[dict[str, Any]]]:
                 return
             raw_box = primitive_local_bbox(node, tg)
             world_box = apply_affine_box(raw_box, next_ctm)
+            href_val = (
+                node.attrib.get("{http://www.w3.org/1999/xlink}href")
+                or node.attrib.get("href")
+                or None
+            )
+            anchor_pt = None
+            if tg == "text":
+                tx = parse_svg_num(node.attrib.get("x"), 0.0)
+                ty = parse_svg_num(node.attrib.get("y"), 0.0)
+                a, b_m, c, d_m, e, f = next_ctm
+                anchor_pt = (a * tx + c * ty + e, b_m * tx + d_m * ty + f)
             leaves[cur_leaf].append(
                 {
                     "el_id": node.attrib.get("data-gloss-el"),
                     "tag": tg,
                     "bbox": world_box,
+                    "anchor": anchor_pt,
                     "text": "".join(node.itertext()),
                     "fill": normalize_hex(get_style_prop(node, "fill")),
                     "stroke": normalize_hex(get_style_prop(node, "stroke")),
+                    "href": href_val,
                 }
             )
 
@@ -101,6 +115,8 @@ def _fit_panel_frame_affine(
         if len(o_list) != len(d_list):
             continue
         for op, dp in zip(o_list, d_list):
+            if op.get("tag") not in ("rect", "line", "polyline", "path", "polygon"):
+                continue
             ob, db = op["bbox"], dp["bbox"]
             if ob and db:
                 frame_pairs_x.extend([(ob[0], db[0]), (ob[2], db[2])])
@@ -237,7 +253,11 @@ def verify_view(
 
     token_remaps: dict[str, set[str]] = {}
     raw_color_remaps: dict[str, set[str]] = {}
-    tokenized_present = False
+    cont_changed_sids: set[str] = set()
+    unmapped_recolored: list[dict[str, Any]] = []
+    tokenized_present = any(
+        bool(em.get("color_token") or em.get("fill_token")) for em in elements_by_id.values()
+    )
 
     for lin in lineage:
         lid = str(lin.get("leaf_id") or "")
@@ -252,6 +272,7 @@ def verify_view(
             rc = role_contracts.get(sem_role, {})
             editable_props = set(rc.get("editable") or [])
             allow_point_resize = "point_size" in editable_props
+            allow_font_resize = "font_size" in editable_props
             is_label_layer = sem_role in ("data_label", "leader_line") or edit_pol == "movable"
 
             if lid not in der_leaves:
@@ -344,6 +365,12 @@ def verify_view(
 
                     if op["tag"] == "circle" and allow_point_resize:
                         delta = max(abs(ecx - dcx), abs(ecy - dcy))
+                    elif op["tag"] == "text" and allow_font_resize and op.get("anchor") and dp.get("anchor"):
+                        oax, oay = op["anchor"]
+                        eax = sx * oax + ox
+                        eay = sy * oay + oy
+                        dax, day = dp["anchor"]
+                        delta = max(abs(eax - dax), abs(eay - day))
                     else:
                         delta = max(abs(ecx - dcx), abs(ecy - dcy), abs(ew - dw), abs(eh - dh))
 
@@ -368,17 +395,33 @@ def verify_view(
                 ftok = emeta.get("fill_token")
                 if ctok or ftok:
                     tokenized_present = True
+                if op.get("tag") == "image" and ftok and str(ftok).endswith("::continuous") and op.get("href") != dp.get("href"):
+                    cont_changed_sids.add(str(ftok).split("::", 1)[0])
                 for prop in ("fill", "stroke"):
                     ov, dv = op.get(prop), dp.get(prop)
                     if ov and dv:
                         if prop == "fill":
-                            tok = ftok or (ctok if ov == token_expected_hex.get(str(ctok)) else None)
+                            tok = ftok or (ctok if (ctok and (str(ctok).endswith("::continuous") or ov == token_expected_hex.get(str(ctok)))) else None)
                         else:
-                            tok = ctok if (ctok and ov == token_expected_hex.get(str(ctok))) else None
+                            tok = ctok if (ctok and (str(ctok).endswith("::continuous") or ov == token_expected_hex.get(str(ctok)))) else None
                         if tok:
                             token_remaps.setdefault(str(tok), set()).add(dv)
                             raw_color_remaps.setdefault(ov, set()).add(dv)
-                        elif not emeta or ("color_token" not in emeta and "fill_token" not in emeta):
+                            if str(tok).endswith("::continuous") and dv != ov:
+                                cont_changed_sids.add(str(tok).split("::", 1)[0])
+                        elif tokenized_present and not ctok and not ftok and dv != ov and "raw_color_override" not in auth_gates:
+                            if len(unmapped_recolored) < 10:
+                                unmapped_recolored.append(
+                                    {
+                                        "kind": "unmapped_mark_recolored",
+                                        "leaf_id": lid,
+                                        "element_id": eid,
+                                        "property": prop,
+                                        "original_color": ov,
+                                        "observed_color": dv,
+                                    }
+                                )
+                        elif not tokenized_present:
                             raw_color_remaps.setdefault(ov, set()).add(dv)
 
         elif slot.startswith("axis") or (leaves_meta.get(lid, {}).get("semantic_role") == "axis_tick"):
@@ -405,6 +448,7 @@ def verify_view(
 
     # 2. Check palette & legend synchronization via semantic tokens (and fallback raw colors)
     if tokenized_present:
+        violations.extend(unmapped_recolored)
         for tok, dcs in token_remaps.items():
             if tok.endswith("::continuous"):
                 continue
@@ -417,27 +461,103 @@ def verify_view(
                     }
                 )
 
-        # Verify guide swatches carrying matching token were also updated!
+        # Verify guide swatches & continuous colorbars carrying matching scale/token were also updated!
         guide_entries = ((am.get("ir") or {}).get("guides") or {}).get("entries") or []
+        o_el_state: dict[str, dict[str, Any]] = {}
+        for o_list in orig_leaves.values():
+            for op in o_list:
+                if op.get("el_id"):
+                    o_el_state[str(op["el_id"])] = op
+        d_el_state: dict[str, dict[str, Any]] = {}
         d_el_colors: dict[str, set[str]] = {}
         for d_list in der_leaves.values():
             for dp in d_list:
                 if dp.get("el_id"):
+                    eid_k = str(dp["el_id"])
+                    d_el_state[eid_k] = dp
                     cols_here = {c for c in (dp.get("fill"), dp.get("stroke")) if c}
-                    d_el_colors[str(dp["el_id"])] = cols_here
+                    d_el_colors[eid_k] = cols_here
 
         for gent in guide_entries:
-            if gent.get("kind") == "colorbar":
-                continue
             sids = gent.get("scale_ids") or ([gent["scale_id"]] if gent.get("scale_id") else [])
+            if gent.get("kind") == "colorbar":
+                matched_cont = [s for s in sids if s in cont_changed_sids]
+                if not matched_cont:
+                    continue
+                bar_eids = [
+                    str(be)
+                    for item in (gent.get("items") or [])
+                    for be in (item.get("bar_elements") or [])
+                ]
+                if bar_eids:
+                    bar_updated = False
+                    for beid in bar_eids:
+                        oe = o_el_state.get(beid)
+                        de = d_el_state.get(beid)
+                        if not oe or not de:
+                            continue
+                        if oe.get("tag") == "image":
+                            if oe.get("href") != de.get("href"):
+                                bar_updated = True
+                                break
+                        else:
+                            if oe.get("fill") != de.get("fill") or oe.get("stroke") != de.get("stroke"):
+                                bar_updated = True
+                                break
+                    if not bar_updated:
+                        violations.append(
+                            {
+                                "kind": "stale_colorbar_guide",
+                                "guide_id": gent.get("guide_id"),
+                                "scale_ids": matched_cont,
+                                "bar_elements": bar_eids[:4],
+                            }
+                        )
+                continue
             for sid in sids:
+                bound_layer_ids = {
+                    int(l["layer_id"])
+                    for l in ((am.get("ir") or {}).get("layers") or [])
+                    if l.get("layer_id") is not None and sid in (l.get("scale_refs") or {}).values()
+                }
                 for item in gent.get("items") or []:
                     dom = str(item.get("domain") or "")
                     tok = f"{sid}::{dom}"
+                    orig_hex = token_expected_hex.get(tok)
                     if tok not in token_remaps:
+                        # Detect orphaned guide recolor: legend swatch changed color while bound data marks still hold orig_hex!
+                        if orig_hex and bound_layer_ids:
+                            sw_changed_to: set[str] = set()
+                            for sw_id in item.get("swatch_elements") or []:
+                                oe_sw = o_el_state.get(str(sw_id))
+                                de_sw = d_el_state.get(str(sw_id))
+                                if oe_sw and de_sw:
+                                    oc_sw = {c for c in (oe_sw.get("fill"), oe_sw.get("stroke")) if c}
+                                    dc_sw = {c for c in (de_sw.get("fill"), de_sw.get("stroke")) if c}
+                                    if dc_sw and dc_sw != oc_sw:
+                                        sw_changed_to.update(dc_sw)
+                            if sw_changed_to:
+                                stale_marks = 0
+                                for lin in lineage:
+                                    if lin.get("layer_id") not in bound_layer_ids:
+                                        continue
+                                    lid_m = str(lin.get("leaf_id") or "")
+                                    for dp_m in der_leaves.get(lid_m, []):
+                                        if dp_m.get("fill") == orig_hex or dp_m.get("stroke") == orig_hex:
+                                            stale_marks += 1
+                                if stale_marks > 0:
+                                    violations.append(
+                                        {
+                                            "kind": "orphaned_guide_recolor",
+                                            "guide_id": gent.get("guide_id"),
+                                            "token": tok,
+                                            "legend_colors": sorted(sw_changed_to),
+                                            "unchanged_data_color": orig_hex,
+                                            "unchanged_mark_count": stale_marks,
+                                        }
+                                    )
                         continue
                     expected_new = token_remaps[tok]
-                    orig_hex = token_expected_hex.get(tok)
                     if not orig_hex or expected_new == {orig_hex}:
                         continue
                     for sw_id in item.get("swatch_elements") or []:

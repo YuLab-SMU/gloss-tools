@@ -29,8 +29,10 @@
       c.workspace.canvas_edits = cloneJson(c.editDoc);
       var packed = packArtBundle(c.artifacts);
       if (state.envelope.project_crystals && state.envelope.project_crystals[fid]) {
-        state.envelope.project_crystals[fid].artifacts = packed;
-        state.envelope.project_crystals[fid].workspace = c.workspace;
+        if (!state.envelope.project_crystals[fid].$ref_primary) {
+          state.envelope.project_crystals[fid].artifacts = packed;
+          state.envelope.project_crystals[fid].workspace = c.workspace;
+        }
       }
       if (fid === state.envelope.primary_figure_id) {
         state.envelope.artifacts = packed;
@@ -39,7 +41,9 @@
     });
     state.envelope.project_artifacts = packArtBundle(state.projectArtifacts);
     var pEl = document.getElementById("gloss-crystal-payload");
-    if (pEl) pEl.textContent = JSON.stringify(state.envelope).replace(/<\/script/gi, "<\\/script");
+    if (pEl && pEl.getAttribute("type") !== "application/gloss+gzip-base64") {
+      pEl.textContent = JSON.stringify(state.envelope).replace(/<\/script/gi, "<\\/script");
+    }
   }
 
   function renderTopbar() {
@@ -100,24 +104,101 @@
         trustLbl.textContent = "核验告警";
       } else if (gate === "WARN") {
         var xr = crys.dropXray || {};
-        if (xr.n_unique_layer_drops > 0) trustLbl.textContent = "丢行提示 · " + xr.n_unique_layer_drops + " 项";
+        if (xr.n_unique_layer_drops > 0) trustLbl.textContent = "越界提示 · " + xr.n_unique_layer_drops + " 项";
         else if (xr.n_upstream && xr.n_plot_input && xr.n_upstream_excluded > 0) trustLbl.textContent = "筛选提示 · " + xr.n_upstream + "→" + xr.n_plot_input;
-        else trustLbl.textContent = "数据提示";
+        else trustLbl.textContent = "展示提示";
       } else {
-        trustLbl.textContent = "数据锁定 · Δ=" + getActiveReceiptDelta(crys) + "pt";
+        trustLbl.textContent = "绘图未篡改";
       }
+    }
+
+    var modeBtn = document.getElementById("btn-ui-mode");
+    if (modeBtn) {
+      var isEdit = state.uiMode === "edit";
+      modeBtn.textContent = isEdit ? "编辑排版" : "审阅模式";
+      modeBtn.classList.toggle("active", isEdit);
+    }
+
+    var fsBtn = document.getElementById("btn-focus-fullscreen");
+    if (fsBtn) {
+      var isFs = !state.dockOpen && !state.drawerOpen;
+      fsBtn.textContent = isFs ? "退出全屏" : "专注看图";
+      fsBtn.classList.toggle("ink", isFs);
     }
 
     var dockBtn = document.getElementById("btn-toggle-dock");
     if (dockBtn) dockBtn.classList.toggle("active", state.dockOpen);
+
+    // Pluggable Surface Switcher (shown cleanly when multi-figure or living spec provides plate/story/graph views)
+    var surfSw = document.getElementById("surface-switch");
+    if (surfSw) {
+      var lspec = getActiveLivingSpec();
+      var hasGraph = Boolean(state.figureOrder.length > 1 && state.envelope && state.envelope.semantic_graph);
+      var hasRichSurf = state.figureOrder.length > 1 || Boolean(lspec && lspec.surface && (lspec.surface.legend || (lspec.surface.steps && lspec.surface.steps.length)));
+      surfSw.style.display = hasRichSurf ? "inline-flex" : "none";
+      surfSw.querySelectorAll("[data-surface]").forEach(function (sb) {
+        var sid = sb.getAttribute("data-surface");
+        if (sid === "figure-graph") sb.style.display = hasGraph ? "inline-flex" : "none";
+        sb.classList.toggle("active", state.activeSurface === sid);
+        if (!sb._surfWired) {
+          sb._surfWired = true;
+          sb.addEventListener("click", function () { setActiveSurface(sid); });
+        }
+      });
+      if (hasRichSurf) {
+        var activeSb = surfSw.querySelector('.surf-btn.active');
+        if (activeSb) {
+          requestAnimationFrame(function () {
+            GlossMotion.syncSlidingIndicator(surfSw, activeSb, "sliding-thumb");
+          });
+        }
+      }
+    }
+    var isWb = state.activeSurface === "workbench";
+    if (modeBtn) modeBtn.style.display = isWb ? "inline-flex" : "none";
+    if (fsBtn) fsBtn.style.display = isWb ? "inline-flex" : "none";
+    if (dockBtn) dockBtn.style.display = isWb ? "inline-flex" : "none";
+    renderOfflineReviewBar();
+  }
+
+  function renderOfflineReviewBar() {
+    var bar = document.getElementById("offline-review-bar");
+    var txt = document.getElementById("orb-text");
+    if (!bar || !txt) return;
+    var openList = getOpenCommentsSummary();
+    var show = !state.liveServer && (state.hasUnsavedOfflineComments || openList.length > 0);
+    bar.style.display = show ? "flex" : "none";
+    if (!show) return;
+    var totalC = 0;
+    state.figureOrder.forEach(function (fid) { totalC += getCommentsForCrystal(state.crystals[fid]).length; });
+    var nShow = openList.length || totalC;
+    txt.textContent = state.hasUnsavedOfflineComments
+      ? ("您有 " + nShow + " 条离线批注暂存在浏览器本地（静态网页无法直接写入磁盘，请导出 2 KB 回执或复制意见发给作者/AI）")
+      : ("当前有 " + openList.length + " 条待处理离线审阅批注（可随时导出 2 KB 回执或复制意见发给作者/AI）");
+    var bCopy = document.getElementById("btn-orb-copy");
+    var bExp = document.getElementById("btn-orb-export");
+    var bDock = document.getElementById("btn-orb-open-dock");
+    if (bCopy && !bCopy._wired) { bCopy._wired = true; bCopy.addEventListener("click", function () { GlossMotion.withButtonLoading(bCopy, copyReviewMarkdown); }); }
+    if (bExp && !bExp._wired) { bExp._wired = true; bExp.addEventListener("click", function () { GlossMotion.withButtonLoading(bExp, downloadReviewReceiptJson); }); }
+    if (bDock && !bDock._wired) {
+      bDock._wired = true;
+      bDock.addEventListener("click", function () {
+        state.dockOpen = true;
+        state.dockTab = "comments";
+        setActiveSurface("workbench");
+      });
+    }
   }
 
   function renderAll() {
     renderTopbar();
-    renderStage();
-    renderDrawerSlot();
-    renderOverlaySlot();
-    renderDock();
+    renderActiveSurface();
+    if (state.activeSurface === "workbench") {
+      renderStage();
+      renderDrawerSlot();
+      renderOverlaySlot();
+      renderDock();
+    }
   }
 
   function closeAllMenus() {
@@ -164,7 +245,7 @@
     });
     if (artHits.length) {
       groups.push({
-        label: "持久化产物 (Artifacts)",
+        label: "交互工具与附件",
         items: artHits.slice(0, 8).map(function (a) {
           return {
             title: a.title || a.artifact_id,
@@ -183,12 +264,12 @@
     // 3. Contract-signed Views (.gloss.view) on active figure
     var actCrys = getActiveCrystal();
     if (actCrys && actCrys.views) {
-      var viewEntries = [{ id: "__original__", title: "原始源图 (original)" }].concat(
-        Object.keys(actCrys.views).map(function (vid) { return { id: vid, title: vid }; })
-      ).filter(function (v) { return !q || (v.id + " " + v.title + " view 视图").toLowerCase().indexOf(q) >= 0; });
+      var viewEntries = [{ id: "__original__", title: "原图 (original)" }].concat(
+        Object.keys(actCrys.views).map(function (vid) { return { id: vid, title: humanizeViewName(vid) + " (" + vid + ")" }; })
+      ).filter(function (v) { return !q || (v.id + " " + v.title + " view 版本").toLowerCase().indexOf(q) >= 0; });
       if (viewEntries.length > 1 || (q && viewEntries.length)) {
         groups.push({
-          label: "受契约签核视图 (.gloss.view)",
+          label: "排版与配色版本",
           items: viewEntries.slice(0, 6).map(function (v) {
             return {
               title: v.title,
@@ -207,7 +288,7 @@
     });
     if (figHits.length) {
       groups.push({
-        label: "图表对象 (.gloss)",
+        label: "课题图表",
         items: figHits.slice(0, 8).map(function (fid) {
           var c = state.crystals[fid];
           return { title: getLiveDisplayName(c), meta: fid, run: function () { setActiveFigure(fid, false); } };
@@ -374,26 +455,231 @@
     });
   }
 
+  function _encodeEnvelopeHtml(envObj, filename, toastMsg) {
+    var jsonStr = JSON.stringify(envObj);
+    function finishWithTag(tagAttr, payloadStr) {
+      var cloneRoot = document.documentElement.cloneNode(true);
+      var pNode = cloneRoot.querySelector("#gloss-crystal-payload");
+      if (pNode) {
+        pNode.setAttribute("type", tagAttr);
+        pNode.textContent = payloadStr;
+      }
+      var docHtml = "<!DOCTYPE html>\n" + cloneRoot.outerHTML;
+      triggerDownload(new Blob([docHtml], { type: "text/html;charset=utf-8" }), filename);
+      showToast(toastMsg);
+    }
+    if (typeof CompressionStream !== "undefined") {
+      try {
+        var enc = new TextEncoder().encode(jsonStr);
+        var cs = new CompressionStream("gzip");
+        var writer = cs.writable.getWriter();
+        writer.write(enc);
+        writer.close();
+        new Response(cs.readable).arrayBuffer().then(function (buf) {
+          var bytes = new Uint8Array(buf);
+          var bin = "";
+          for (var i = 0; i < bytes.length; i += 8192) {
+            bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+          }
+          finishWithTag("application/gloss+gzip-base64", btoa(bin));
+        }).catch(function () {
+          finishWithTag("application/gloss+json", jsonStr.replace(/<\/script/gi, "<\\/script"));
+        });
+        return;
+      } catch (e) {}
+    }
+    finishWithTag("application/gloss+json", jsonStr.replace(/<\/script/gi, "<\\/script"));
+  }
+
   function downloadLivingHtml() {
     var crys = getActiveCrystal();
     if (!crys) return;
     syncEnvelopeFromState();
-    var docHtml = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
-    triggerDownload(new Blob([docHtml], { type: "text/html;charset=utf-8" }), crys.figure_id + ".gloss.html");
-    showToast("已导出离线交互图 (.gloss.html)");
+    state.hasUnsavedOfflineComments = false;
+    _encodeEnvelopeHtml(state.envelope, crys.figure_id + ".gloss.html", "已导出压缩版全课题离线交互包 (.gloss.html)");
   }
 
-  /* ===== LOCAL .gloss/ FOLDER & .gloss.html DROP-IN LOADER ===== */
+  function downloadSingleFigureHtml() {
+    var crys = getActiveCrystal();
+    if (!crys || !state.envelope) return;
+    syncEnvelopeFromState();
+    var fid = crys.figure_id;
+    var rawPcs = (state.envelope.project_crystals && state.envelope.project_crystals[fid]) || {};
+    var singleEntry = rawPcs.$ref_primary ? state.envelope : rawPcs;
+    var slimEnv = {
+      format: "gloss-living-crystal",
+      exported_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+      primary_figure_id: fid,
+      capture_id: crys.capture_id,
+      schema_version: crys.schema_version,
+      bundle_files: singleEntry.bundle_files || state.envelope.bundle_files || {},
+      views: singleEntry.views || {},
+      artifacts: singleEntry.artifacts || { items: [], contents: {} },
+      project_artifacts: { format: "gloss-object-artifacts", version: "1.0.0", count: 0, items: [], contents: {} },
+      workspace: crys.workspace || {},
+      drop_xray: crys.dropXray || null,
+      audit_summary: crys.auditSummary || {},
+      project_slice: { trajectories: {}, lineage_edges: [], figures: [] },
+      project_crystals: {},
+      semantic_graph: null,
+    };
+    slimEnv.project_crystals[fid] = { $ref_primary: true, figure_id: fid, title: crys.displayName };
+    state.hasUnsavedOfflineComments = false;
+    _encodeEnvelopeHtml(slimEnv, fid + "_review.gloss.html", "已导出单图轻量审阅网页 (" + fid + "_review.gloss.html)");
+  }
+
+  function buildReviewReceiptPayload() {
+    var figures = {};
+    var totalCount = 0;
+    state.figureOrder.forEach(function (fid) {
+      var c = state.crystals[fid];
+      var cmts = getCommentsForCrystal(c);
+      if (cmts.length) {
+        figures[fid] = cmts;
+        totalCount += cmts.length;
+      }
+    });
+    var act = getActiveCrystal();
+    return {
+      format: "gloss-review-receipt",
+      version: "1.0.0",
+      exported_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+      primary_figure_id: act ? act.figure_id : null,
+      total_comments: totalCount,
+      figures: figures,
+    };
+  }
+
+  function downloadReviewReceiptJson() {
+    var crys = getActiveCrystal();
+    if (!crys) return;
+    var payload = buildReviewReceiptPayload();
+    if (!payload.total_comments) {
+      showToast("当前还没有审阅批注可导出");
+      return;
+    }
+    state.hasUnsavedOfflineComments = false;
+    var fname = (crys.figure_id || "project") + ".gloss-comments.json";
+    triggerDownload(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" }), fname);
+    renderOfflineReviewBar();
+    showToast("已导出轻量批注回执 (" + fname + "，共 " + payload.total_comments + " 条，可直接发回作者/AI)");
+  }
+
+  function copyReviewMarkdown() {
+    var payload = buildReviewReceiptPayload();
+    if (!payload.total_comments) {
+      showToast("当前还没有审阅批注可复制");
+      return;
+    }
+    var lines = ["# 图表审阅意见清单 (" + payload.total_comments + " 条)\n"];
+    Object.keys(payload.figures).forEach(function (fid) {
+      var c = state.crystals[fid];
+      lines.push("## " + (c ? getLiveDisplayName(c) : fid) + " (`" + fid + "`)");
+      payload.figures[fid].forEach(function (cm) {
+        var st = cm.status === "resolved" ? "已解决" : "待处理";
+        var ents = (cm.anchor && cm.anchor.entities && cm.anchor.entities.length) ? (" [" + cm.anchor.entities.join(", ") + "]") : "";
+        var firstMsg = (cm.messages && cm.messages[0] && cm.messages[0].body) || "";
+        lines.push("- **#" + cm.number + " (" + st + ")" + ents + "**：" + firstMsg);
+      });
+      lines.push("");
+    });
+    var md = lines.join("\n");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(md).catch(function () {});
+    }
+    state.hasUnsavedOfflineComments = false;
+    showToast("已复制 Markdown 格式审阅意见，可直接粘贴至微信或邮件");
+  }
+
+  function mergeReviewReceiptObject(payload) {
+    if (!payload || typeof payload !== "object") return 0;
+    if (state.liveServer) {
+      fetch("/api/comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "import", scope: "project", receipt: payload }),
+      }).then(function (r) { return r.json(); }).then(function (res) {
+        showToast("已合并审阅批注回执：新增 " + (res.added_threads || 0) + " 条，更新 " + (res.updated_threads || 0) + " 条");
+      }).catch(function () {});
+    }
+    var byFig = payload.figures || {};
+    if (!payload.figures && Array.isArray(payload.items)) {
+      var act = getActiveCrystal();
+      if (act) byFig[payload.figure_id || act.figure_id] = payload.items;
+    }
+    var merged = 0;
+    Object.keys(byFig).forEach(function (fid) {
+      var c = state.crystals[fid] || (state.figureOrder.length === 1 ? getActiveCrystal() : null);
+      if (!c) return;
+      var cur = getCommentsForCrystal(c);
+      var byId = {};
+      cur.forEach(function (x) { byId[x.comment_id] = x; });
+      (byFig[fid] || []).forEach(function (inc) {
+        if (inc.comment_id && byId[inc.comment_id]) {
+          byId[inc.comment_id].messages = inc.messages || byId[inc.comment_id].messages;
+          byId[inc.comment_id].status = inc.status || byId[inc.comment_id].status;
+          merged++;
+        } else {
+          cur.push(inc);
+          merged++;
+        }
+      });
+    });
+    syncEnvelopeFromState();
+    state.dockTab = "comments";
+    renderAll();
+    return merged;
+  }
+
+  function _decodePayloadScriptTag(typeAttr, rawText) {
+    var trimmed = String(rawText || "").trim();
+    if (!trimmed) return Promise.resolve(null);
+    var isGz = (typeAttr && typeAttr.toLowerCase().indexOf("gzip") >= 0) || trimmed.charAt(0) !== "{";
+    if (!isGz) {
+      return Promise.resolve(JSON.parse(trimmed));
+    }
+    if (typeof DecompressionStream === "undefined") {
+      return Promise.reject(new Error("Browser lacks DecompressionStream('gzip')"));
+    }
+    var bin = atob(trimmed.replace(/\s+/g, ""));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    var ds = new DecompressionStream("gzip");
+    var writer = ds.writable.getWriter();
+    writer.write(bytes);
+    writer.close();
+    return new Response(ds.readable).text().then(function (jsonTxt) { return JSON.parse(jsonTxt); });
+  }
+
+  /* ===== LOCAL .gloss/ FOLDER, .gloss.html & .gloss-comments.json DROP-IN LOADER ===== */
   function importLocalFiles(fileList) {
     var files = Array.prototype.slice.call(fileList || []);
     if (!files.length) return;
+    if (files.length === 1 && /\.json$/i.test(files[0].name)) {
+      files[0].text().then(function (txt) {
+        try {
+          var obj = JSON.parse(txt);
+          if (obj && (obj.format === "gloss-review-receipt" || obj.format === "gloss-spatial-comments" || obj.figures || obj.items)) {
+            var cnt = mergeReviewReceiptObject(obj);
+            showToast("已导入审阅批注回执 (" + cnt + " 条批注)");
+            return;
+          }
+        } catch (e) {}
+        showToast("无法识别的 JSON 文件（支持导入 .gloss-comments.json 批注回执）");
+      });
+      return;
+    }
     if (files.length === 1 && /\.html?$/i.test(files[0].name)) {
       files[0].text().then(function (txt) {
-        var m = txt.match(/<script[^>]*id=["']gloss-crystal-payload["'][^>]*>([\s\S]*?)<\/script>/i);
-        if (!m) { showToast("该 HTML 未包含 gloss-crystal-payload"); return; }
-        hydrateEnvelope(JSON.parse(m[1].trim()));
-        renderAll();
-        showToast("已载入离线交互图：" + files[0].name);
+        var m = txt.match(/<script([^>]*)id=["']gloss-crystal-payload["']([^>]*)>([\s\S]*?)<\/script>/i);
+        if (!m) { showToast("该 HTML 未包含交互图表数据"); return; }
+        var attrs = (m[1] || "") + " " + (m[2] || "");
+        _decodePayloadScriptTag(attrs, m[3]).then(function (envObj) {
+          if (!envObj) return;
+          hydrateEnvelope(envObj);
+          renderAll();
+          showToast("已载入离线交互图：" + files[0].name);
+        });
       });
       return;
     }
@@ -469,10 +755,10 @@
     var tdr = document.getElementById("btn-toggle-drawer"); if (tdr) tdr.innerHTML = ico("panelBottom");
     var th = document.getElementById("btn-theme"); if (th) th.innerHTML = ico("moon");
     var mc = document.getElementById("btn-modal-close"); if (mc) mc.innerHTML = ico("close");
-    var bcm = document.getElementById("btn-tool-comment"); if (bcm) bcm.innerHTML = ico("comment", "sm");
-    var bb = document.getElementById("btn-tool-brush"); if (bb) bb.innerHTML = ico("boxSelect", "sm");
-    var bc = document.getElementById("btn-tool-callout"); if (bc) bc.innerHTML = ico("pin", "sm");
-    var bx = document.getElementById("btn-tool-xray"); if (bx) bx.innerHTML = ico("eye", "sm");
+    var bcm = document.getElementById("btn-tool-comment"); if (bcm) bcm.innerHTML = ico("comment", "sm") + "<span>批注</span>";
+    var bb = document.getElementById("btn-tool-brush"); if (bb) bb.innerHTML = ico("boxSelect", "sm") + "<span>框选</span>";
+    var bc = document.getElementById("btn-tool-callout"); if (bc) bc.innerHTML = ico("pin", "sm") + "<span>标注</span>";
+    var bx = document.getElementById("btn-tool-xray"); if (bx) bx.innerHTML = ico("eye", "sm") + "<span>越界点</span>";
     var bp = document.getElementById("btn-toggle-pins"); if (bp) bp.innerHTML = ico("check", "sm");
     var bu = document.getElementById("btn-undo"); if (bu) bu.innerHTML = ico("undo", "sm");
     var br = document.getElementById("btn-redo"); if (br) br.innerHTML = ico("redo", "sm");
@@ -517,6 +803,37 @@
     document.getElementById("btn-cmd-palette").addEventListener("click", openCmdPalette);
     document.getElementById("btn-trust-modal").addEventListener("click", openTrustModal);
     ex.addEventListener("click", openExportModal);
+    var uiModeBtn = document.getElementById("btn-ui-mode");
+    if (uiModeBtn) uiModeBtn.addEventListener("click", function () {
+      state._uiModeUserSet = true;
+      state.uiMode = state.uiMode === "edit" ? "review" : "edit";
+      if (state.uiMode === "edit" && !state.dockOpen) state.dockOpen = true;
+      if (state.uiMode === "edit") { state.dockTab = "inspect"; state.inspectSubTab = "selection"; }
+      renderAll();
+      showToast(state.uiMode === "edit" ? "已切换至「编辑排版模式」（可拖拽微调标签或一键避让）" : "已切换至简洁「审阅看图模式」");
+    });
+    var fsFocusBtn = document.getElementById("btn-focus-fullscreen");
+    if (fsFocusBtn) fsFocusBtn.addEventListener("click", function () {
+      var anyOpen = state.dockOpen || state.drawerOpen;
+      if (anyOpen) {
+        state._prevDockBeforeFs = state.dockOpen;
+        state._prevDrawerBeforeFs = state.drawerOpen;
+        state.dockOpen = false;
+        state.drawerOpen = false;
+      } else {
+        state.dockOpen = state._prevDockBeforeFs !== false;
+        state.drawerOpen = Boolean(state._prevDrawerBeforeFs);
+      }
+      renderAll();
+    });
+    var inpRev = document.getElementById("inp-review-import");
+    if (inpRev) inpRev.addEventListener("change", function () { importLocalFiles(inpRev.files); inpRev.value = ""; });
+    window.addEventListener("beforeunload", function (ev) {
+      if (!state.liveServer && state.hasUnsavedOfflineComments) {
+        ev.preventDefault();
+        ev.returnValue = "您有尚未导出回传的离线审阅批注，确定离开吗？";
+      }
+    });
     td.addEventListener("click", function () { state.dockOpen = !state.dockOpen; renderDock(); renderTopbar(); renderStage(); });
     tdr.addEventListener("click", function () { state.drawerOpen = !state.drawerOpen; state._drawerUserToggled = true; renderDrawerSlot(); renderStage(); });
     th.addEventListener("click", function () {
@@ -688,14 +1005,19 @@
     wireShellEvents();
     var pEl = document.getElementById("gloss-crystal-payload");
     if (pEl && pEl.textContent && pEl.textContent.trim()) {
-      try {
-        hydrateEnvelope(JSON.parse(pEl.textContent));
-        renderAll();
-        connectLiveSse();
-        return;
-      } catch (e) {
-        console.error("Failed to parse gloss crystal payload:", e);
-      }
+      _decodePayloadScriptTag(pEl.getAttribute("type") || "", pEl.textContent)
+        .then(function (envObj) {
+          if (envObj) {
+            hydrateEnvelope(envObj);
+            renderAll();
+            connectLiveSse();
+          }
+        })
+        .catch(function (e) {
+          console.error("Failed to parse gloss crystal payload:", e);
+          renderAll();
+        });
+      return;
     }
     renderAll();
   }

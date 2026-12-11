@@ -481,11 +481,20 @@ class SemanticSceneGraph:
                     if not loaded:
                         continue
                     _, rows = loaded
+                    delim = bind.get("delimiter")
                     for r in rows:
                         val = (r.get(col) or "").strip()
                         rid_s = r.get("_row_id", "")
-                        if val in wanted and rid_s.isdigit():
+                        if not rid_s.isdigit():
+                            continue
+                        if val in wanted:
                             raw_hits_by_table.setdefault(tid, {})[int(rid_s)] = val
+                        elif delim and delim in val:
+                            for part in val.split(str(delim)):
+                                p_clean = part.strip()
+                                if p_clean in wanted:
+                                    raw_hits_by_table.setdefault(tid, {})[int(rid_s)] = p_clean
+                                    break
                 elif axis == "col":
                     mcols = self.bundle.matrix_colnames(tid)
                     for idx, cname in enumerate(mcols, start=1):
@@ -592,5 +601,117 @@ class SemanticSceneGraph:
                                     ],
                                 }
                             )
+
+        # 3. Analytical pixel projection for rasterized heatmap slices (use_raster = TRUE) via ir.orders + slice bbox_pt
+        orders = (self.bundle.asset_map.get("ir") or {}).get("orders") or {}
+        if orders:
+            body_panels = [
+                p for p in self.panel_by_id.values() if p.get("panel_role") == "heatmap_body" and p.get("bbox_pt")
+            ]
+            raster_panel_ids = {
+                str(self.lineage_by_leaf.get(str(em.get("leaf_id") or ""), {}).get("panel_id") or "")
+                for em in self.el_meta_by_id.values()
+                if em.get("tag") == "image"
+            }
+            seen_raster: set[tuple[str, str]] = set()
+            for safe_nm, ord_doc in orders.items():
+                hm_nm = str(ord_doc.get("heatmap") or safe_nm)
+                hm_pans = [p for p in body_panels if str((p.get("facet_vars") or {}).get("heatmap") or "") == hm_nm] or body_panels
+                # Row entities (e.g. genes on rasterized 240-gene heatmap)
+                for r_sl in ord_doc.get("row_order") or []:
+                    s_idx = int(r_sl.get("slice") or 1)
+                    lbls = [str(x) for x in (r_sl.get("labels") or [])]
+                    if not lbls:
+                        continue
+                    match_pans = [p for p in hm_pans if int((p.get("facet_vars") or {}).get("row_slice") or 1) == s_idx]
+                    if not match_pans:
+                        continue
+                    pan = match_pans[0]
+                    bb = [float(v) for v in pan["bbox_pt"]]
+                    if len(bb) != 4 or bb[3] <= bb[1]:
+                        continue
+                    pid = str(pan.get("panel_id") or "")
+                    is_raster_pan = pid in raster_panel_ids
+                    raster_lid = next(
+                        (lid for lid, ln in self.lineage_by_leaf.items() if ln.get("panel_id") == pid),
+                        None,
+                    )
+                    n_r = len(lbls)
+                    for pos, lbl in enumerate(lbls):
+                        if lbl in wanted and (lbl not in seen_entities or (is_raster_pan and (pid, lbl) not in seen_raster)):
+                            seen_entities.add(lbl)
+                            seen_raster.add((pid, lbl))
+                            cy = bb[1] + (pos + 0.5) / n_r * (bb[3] - bb[1])
+                            cx = 0.5 * (bb[0] + bb[2])
+                            anchors.append(
+                                {
+                                    "entity": lbl,
+                                    "panel_id": pid,
+                                    "leaf_id": raster_lid,
+                                    "element_id": None,
+                                    "resolution": "analytical_raster_row",
+                                    "anchor_pt": [round(cx, 2), round(cy, 2)],
+                                    "slice_band_pt": [round(bb[0], 2), round(bb[1] + pos / n_r * (bb[3] - bb[1]), 2), round(bb[2], 2), round(bb[1] + (pos + 1) / n_r * (bb[3] - bb[1]), 2)],
+                                }
+                            )
+                # Column entities (e.g. patients on rasterized heatmap)
+                for c_sl in ord_doc.get("column_order") or []:
+                    s_idx = int(c_sl.get("slice") or 1)
+                    lbls = [str(x) for x in (c_sl.get("labels") or [])]
+                    if not lbls:
+                        continue
+                    match_pans = [p for p in hm_pans if int((p.get("facet_vars") or {}).get("col_slice") or 1) == s_idx]
+                    if not match_pans:
+                        continue
+                    pan = match_pans[0]
+                    bb = [float(v) for v in pan["bbox_pt"]]
+                    if len(bb) != 4 or bb[2] <= bb[0]:
+                        continue
+                    pid = str(pan.get("panel_id") or "")
+                    is_raster_pan = pid in raster_panel_ids
+                    raster_lid = next(
+                        (lid for lid, ln in self.lineage_by_leaf.items() if ln.get("panel_id") == pid),
+                        None,
+                    )
+                    n_c = len(lbls)
+                    for pos, lbl in enumerate(lbls):
+                        if lbl in wanted and (lbl not in seen_entities or (is_raster_pan and (pid, lbl) not in seen_raster)):
+                            seen_entities.add(lbl)
+                            seen_raster.add((pid, lbl))
+                            cx = bb[0] + (pos + 0.5) / n_c * (bb[2] - bb[0])
+                            cy = bb[1]
+                            anchors.append(
+                                {
+                                    "entity": lbl,
+                                    "panel_id": pid,
+                                    "leaf_id": raster_lid,
+                                    "element_id": None,
+                                    "resolution": "analytical_raster_col",
+                                    "anchor_pt": [round(cx, 2), round(cy, 2)],
+                                    "slice_band_pt": [round(bb[0] + pos / n_c * (bb[2] - bb[0]), 2), round(bb[1], 2), round(bb[0] + (pos + 1) / n_c * (bb[2] - bb[0]), 2), round(bb[3], 2)],
+                                }
+                            )
+
+        # 4. Exact scene-text fallback for base/circlize/unbridged labeled diagrams (e.g. chord sector labels)
+        if len(seen_entities) < len(wanted):
+            for tx in self.bundle.texts:
+                txt = str(tx.get("text") or "").strip()
+                if txt in wanted and txt not in seen_entities:
+                    eid = tx.get("element_id")
+                    em = self.el_meta_by_id.get(str(eid), {}) if eid else {}
+                    x0, y0, x1, y1 = em.get("bbox_x0"), em.get("bbox_y0"), em.get("bbox_x1"), em.get("bbox_y1")
+                    if None not in (x0, y0, x1, y1):
+                        seen_entities.add(txt)
+                        lid = str(tx.get("leaf_id") or em.get("leaf_id") or "")
+                        anchors.append(
+                            {
+                                "entity": txt,
+                                "panel_id": self.lineage_by_leaf.get(lid, {}).get("panel_id"),
+                                "leaf_id": lid or None,
+                                "element_id": str(eid) if eid else None,
+                                "resolution": "scene_text_anchor",
+                                "anchor_pt": [round(0.5 * (float(x0) + float(x1)), 2), round(0.5 * (float(y0) + float(y1)), 2)],
+                            }
+                        )
 
         return anchors

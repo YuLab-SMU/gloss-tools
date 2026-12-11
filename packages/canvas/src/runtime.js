@@ -37,6 +37,8 @@
       hypotheses: ws.hypotheses || [],
       decisions: ws.decisions || [],
       comments: ws.comments || [],
+      latestFeedback: ws.latest_feedback || null,
+      convergence: ws.convergence || null,
       semanticGraph: (state.envelope && state.envelope.semantic_graph) || null,
       translationActive: Boolean(crys.editDoc && crys.editDoc.translationActive),
       views: Object.keys(crys.views || {}),

@@ -28,6 +28,7 @@ DEFAULT_MIME_BY_KIND: dict[str, str] = {
     "report": "text/markdown",
     "data": "application/json",
     "spec": "application/json",
+    "living_spec": "application/vnd.gloss.living+json",
     "style": "text/css",
 }
 
@@ -35,6 +36,7 @@ DEFAULT_EXT_BY_MIME: dict[str, str] = {
     "text/html": ".html",
     "image/svg+xml": ".svg",
     "application/json": ".json",
+    "application/vnd.gloss.living+json": ".json",
     "text/markdown": ".md",
     "text/x-python": ".py",
     "text/javascript": ".js",
@@ -215,7 +217,7 @@ def put_artifact(
     eff_kind = str(kind or "widget").strip() or "widget"
     if isinstance(content, (dict, list)):
         text_content = json.dumps(content, indent=2, ensure_ascii=False) + "\n"
-        eff_mime = mime_type or "application/json"
+        eff_mime = mime_type or (DEFAULT_MIME_BY_KIND.get(eff_kind.lower()) if eff_kind.lower() == "living_spec" else "application/json")
     else:
         text_content = str(content)
         eff_mime = mime_type or _infer_mime(eff_kind, filename)
@@ -224,6 +226,31 @@ def put_artifact(
     guard_err = _check_readonly_crystal_guard(ctx)
     if guard_err:
         return guard_err
+
+    # Grammar Gate enforcement for `living_spec` artifacts (Module 07 — Fail Loudly on anti-abuse violations!)
+    grammar_validation: dict[str, Any] | None = None
+    if eff_kind.lower() == "living_spec" or eff_mime == "application/vnd.gloss.living+json":
+        from .living_grammar import LIVING_SPEC_MIME, validate_living_spec
+
+        eff_mime = LIVING_SPEC_MIME
+        gval = validate_living_spec(target_or_bundle, text_content, work_dir=work_dir)
+        if not gval["ok"]:
+            return {
+                "ok": False,
+                "gate_status": "FAIL",
+                "error_code": gval.get("error_code") or "ERR_GRAMMAR_SCHEMA_INVALID",
+                "summary": gval.get("summary") or "Living grammar validation failed.",
+                "diagnostics": gval.get("diagnostics") or [],
+                "budget_usage": gval.get("budget_usage"),
+                "retry_guidance": gval.get("retry_guidance") or "Fix grammar diagnostics and retry put_artifact.",
+            }
+        grammar_validation = {
+            "gate_status": gval["gate_status"],
+            "budget_usage": gval.get("budget_usage"),
+            "diagnostics": gval.get("diagnostics") or [],
+        }
+        if gval.get("normalized_spec"):
+            text_content = json.dumps(gval["normalized_spec"], indent=2, ensure_ascii=False) + "\n"
 
     adir: Path = ctx["artifacts_dir"]
     fdir = adir / "files"
@@ -270,14 +297,17 @@ def put_artifact(
     doc["items"] = [x for x in items if x.get("artifact_id") != aid] + [entry]
     _write_manifest(adir, doc)
 
-    return {
+    res_out: dict[str, Any] = {
         "ok": True,
-        "gate_status": "PASS",
+        "gate_status": grammar_validation["gate_status"] if grammar_validation else "PASS",
         "scope": ctx["scope"],
         "artifacts_dir": str(adir),
         "file_path": str(abs_file),
         "artifact": entry,
     }
+    if grammar_validation is not None:
+        res_out["grammar_validation"] = grammar_validation
+    return res_out
 
 
 def _lift_legacy_ai_ui_artifacts(ctx: dict[str, Any], existing_ids: set[str]) -> tuple[list[dict[str, Any]], dict[str, str]]:
@@ -531,6 +561,7 @@ def inspect_space(
 ) -> dict[str, Any]:
     """Return a compact progressive overview of a figure or project Gloss Object Space."""
     from .inspect import inspect_bundle
+    from .living_grammar import detect_capabilities, detect_figure_capabilities
     from .workspace import read_workspace
 
     ctx = _resolve_space_target(target_or_bundle, work_dir=work_dir)
@@ -589,6 +620,11 @@ def inspect_space(
                 }
                 for a in (arts.get("artifacts") or [])
             ],
+            "capabilities": {
+                k: v
+                for k, v in detect_figure_capabilities(b, work_dir=work_dir).items()
+                if k in ("has_trees", "has_matrix_2d", "has_funnel_or_omitted", "has_rasters_meta", "has_epistemic_work", "primary_table", "recommended_packs")
+            },
         }
 
     # Project-level Gloss Object Space overview
@@ -653,4 +689,5 @@ def inspect_space(
             }
             for a in (proj_arts.get("artifacts") or [])
         ],
+        "recommended_packs": detect_capabilities(pdir).get("recommended_packs") or [],
     }

@@ -20,11 +20,15 @@ from gloss_tools import (
     add_comment,
     add_evidence,
     audit_bundle,
+    auto_compose_living_spec,
     build_project_index,
+    compile_feedback_packet,
     compile_view,
     delete_artifact,
     delete_comment,
+    detect_capabilities,
     drive_workbench,
+    evaluate_convergence,
     export_living_unit,
     focus_decode,
     focus_locate,
@@ -34,6 +38,8 @@ from gloss_tools import (
     inspect_space,
     list_artifacts,
     list_comments,
+    list_feedback_packets,
+    list_plugins,
     list_skills,
     lookup_project_entities,
     mount_ai_ui,
@@ -47,6 +53,7 @@ from gloss_tools import (
     replay_view,
     reply_comment,
     reverify_hypothesis,
+    run_plugin_operator,
     set_comment_status,
     upsert_hypothesis,
     verify_view,
@@ -130,10 +137,11 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
         "title": "Manage Gloss Object Space Process Artifacts",
         "description": (
             "First-class Agentic persistence layer for a figure (.gloss) or project Gloss Object Space. "
-            "Use `action='space'` for a compact overview (crystal + views + work + artifacts); "
-            "`put` to save or iterate any bespoke Agent-authored artifact (interactive widget, lens, layout, script, view, note, data) "
-            "bound to source crystal hashes without mutating the read-only .gloss crystal; "
-            "`list` / `get` / `delete` to inspect, maintain, or remove persisted artifacts."
+            "Use `action='space'` for a compact overview (crystal + views + work + artifacts + capabilities); "
+            "`action='compose'` to inspect capabilities and auto-compose a baseline `gloss-living/v1` UI spec; "
+            "`put` to save or iterate persisted artifacts — when `kind='living_spec'` (preferred Grammar-First UI authoring), "
+            "automatically runs all 6 anti-abuse grammar gates (scale validity, no mark deletion, epistemic balance, living legend citation check, layout budgets) "
+            "before persisting; `list` / `get` / `delete` to inspect or maintain artifacts."
         ),
         "annotations": _MUTATING_SAFE_ANNOTATIONS,
         "inputSchema": {
@@ -141,12 +149,13 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["space", "list", "get", "put", "delete"],
+                    "enum": ["space", "compose", "list", "get", "put", "delete"],
                     "default": "list",
                 },
                 "target_path": {"type": "string", "description": "Path to a .gloss bundle (figure scope) or project directory (project scope)."},
-                "artifact_id": {"type": "string", "description": "Stable slug ID for get/put/delete (e.g. 'cohort-survival-lens')."},
-                "kind": {"type": "string", "description": "Open artifact kind (e.g. widget, lens, layout, view, script, note, data, or custom)."},
+                "artifact_id": {"type": "string", "description": "Stable slug ID for get/put/delete (e.g. 'plate-living-spec')."},
+                "kind": {"type": "string", "description": "Artifact kind: prefer `living_spec` (`gloss-living/v1` validated grammar AST) for UI/layout/interaction; `widget`, `lens`, `layout`, `script`, `view`, `note`, `data` also supported."},
+                "surface": {"type": "string", "enum": ["auto", "workbench", "manuscript-plate", "scrolly-story", "figure-graph"], "description": "Optional surface hint for action='compose'."},
                 "title": {"type": "string", "description": "Human-readable title."},
                 "summary": {"type": "string", "description": "Concise purpose of this artifact for future agents and humans."},
                 "content": {"type": "string", "description": "Text/HTML/JSON/SVG/Python/Markdown artifact content for action='put'."},
@@ -165,8 +174,8 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     },
     {
         "name": "gloss_audit",
-        "title": "Audit Figure Integrity, Funnel, Drops & Claims",
-        "description": "Run 4-Gate integrity, pre-plot funnel, silent NA/OOB row-drop, quantitative/errorbar claim, and parent lineage verification.",
+        "title": "Audit Figure Integrity, Funnel, Drops, Claims & Perceptual Honesty",
+        "description": "Run 4-Gate integrity, pre-plot funnel, silent NA/OOB row-drop, quantitative/errorbar claim, parent lineage, and optional Gate E Points-of-View perceptual & visual honesty verification.",
         "annotations": _READ_ONLY_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
@@ -175,6 +184,8 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 "claims": {"type": "array", "items": {"type": "object"}},
                 "parent_bundle": {"type": "string"},
                 "strict": {"type": "boolean", "default": False},
+                "include_perceptual": {"type": "boolean", "default": False, "description": "Include Gate E Points-of-View perceptual & visual honesty diagnostics plus recommended_view_ops."},
+                "derived_svg_path": {"type": "string", "description": "Optional compiled .gloss.view SVG path to evaluate perceptual delta against."},
             },
             "required": ["bundle_path"],
         },
@@ -251,6 +262,8 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 "element_ids": {"type": "array", "items": {"type": "string"}},
                 "tree_id": {"type": "string"},
                 "tree_node_id": {"type": "string"},
+                "mrca_entities": {"type": "array", "items": {"type": "string"}},
+                "clade_sha256": {"type": "string"},
                 "entities": {"type": "array", "items": {"type": "string"}},
                 "entity_role": {"type": "string"},
                 "note": {"type": "string"},
@@ -353,6 +366,7 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 "bundle_path": {"type": "string"},
                 "out_html_path": {"type": "string"},
                 "project_dir": {"type": "string"},
+                "surface": {"type": "string", "enum": ["workbench", "manuscript-plate", "scrolly-story", "figure-graph"], "description": "Optional default presentation surface."},
             },
             "required": ["bundle_path"],
         },
@@ -460,6 +474,38 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 "linked_views": {"type": "array", "items": {"type": "string"}},
             },
             "required": ["target_path"],
+        },
+    },
+    {
+        "name": "gloss_feedback_loop",
+        "title": "Closed-Loop Domain Feedback, Convergence & Plugin Operators",
+        "description": (
+            "Aggregated closed-loop scientific refinement tool powered by registered backend domain plugins "
+            "(perturbation, spatial, phylogeny, survival). Actions: 'list_plugins', 'compile_packet' "
+            "(diagnose model flaws + merge human canvas directives into a RefinementFeedbackPacket), "
+            "'verify_convergence' (compare parent v(k-1) vs child v(k) diagnostic metrics & funnel disclosure), "
+            "and 'run_operator' (invoke deterministic domain math operators)."
+        ),
+        "annotations": _MUTATING_SAFE_ANNOTATIONS,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["list_plugins", "compile_packet", "list_packets", "verify_convergence", "run_operator"],
+                    "description": "Closed-loop operation to execute.",
+                },
+                "bundle_path": {"type": "string", "description": "Primary .gloss bundle path (or child bundle for verify_convergence)."},
+                "parent_bundle_path": {"type": "string", "description": "Parent v(k-1) .gloss bundle path for action='verify_convergence'."},
+                "child_bundle_path": {"type": "string", "description": "Child v(k) .gloss bundle path for action='verify_convergence'."},
+                "feedback_id": {"type": "string", "description": "Optional parent FeedbackPacket ID (e.g. FB-001)."},
+                "include_comments": {"type": "boolean", "description": "Include open canvas comments in compiled packet (default true)."},
+                "save": {"type": "boolean", "description": "Persist packet/receipt into .gloss.work/ (default true)."},
+                "plugin_id": {"type": "string", "description": "Registered plugin ID for action='run_operator'."},
+                "operator": {"type": "string", "description": "Operator name for action='run_operator'."},
+                "operator_args": {"type": "object", "description": "Optional arguments dict for action='run_operator'."},
+            },
+            "required": ["action"],
         },
     },
 ]
@@ -651,6 +697,8 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
             target = args["target_path"]
             if act == "space":
                 payload = inspect_space(target)
+            elif act == "compose":
+                payload = auto_compose_living_spec(target, surface=str(args.get("surface") or "auto"))
             elif act == "list":
                 payload = list_artifacts(
                     target,
@@ -693,6 +741,8 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
                 claims=args.get("claims"),
                 parent_bundle=args.get("parent_bundle"),
                 strict=bool(args.get("strict", False)),
+                include_perceptual=bool(args.get("include_perceptual", False)),
+                derived_svg_path=args.get("derived_svg_path"),
             )
         elif name == "gloss_compile_view":
             payload = compile_view(
@@ -737,6 +787,8 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
                     element_ids=args.get("element_ids"),
                     tree_id=args.get("tree_id"),
                     tree_node_id=args.get("tree_node_id"),
+                    mrca_entities=args.get("mrca_entities"),
+                    clade_sha256=args.get("clade_sha256"),
                     note=args.get("note"),
                     save_focus_id=args.get("save_focus_id"),
                 )
@@ -796,6 +848,7 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
                 args["bundle_path"],
                 out_html_path=args.get("out_html_path"),
                 project_dir=args.get("project_dir"),
+                surface=args.get("surface"),
             )
             meta = {"ui": {"resourceUri": CANVAS_RESOURCE_URI}}
         elif name == "gloss_accrete_context":
@@ -892,6 +945,49 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
                 query=_clean_opt(args.get("query")),
                 hops=eff_hops,
             )
+        elif name == "gloss_feedback_loop":
+            act = str(args.get("action") or "compile_packet").strip().lower()
+            if act == "list_plugins":
+                payload = {"ok": True, "gate_status": "PASS", "plugins": list_plugins()}
+            elif act == "compile_packet":
+                payload = compile_feedback_packet(
+                    args["bundle_path"],
+                    include_comments=bool(args.get("include_comments", True)),
+                    save=bool(args.get("save", True)),
+                )
+            elif act == "list_packets":
+                payload = list_feedback_packets(args["bundle_path"])
+            elif act == "verify_convergence":
+                p_path = args.get("parent_bundle_path") or args.get("parent_bundle")
+                c_path = args.get("child_bundle_path") or args.get("child_bundle") or args.get("bundle_path")
+                if not p_path or not c_path:
+                    payload = {
+                        "ok": False,
+                        "gate_status": "FAIL",
+                        "error_code": "MISSING_CONVERGENCE_PAIR",
+                        "summary": "verify_convergence requires both parent_bundle_path and child_bundle_path.",
+                    }
+                else:
+                    payload = evaluate_convergence(
+                        p_path,
+                        c_path,
+                        feedback_id=args.get("feedback_id"),
+                        save=bool(args.get("save", True)),
+                    )
+            elif act == "run_operator":
+                payload = run_plugin_operator(
+                    args["bundle_path"],
+                    str(args.get("plugin_id") or ""),
+                    str(args.get("operator") or ""),
+                    args.get("operator_args") or {},
+                )
+            else:
+                payload = {
+                    "ok": False,
+                    "gate_status": "FAIL",
+                    "error_code": "UNKNOWN_FEEDBACK_ACTION",
+                    "summary": f"Unknown gloss_feedback_loop action '{act}'.",
+                }
         else:
             payload = {
                 "ok": False,
@@ -981,8 +1077,12 @@ def _read_mcp_resource(uri: str) -> tuple[list[dict[str, Any]] | None, str | Non
         )
 
     if uri.startswith("gloss://skill/"):
-        sname = unquote(uri[len("gloss://skill/") :]).strip("/")
-        res = read_skill(sname)
+        raw_tail = unquote(uri[len("gloss://skill/") :]).strip("/")
+        if "/" in raw_tail:
+            sname, ref_rel = raw_tail.split("/", 1)
+            res = read_skill(sname, ref_path=ref_rel)
+        else:
+            res = read_skill(raw_tail)
         if not res.get("ok"):
             return None, str(res.get("summary") or f"Unknown skill resource: {uri}")
         return (

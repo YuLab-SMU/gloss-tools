@@ -11,6 +11,7 @@ import statistics
 from typing import Any
 
 from .bundle import GlossBundle, load_bundle, parse_float, quantile_r7
+from .plugins import get_plugin_registry
 
 VALID_DOMAINS = {"local_field", "public_world", "in_silico_model"}
 VALID_VERDICTS = {"pending_check", "supports", "refutes", "unmeasured"}
@@ -128,6 +129,8 @@ def read_workspace(bundle_or_path: GlossBundle | str | Path, work_dir: str | Pat
     canvas_edits_doc = _read_json_or(wdir / "canvas_edits.json", {}) if (wdir / "canvas_edits.json").is_file() else {}
     artifacts_doc = _read_json_or(wdir / "artifacts" / "manifest.json", {"items": []})
     legacy_ai_ui = _read_json_or(wdir / "ai_ui.json", {}) if (wdir / "ai_ui.json").is_file() else {}
+    latest_fb = _read_json_or(wdir / "latest_feedback.json", {}) if (wdir / "latest_feedback.json").is_file() else None
+    conv_doc = _read_json_or(wdir / "convergence.json", {}) if (wdir / "convergence.json").is_file() else None
 
     hyps = hyp_doc.get("items") or []
     by_verdict = dict(Counter(h.get("reverification_status", "pending_check") for h in hyps))
@@ -154,6 +157,8 @@ def read_workspace(bundle_or_path: GlossBundle | str | Path, work_dir: str | Pat
         "comments": comments_doc.get("items") or [],
         "canvas_edits": canvas_edits_doc.get("edit_doc") if isinstance(canvas_edits_doc, dict) else None,
         "artifacts": artifacts_doc.get("items") or [],
+        "latest_feedback": latest_fb,
+        "convergence": conv_doc,
         # Legacy read-only projection kept only if an untouched pre-vNext ai_ui.json exists on disk
         "ai_ui": {
             "layout": legacy_ai_ui.get("layout") or {},
@@ -243,6 +248,11 @@ def _execute_deterministic_check(primary_bundle: GlossBundle, check_spec: dict[s
     """Run a deterministic data reverification query against current or cross-figure `.gloss` tables."""
     target_path = check_spec.get("target_bundle")
     tb = load_bundle(target_path) if target_path else primary_bundle
+
+    # Delegate first to registered backend domain plugins for specialized scientific verification operators
+    plugin_check = get_plugin_registry().dispatch_hypothesis_check(tb, check_spec)
+    if plugin_check is not None:
+        return plugin_check
 
     method = str(check_spec.get("method") or "compare_groups")
     focus_ents = [str(x).strip() for x in (check_spec.get("focus_entities") or []) if str(x).strip()]

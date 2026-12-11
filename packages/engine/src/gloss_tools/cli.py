@@ -15,33 +15,41 @@ from . import (
     add_comment,
     add_evidence,
     audit_bundle,
+    auto_compose_living_spec,
     build_graph_digest,
     build_project_index,
     build_semantic_graph,
     check_svg_visual,
+    compile_feedback_packet,
     compile_view,
     delete_artifact,
     delete_comment,
+    detect_capabilities,
     diff_lineage,
     drive_workbench,
+    evaluate_convergence,
     export_living_unit,
     focus_decode,
     focus_locate,
     generate_hook_config,
     generate_mcp_config,
     get_artifact,
+    import_comments,
     init_workspace,
     inspect_bundle,
     inspect_space,
     install_skills,
     list_artifacts,
     list_comments,
+    list_feedback_packets,
+    list_plugins,
     list_skills,
     lookup_project_entities,
     mount_ai_ui,
     put_artifact,
     query_bundle,
     read_agent_inbox,
+    read_convergence_receipt,
     read_semantic_graph,
     read_skill,
     read_workspace,
@@ -50,10 +58,12 @@ from . import (
     reply_comment,
     reverify_hypothesis,
     run_doctor,
+    run_plugin_operator,
     run_session_start_hook,
     serve_workbench,
     set_comment_status,
     upsert_hypothesis,
+    validate_living_spec,
     verify_view,
 )
 
@@ -111,11 +121,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_ins.add_argument("--out", help="Optional JSON output file")
 
     # 2. audit
-    p_aud = sub.add_parser("audit", help="Run 4-Gate integrity, funnel, row-drop, claim & lineage verification.")
+    p_aud = sub.add_parser("audit", help="Run 4-Gate integrity, funnel, row-drop, claim, lineage & optional perceptual verification.")
     p_aud.add_argument("bundle", help="Path to .gloss bundle")
     p_aud.add_argument("--claims", help="JSON string or file path of quantitative/methodological claims")
     p_aud.add_argument("--parent", help="Optional parent .gloss bundle for Gate D lineage diff")
     p_aud.add_argument("--strict", action="store_true", help="Treat silent OOB drops as FAIL")
+    p_aud.add_argument("--perceptual", action="store_true", help="Include Gate E Points-of-View perceptual & visual honesty audit")
+    p_aud.add_argument("--derived-svg", dest="derived_svg", help="Optional derived .gloss.view SVG path to evaluate with --perceptual")
     p_aud.add_argument("--out", help="Optional JSON output file")
 
     # 3. diff-lineage
@@ -300,6 +312,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("--view-dir", help="Custom .gloss.view directory")
     p_exp.add_argument("--work-dir", help="Custom .gloss.work directory")
     p_exp.add_argument("--project-dir", help="Project directory containing .gloss-project.json")
+    p_exp.add_argument("--single-figure", action="store_true", help="Export lightweight single-figure review HTML (omit sibling project deck)")
+    p_exp.add_argument("--surface", choices=["workbench", "manuscript-plate", "scrolly-story", "figure-graph"], help="Default presentation surface on open")
+    p_exp.add_argument("--compress", action="store_true", help="Force gzip-base64 payload compression regardless of size")
+    p_exp.add_argument("--no-compress", action="store_true", help="Force uncompressed JSON payload")
     p_exp.add_argument("--out", help="Optional JSON receipt output file")
 
     # 9. open (live interactive workbench)
@@ -437,8 +453,9 @@ def build_parser() -> argparse.ArgumentParser:
     ps_ls = ssub.add_parser("list", help="List bundled portable skills.")
     ps_ls.add_argument("--out", help="Optional JSON output file")
 
-    ps_sh = ssub.add_parser("show", help="Print a bundled SKILL.md protocol.")
-    ps_sh.add_argument("name", help="Skill name (e.g. gloss, gloss-workbench-copilot)")
+    ps_sh = ssub.add_parser("show", help="Print a bundled SKILL.md protocol or reference file.")
+    ps_sh.add_argument("name", help="Skill name (e.g. gloss, gloss-view-design, gloss-workbench-copilot)")
+    ps_sh.add_argument("--ref", dest="ref_path", help="Optional relative reference path (e.g. references/points-of-view-rubric.md)")
     ps_sh.add_argument("--raw", action="store_true", help="Print raw Markdown directly")
     ps_sh.add_argument("--out", help="Optional JSON output file")
 
@@ -519,10 +536,75 @@ def build_parser() -> argparse.ArgumentParser:
     pc_reo.add_argument("--out", help="Optional JSON output file")
 
     pc_rm = csub.add_parser("rm", help="Delete a spatial comment.")
+
+    # 19. grammar (Living Figure Grammar capability detection, auto-composition & 6-gate validation)
+    p_grm = sub.add_parser("grammar", help="Inspect capabilities, auto-compose, or validate `gloss-living/v1` UI specs.")
+    grsub = p_grm.add_subparsers(dest="grammar_cmd", required=True)
+
+    pg_ins = grsub.add_parser("inspect", help="Detect structural & epistemic capabilities of a figure or project space.")
+    pg_ins.add_argument("target", help="Path to a .gloss bundle or project directory")
+    pg_ins.add_argument("--work-dir", help="Custom .gloss.work directory")
+    pg_ins.add_argument("--out", help="Optional JSON output file")
+
+    pg_cmp = grsub.add_parser("compose", help="Auto-compose a budget-compliant `gloss-living/v1` spec from detected capabilities.")
+    pg_cmp.add_argument("target", help="Path to a .gloss bundle or project directory")
+    pg_cmp.add_argument("--surface", choices=["auto", "workbench", "manuscript-plate", "scrolly-story", "figure-graph"], default="auto")
+    pg_cmp.add_argument("--work-dir", help="Custom .gloss.work directory")
+    pg_cmp.add_argument("--out", help="Optional JSON output file")
+
+    pg_val = grsub.add_parser("validate", help="Run all 6 anti-abuse grammar gates on a `gloss-living/v1` spec JSON.")
+    pg_val.add_argument("target", help="Path to a .gloss bundle or project directory")
+    pg_val.add_argument("spec", help="Path to spec JSON file or inline JSON string")
+    pg_val.add_argument("--work-dir", help="Custom .gloss.work directory")
+    pg_val.add_argument("--out", help="Optional JSON output file")
     pc_rm.add_argument("bundle", help="Path to .gloss bundle")
     pc_rm.add_argument("--id", required=True, dest="comment_id", help="Comment ID (e.g. C1 or 1)")
     pc_rm.add_argument("--work-dir", help="Custom .gloss.work directory")
     pc_rm.add_argument("--out", help="Optional JSON output file")
+
+    pc_imp = csub.add_parser("import", help="Merge a lightweight .gloss-comments.json review receipt into .gloss.work/.")
+    pc_imp.add_argument("target", help="Path to .gloss bundle or project directory")
+    pc_imp.add_argument("receipt_file", help="Path to exported .gloss-comments.json review file")
+    pc_imp.add_argument("--work-dir", help="Custom .gloss.work directory")
+    pc_imp.add_argument("--out", help="Optional JSON output file")
+
+    # 20. plugins (List registered domain plugins or run deterministic plugin operators)
+    p_plg = sub.add_parser("plugins", help="List registered domain plugins or invoke deterministic domain operators.")
+    plsub = p_plg.add_subparsers(dest="plugins_cmd", required=True)
+
+    ppl_ls = plsub.add_parser("list", help="List all registered backend domain plugins.")
+    ppl_ls.add_argument("--out", help="Optional JSON output file")
+
+    ppl_op = plsub.add_parser("run", help="Run a deterministic operator exposed by a registered domain plugin.")
+    ppl_op.add_argument("bundle", help="Path to .gloss bundle")
+    ppl_op.add_argument("plugin_id", help="Registered plugin ID (e.g. phylogeny, perturbation, spatial)")
+    ppl_op.add_argument("operator", help="Operator name (e.g. root_to_tip, guide_concordance, spatial_autocorrelation)")
+    ppl_op.add_argument("--args", help="Optional JSON object of operator arguments")
+    ppl_op.add_argument("--out", help="Optional JSON output file")
+
+    # 21. feedback (Closed-loop RefinementFeedbackPacket compiler & cross-generation ConvergenceReceipt)
+    p_fb = sub.add_parser("feedback", help="Compile closed-loop refinement feedback packets and evaluate cross-generation convergence.")
+    fbsub = p_fb.add_subparsers(dest="feedback_cmd", required=True)
+
+    pfb_cmp = fbsub.add_parser("compile", help="Compile a RefinementFeedbackPacket (domain diagnostics + human comments) for Agent recomputation.")
+    pfb_cmp.add_argument("bundle", help="Path to .gloss bundle")
+    pfb_cmp.add_argument("--no-comments", action="store_true", help="Exclude open spatial comments")
+    pfb_cmp.add_argument("--no-save", action="store_true", help="Do not persist packet into .gloss.work/feedback_packets/")
+    pfb_cmp.add_argument("--work-dir", help="Custom .gloss.work directory")
+    pfb_cmp.add_argument("--out", help="Optional JSON output file")
+
+    pfb_ls = fbsub.add_parser("list", help="List persisted feedback packets in .gloss.work/feedback_packets/.")
+    pfb_ls.add_argument("bundle", help="Path to .gloss bundle")
+    pfb_ls.add_argument("--work-dir", help="Custom .gloss.work directory")
+    pfb_ls.add_argument("--out", help="Optional JSON output file")
+
+    pfb_cv = fbsub.add_parser("converge", help="Evaluate parent v(k-1) -> child v(k) diagnostic convergence & funnel disclosure.")
+    pfb_cv.add_argument("parent", help="Path to parent .gloss bundle")
+    pfb_cv.add_argument("child", help="Path to child .gloss bundle")
+    pfb_cv.add_argument("--feedback-id", help="Optional parent FeedbackPacket ID (e.g. FB-001)")
+    pfb_cv.add_argument("--no-save", action="store_true", help="Do not persist convergence.json in child .gloss.work/")
+    pfb_cv.add_argument("--work-dir", help="Custom child .gloss.work directory")
+    pfb_cv.add_argument("--out", help="Optional JSON output file")
 
     return parser
 
@@ -542,7 +624,14 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.cmd == "audit":
             claims = _parse_json_arg(args.claims)
-            res = audit_bundle(args.bundle, claims=claims, parent_bundle=args.parent, strict=args.strict)
+            res = audit_bundle(
+                args.bundle,
+                claims=claims,
+                parent_bundle=args.parent,
+                strict=args.strict,
+                include_perceptual=bool(args.perceptual),
+                derived_svg_path=args.derived_svg,
+            )
             return emit(res, args.out)
 
         if args.cmd == "diff-lineage":
@@ -725,6 +814,9 @@ def main(argv: list[str] | None = None) -> int:
                 view_dir=args.view_dir,
                 work_dir=args.work_dir,
                 project_dir=args.project_dir,
+                include_project_crystals=not args.single_figure,
+                compress=(False if args.no_compress else (True if args.compress else "auto")),
+                surface=args.surface,
             )
             return emit(res, args.out)
 
@@ -883,7 +975,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.skills_cmd == "list":
                 return emit(list_skills(), args.out)
             if args.skills_cmd == "show":
-                res = read_skill(args.name)
+                res = read_skill(args.name, ref_path=getattr(args, "ref_path", None))
                 if args.raw and res.get("ok"):
                     sys.stdout.write(res["content"])
                     return 0
@@ -963,6 +1055,45 @@ def main(argv: list[str] | None = None) -> int:
                 return emit(set_comment_status(args.bundle, args.comment_id, status="open", work_dir=args.work_dir), args.out)
             if args.comment_cmd == "rm":
                 return emit(delete_comment(args.bundle, args.comment_id, work_dir=args.work_dir), args.out)
+            if args.comment_cmd == "import":
+                return emit(import_comments(args.target, args.receipt_file, work_dir=args.work_dir), args.out)
+
+        if args.cmd == "grammar":
+            if args.grammar_cmd == "inspect":
+                return emit(detect_capabilities(args.target, work_dir=args.work_dir), args.out)
+            if args.grammar_cmd == "compose":
+                return emit(auto_compose_living_spec(args.target, surface=args.surface, work_dir=args.work_dir), args.out)
+            if args.grammar_cmd == "validate":
+                spec_obj = _parse_json_arg(args.spec)
+                return emit(validate_living_spec(args.target, spec_obj, work_dir=args.work_dir), args.out)
+
+        if args.cmd == "plugins":
+            if args.plugins_cmd == "list":
+                return emit({"ok": True, "gate_status": "PASS", "plugins": list_plugins()}, args.out)
+            if args.plugins_cmd == "run":
+                op_args = _parse_json_arg(args.args) if args.args else {}
+                return emit(run_plugin_operator(args.bundle, args.plugin_id, args.operator, op_args), args.out)
+
+        if args.cmd == "feedback":
+            if args.feedback_cmd == "compile":
+                res = compile_feedback_packet(
+                    args.bundle,
+                    include_comments=not args.no_comments,
+                    save=not args.no_save,
+                    work_dir=args.work_dir,
+                )
+                return emit(res, args.out)
+            if args.feedback_cmd == "list":
+                return emit(list_feedback_packets(args.bundle, work_dir=args.work_dir), args.out)
+            if args.feedback_cmd == "converge":
+                res = evaluate_convergence(
+                    args.parent,
+                    args.child,
+                    feedback_id=args.feedback_id,
+                    save=not args.no_save,
+                    work_dir=args.work_dir,
+                )
+                return emit(res, args.out)
 
     except Exception as exc:
         err = {

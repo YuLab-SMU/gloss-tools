@@ -32,6 +32,8 @@ flowchart TD
   回答“为什么不做封闭修图器或事后安检卡”：提出三层定位（技术/产品/战略）、“人 · 图（Gloss 对象）· Agent · 外部母液”四步认知飞轮、“事实硬 × 表达活”智能呈现范式、三大产品出口以及严格的边界纪律。
 - **[总体系统架构与开放协议契约 (`architecture.md`)](architecture.md)**  
   定义系统全局数据流、四元文件契约（`.gloss/`、`.gloss.view/`、`.gloss.work/`、`.gloss-project.json`）、三层图形模型（硬事实层 → 语义场景层 → 智能呈现层）、四层认识论卫生模型及跨语言编译器接口边界。
+- **[场景叙事驱动的产品实跑打磨法 (`methodology.md`)](methodology.md)**  
+  长期研发与产品验收规范：确立「四类角色矩阵（含反面红队）→ 剧情冲突定义需求 → 真实数据与代码全栈实跑 → 实机截屏逐像素 Visual QA → 回归单测固化 → 脱敏自然剧本终验」六步闭环与三轨叙事交付标准。
 
 ### 2. 六大核心模块规范（`docs/modules/`）
 1. **[模块 01：核心运行时、渐进查询与可信度审计护栏 (`modules/01-engine-and-audit.md`)](modules/01-engine-and-audit.md)**  
@@ -46,12 +48,22 @@ flowchart TD
    零后端纯静态极简主容器（空间舞台、图元寻址联动、受契约保护的直接操纵、`window.gloss` 沙箱微件宿主、信任与产物检视），拒绝写死业务模板，原生挂载持久化 `artifacts/` 并一键导出自包含 `.gloss.html` 离线交互图（.gloss.html）。
 6. **[模块 06：双主线标杆案例与公开实证评测基准 (`modules/06-showcase-and-evals.md`)](modules/06-showcase-and-evals.md)**  
    定义“离群样本跨图溯源破案”与“一核多态安全出版排版”两大端到端标杆闭环，以及量化验证系统价值的四大受控实证评测任务。
+7. **[模块 07：活图布局、生成与交互语法（`gloss-living/v1`）与微内核插件规范 (`modules/07-living-figure-grammar.md`)](modules/07-living-figure-grammar.md)**  
+   定义面向编译后科学图表的形式化生成门控、空间主权与认知预算布局语法、保分母渐进交互语法、6 大按协议能力自动点亮插件包与多态交付壳层（`workbench` / `manuscript-plate` / `scrolly-story`）。
 
-### 3. 工程执行与迁移计划
+### 3. 真实科研场景故事与人–Agent–Gloss 交互实录
+- **[科研场景故事总览 (`stories/README.md`)](stories/README.md)**：双线人物总览、四方交互记法图例与 `gloss` 五大核心作用对照。
+- **[故事一：林澈的 H5N1 进化树破案、顶刊改版与跨年重放实录 (`stories/01-lin-che-h5n1-phylogeny.md`)](stories/01-lin-che-h5n1-phylogeny.md)**：7 幕 *Nature Communications* 进化流行病学实录，完整记录人–Agent–Canvas–`gloss` 会话与工具交互。
+- **[故事二：林博士的 *Cancer Cell* 十四天一审修回夜战实录 (`stories/02-dr-lin-hcc-multiomics-revision.md`)](stories/02-dr-lin-hcc-multiomics-revision.md)**：6 项跨 8 大 R 绘图生态的肿瘤多组学修回实录，覆盖 18 图跨角色证据网、开放世界回炉证伪与离线 `.gloss.html` 交付。
+- **[故事三：周明远教授的 30 分钟红队批评实录 (`stories/03-prof-zhou-gloss-redteam-critique.md`)](stories/03-prof-zhou-gloss-redteam-critique.md)**：以批评立场的博导/顶刊审稿人第一视角实机体检 `gloss`，实锤曝光黑话文案、三级隐藏菜单、搜索框失焦 Bug、窄屏邮票挤压、离线审阅断链与绿盾牌幻觉，并附 P0–P2 重构清单。
+- **[用户体验、审阅闭环与诚实护栏系统优化方案 (`ux-redesign-plan.md`)](ux-redesign-plan.md)**：针对故事三红队体检暴露问题的七大工程根治方案、跨层代码改造清单与 Chromium 实机前后对比验收报告（离线包 `17.97 MB → 2.40 MB` / 单图 `711 KB`、连续键入保焦点、一等卷帘对比与 `2 KB` 批注回执闭环）。
+
+### 4. 工程执行与迁移计划
 - **[分阶段演进路线图 (`roadmap.md`)](roadmap.md)**：M0–M4 里程碑划分、最小完整闭环（MVP）定义与可量化验收标准。
 - **[版本与工程变更记录 (`../CHANGELOG.md`)](../CHANGELOG.md)**：核心引擎、四模态科学矢量工作台、双向语义图例图谱与双标杆案例的阶段性实现记录。
 - **[从上游 `gloss` 内核平滑迁移指南 (`migration-from-core.md`)](migration-from-core.md)**：既有原型脚本与测试资产向新架构模块的承接与能力升维路径。
 - **[上游 `gloss` 内核协同升级契约 (`kernel-contract-v1.3.md`)](kernel-contract-v1.3.md)**：Schema `1.2.0 → 1.3.0` 原语级 SVG 寻址、热图双轴/聚类树拓扑、稳定语义键、超密光栅重绘规格与零摩擦 `knitr` 伴随打包规范。
+- **[上游 `gloss` 闭环多模态增量契约 (`kernel-contract-v1.4.md`)](kernel-contract-v1.4.md)**：Schema `1.3.0 → 1.4.0` 空间多边形侧车（U6）、病理底图与跨分辨率桥（U7）、`ir.trees` 进化统计语义（U8）与微观实体分级/紧凑 CSC 稀疏特征侧车（U9）。
 
 ---
 

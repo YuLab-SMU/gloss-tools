@@ -28,7 +28,13 @@ import sqlite3
 import statistics
 from typing import Any
 
-from .bundle import GlossBundle, load_bundle, parse_float
+from .bundle import (
+    MICRO_CARDINALITY_THRESHOLD,
+    MICRO_ENTITY_ROLES,
+    GlossBundle,
+    load_bundle,
+    parse_float,
+)
 from .workspace import read_workspace
 
 GRAPH_SCHEMA_VERSION = "2.0.0"
@@ -103,7 +109,7 @@ def _sha256_short(text: str, length: int = 12) -> str:
 
 
 def normalize_entity_token(raw: Any) -> str:
-    """Strip plotting decorations (e.g. `CRISPR_KD_MAP2K1\\n(35)`) while preserving scientific IDs."""
+    """Strip plotting decorations (e.g. `CRISPR_KD_MAP2K1\\n(35)`, `response=Responder`) while preserving scientific IDs."""
     if raw is None:
         return ""
     s = str(raw).replace("\r\n", "\n").strip()
@@ -112,6 +118,10 @@ def normalize_entity_token(raw: Any) -> str:
     s = SUFFIX_COUNT_RE.sub("", s)
     s = re.sub(r"\s*\n\s*", " ", s)
     s = re.sub(r"\s{2,}", " ", s).strip()
+    # Strip single-variable survival/model strata prefixes such as `response=Responder` -> `Responder`
+    m_eq = re.match(r"^[A-Za-z][A-Za-z0-9_.]*=([^=,]+)$", s)
+    if m_eq:
+        s = m_eq.group(1).strip()
     return s
 
 
@@ -119,17 +129,22 @@ def canonicalize_role(role: str | None, col_name: str | None = None) -> str:
     """Map heterogeneous per-figure role labels onto unified cross-figure semantic role domains."""
     r = (role or "").strip().lower()
     c = (col_name or "").strip().lower()
+    if r in ("go_term", "go_id", "pathway", "term", "ontology") or c in ("description", "pathway", "go_term", "go_id", "term"):
+        return "pathway"
     if r in ("gene", "gene_symbol", "feature", "hub_node", "protein", "metabolite", "row_label") or c in (
         "gene",
+        "genes",
+        "geneid",
+        "gene_id",
         "symbol",
         "gene_symbol",
         "row_label",
         "feature",
+        "features",
+        "features.plot",
         "metric_name",
     ):
         return "feature"
-    if r in ("go_term", "go_id", "pathway", "term", "ontology") or c in ("description", "pathway", "go_term", "go_id"):
-        return "pathway"
     if r in ("treatment", "sample", "perturbation", "condition", "drug", "cluster", "col_label") or c in (
         "cluster",
         "perturbation",
@@ -632,11 +647,22 @@ def _extract_intra_figure_structures(
             entity_registry[eid]["aliases"].add(str(raw_tok).strip())
         return eid
 
-    # 1. Hierarchical clustering trees (`ir.trees`) -> compiled clades + co_clustered_with
+    # Build quick canonical-token -> existing entity_id map so tree clades link to already-registered taxon nodes
+    existing_by_tok: dict[str, str] = {}
+    for eid_k, einfo in entity_registry.items():
+        cid_tok = str(einfo.get("canonical_id") or "")
+        if cid_tok and cid_tok not in existing_by_tok:
+            existing_by_tok[cid_tok] = eid_k
+
+    # 1. Hierarchical & phylogenetic trees (`ir.trees`) -> compiled clades + co_clustered_with
+    has_ir_phylo = False
     for tree in ir.get("trees") or []:
         tree_id = str(tree.get("tree_id") or "tree")
-        axis = str(tree.get("axis") or "row")
-        role = "feature" if axis == "row" else "condition"
+        tree_kind = str(tree.get("kind") or "dendrogram")
+        if tree_kind == "phylogeny":
+            has_ir_phylo = True
+        axis = str(tree.get("axis") or ("tip" if tree_kind == "phylogeny" else "row"))
+        default_role = "feature" if axis == "row" else ("sample" if tree_kind == "phylogeny" else "condition")
         t_nodes = tree.get("nodes") or []
         n_leaves = int(tree.get("n_leaves") or 0)
         if not t_nodes or n_leaves < 3:
@@ -648,7 +674,7 @@ def _extract_intra_figure_structures(
 
         # Track tightest clade per leaf entity
         best_clade_for_leaf: dict[str, dict[str, Any]] = {}
-        max_clade_size = min(8, max(3, n_leaves // 2))
+        max_clade_size = min(10, max(3, n_leaves // 2))
 
         for tn in t_nodes:
             nid = str(tn.get("node_id") or "")
@@ -658,11 +684,15 @@ def _extract_intra_figure_structures(
             mems = [m for m in mems_raw if m]
             if len(mems) < 2 or len(mems) > max_clade_size:
                 continue
-            if h_ratio > 0.62 and len(mems) > 4:
+            if tree_kind != "phylogeny" and h_ratio > 0.62 and len(mems) > 4:
                 continue
 
             cid = f"clade:{fig_id}:{tree_id}:{nid}"
-            mem_eids = [eid for m in mems if (eid := _ensure_entity(role, m))]
+            mem_eids: list[str] = []
+            for m in mems:
+                eid = existing_by_tok.get(m) or _ensure_entity(default_role, m)
+                if eid:
+                    mem_eids.append(eid)
             if len(mem_eids) < 2:
                 continue
             nodes[cid] = {
@@ -670,9 +700,11 @@ def _extract_intra_figure_structures(
                 "kind": "clade",
                 "figure_id": fig_id,
                 "tree_id": tree_id,
+                "tree_kind": tree_kind,
                 "axis": axis,
                 "height": round(h, 5),
                 "height_ratio": round(h_ratio, 3),
+                "clade_sha256": tn.get("clade_sha256"),
                 "n_members": len(mem_eids),
                 "members": mems,
             }
@@ -683,7 +715,7 @@ def _extract_intra_figure_structures(
                     "rel": "has_clade",
                     "basis": "compiled",
                     "weight": round(1.0 - min(0.9, h_ratio), 3),
-                    "meta": {"axis": axis, "n_members": len(mem_eids)},
+                    "meta": {"axis": axis, "tree_kind": tree_kind, "n_members": len(mem_eids)},
                 }
             )
             for meid in mem_eids:
@@ -769,69 +801,109 @@ def _extract_intra_figure_structures(
                             }
                         )
 
-        # 3. Phylogenetic / Semantic Trees (`ggtree` / `enrichplot::treeplot`: `node`, `parent`, `label`, optional `group`)
-        if "node" in rcols and "parent" in rcols and "label" in rcols:
-            by_group: dict[str, list[str]] = defaultdict(list)
+        # 3. Legacy fallback for phylogenetic / semantic trees lacking `ir.trees` (derive clades from parent/node topology!)
+        if not has_ir_phylo and "node" in rcols and "parent" in rcols and "label" in rcols:
+            children_map: dict[str, list[str]] = defaultdict(list)
+            row_by_node: dict[str, dict[str, str]] = {}
+            roots: list[str] = []
             for r in rrows:
-                lbl = normalize_entity_token(r.get("label"))
-                if not lbl:
+                nd = str(r.get("node") or "").strip()
+                par = str(r.get("parent") or "").strip()
+                if not nd:
                     continue
-                is_tip = str(r.get("isTip") or "").strip().upper()
-                if is_tip and is_tip != "TRUE":
-                    continue
-                grp = normalize_entity_token(r.get("group") or r.get("cluster") or r.get("program"))
-                role = "pathway" if len(lbl) > 22 and " " in lbl else "feature"
-                eid = _ensure_entity(role, lbl)
-                if eid and grp and boilerplate_penalty(grp) > 0.2:
-                    by_group[grp].append(eid)
-            for grp, members in by_group.items():
-                uniq_m = list(dict.fromkeys(members))
-                if len(uniq_m) < 2 or len(uniq_m) > 12:
-                    continue
-                cid = f"clade:{fig_id}:tree:{grp}"
-                nodes[cid] = {
-                    "id": cid,
-                    "kind": "clade",
-                    "figure_id": fig_id,
-                    "tree_id": "ggtree",
-                    "axis": "tip",
-                    "height": 0.0,
-                    "height_ratio": 0.25,
-                    "n_members": len(uniq_m),
-                    "members": [entity_registry[m]["canonical_id"] for m in uniq_m if m in entity_registry],
-                }
-                edges.append(
-                    {
-                        "source": f"fig:{fig_id}",
-                        "target": cid,
-                        "rel": "has_clade",
-                        "basis": "compiled",
-                        "weight": 0.8,
-                        "meta": {"group": grp, "n_members": len(uniq_m)},
+                row_by_node[nd] = r
+                if not par or par == nd:
+                    roots.append(nd)
+                else:
+                    children_map[par].append(nd)
+            if not roots:
+                roots = [nd for nd, r in row_by_node.items() if str(r.get("parent") or "").strip() not in row_by_node]
+            if len(roots) == 1:
+                memo_mems: dict[str, tuple[list[str], float]] = {}
+
+                def _walk_legacy(nid_cur: str, seen: set[str]) -> tuple[list[str], float]:
+                    if nid_cur in memo_mems:
+                        return memo_mems[nid_cur]
+                    if nid_cur in seen:
+                        return [], 0.0
+                    seen.add(nid_cur)
+                    r = row_by_node.get(nid_cur, {})
+                    kids = children_map.get(nid_cur, [])
+                    is_tip = str(r.get("isTip") or "").strip().upper() == "TRUE" or not kids
+                    bl = parse_float(r.get("branch.length")) or 0.0
+                    if is_tip:
+                        lbl = normalize_entity_token(r.get("label"))
+                        res_t = ([lbl] if lbl else [], bl)
+                        memo_mems[nid_cur] = res_t
+                        return res_t
+                    all_m: list[str] = []
+                    max_sub_h = 0.0
+                    for ck in kids:
+                        cm, ch = _walk_legacy(ck, seen)
+                        all_m.extend(cm)
+                        max_sub_h = max(max_sub_h, ch)
+                    res_i = (all_m, max_sub_h + bl)
+                    memo_mems[nid_cur] = res_i
+                    return res_i
+
+                _walk_legacy(roots[0], set())
+                n_tips_leg = len(memo_mems.get(roots[0], ([], 0.0))[0])
+                h_root_leg = max(memo_mems.get(roots[0], ([], 1.0))[1], 1e-6)
+                max_cs = min(10, max(3, n_tips_leg // 2))
+                for nid_k, (mems_k, h_k) in memo_mems.items():
+                    if len(mems_k) < 2 or len(mems_k) > max_cs:
+                        continue
+                    cid = f"clade:{fig_id}:tree:{nid_k}"
+                    mem_eids = [
+                        eid for m in mems_k
+                        if (eid := (existing_by_tok.get(m) or _ensure_entity("pathway" if len(m) > 22 and " " in m else "sample", m)))
+                    ]
+                    if len(mem_eids) < 2:
+                        continue
+                    nodes[cid] = {
+                        "id": cid,
+                        "kind": "clade",
+                        "figure_id": fig_id,
+                        "tree_id": "ggtree",
+                        "tree_kind": "phylogeny",
+                        "axis": "tip",
+                        "height": round(h_k, 5),
+                        "height_ratio": round(min(1.0, h_k / h_root_leg), 3),
+                        "n_members": len(mem_eids),
+                        "members": mems_k,
                     }
-                )
-                for idx_i, m1 in enumerate(uniq_m):
                     edges.append(
                         {
-                            "source": m1,
+                            "source": f"fig:{fig_id}",
                             "target": cid,
-                            "rel": "in_clade",
+                            "rel": "has_clade",
                             "basis": "compiled",
-                            "weight": 0.8,
-                            "meta": {"figure_id": fig_id, "group": grp},
+                            "weight": round(1.0 - min(0.9, h_k / h_root_leg), 3),
+                            "meta": {"n_members": len(mem_eids), "tree_kind": "phylogeny"},
                         }
                     )
-                    for m2 in uniq_m[idx_i + 1 : idx_i + 5]:
+                    for idx_i, m1 in enumerate(mem_eids):
                         edges.append(
                             {
                                 "source": m1,
-                                "target": m2,
-                                "rel": "co_clustered_with",
+                                "target": cid,
+                                "rel": "in_clade",
                                 "basis": "compiled",
-                                "weight": 0.75,
-                                "meta": {"figure_id": fig_id, "clade_id": cid, "group": grp},
+                                "weight": 0.85,
+                                "meta": {"figure_id": fig_id},
                             }
                         )
+                        for m2 in mem_eids[idx_i + 1 : idx_i + 5]:
+                            edges.append(
+                                {
+                                    "source": min(m1, m2),
+                                    "target": max(m1, m2),
+                                    "rel": "co_clustered_with",
+                                    "basis": "compiled",
+                                    "weight": 0.8,
+                                    "meta": {"figure_id": fig_id, "clade_id": cid},
+                                }
+                            )
 
 
 def build_semantic_graph(
@@ -856,6 +928,7 @@ def build_semantic_graph(
     nodes: dict[str, dict[str, Any]] = {}
     edges: list[dict[str, Any]] = []
     entity_registry: dict[str, dict[str, Any]] = {}
+    deferred_bg_mentions: dict[str, list[tuple[str, str]]] = defaultdict(list)  # tok -> [(fig_id, crole)]
     figure_meta: dict[str, dict[str, Any]] = {}
     capture_to_fig: dict[str, str] = {}
     lineage_children: dict[str, list[str]] = defaultdict(list)
@@ -964,6 +1037,11 @@ def build_semantic_graph(
             ename = str(ent.get("name") or raw_role)
             if ename.lower() in IGNORED_ENTITY_COLS:
                 continue
+            is_declared_micro = (
+                str(ent.get("granularity") or "").lower() == "micro"
+                or raw_role.lower() in MICRO_ENTITY_ROLES
+                or ename.lower() in MICRO_ENTITY_ROLES
+            )
             crole = canonicalize_role(raw_role, ename)
             for bind in ent.get("bindings") or []:
                 tid = str(bind.get("table_id") or "")
@@ -975,26 +1053,82 @@ def build_semantic_graph(
                     col_s = str(col)
                     if col_s.lower() in IGNORED_ENTITY_COLS:
                         continue
+                    # Micro-unit cardinality guardrail: avoid expanding 50k cell barcodes or 80k spatial bins into graph nodes!
+                    col_proj = b.load_columns(tid, [col_s])
+                    if not col_proj or col_s not in col_proj:
+                        continue
+                    col_vals_raw = col_proj[col_s]
+                    uniq_probe = {str(v).strip() for v in col_vals_raw if str(v or "").strip() not in ("", "NA")}
+                    if (
+                        is_declared_micro
+                        or col_s.lower() in MICRO_ENTITY_ROLES
+                        or len(uniq_probe) > MICRO_CARDINALITY_THRESHOLD
+                    ):
+                        pool_id = f"pool:{fig_id}:{tid}:{col_s}"
+                        nodes[pool_id] = {
+                            "id": pool_id,
+                            "kind": "micro_unit_pool",
+                            "figure_id": fig_id,
+                            "table_id": tid,
+                            "column": col_s,
+                            "entity_role": raw_role,
+                            "n_rows": len(col_vals_raw),
+                            "n_unique": len(uniq_probe),
+                            "domain_sha256": ent.get("domain_sha256"),
+                            "sample_values": sorted(uniq_probe)[:8],
+                        }
+                        edges.append(
+                            {
+                                "source": fid_node,
+                                "target": pool_id,
+                                "rel": "has_micro_pool",
+                                "basis": "compiled",
+                                "weight": 0.5,
+                                "meta": {"n_unique": len(uniq_probe)},
+                            }
+                        )
+                        continue
                     entity_bindings_by_table[tid].append((col_s, raw_role, crole))
                     loaded = b.load_table(tid)
                     if not loaded:
                         continue
                     cols, rows = loaded
+                    is_tree_tbl = ("parent" in cols and "node" in cols and ("isTip" in cols or "is_leaf" in cols))
+                    is_bg_ranked = (
+                        str(bind.get("scope") or "") == "background_ranked"
+                        or (len(rows) > 500 and any(k in cols for k in ("runningScore", "runningES", "geneList")))
+                    )
+                    delim = bind.get("delimiter")
+                    row_filter = str(bind.get("row_filter") or "")
+                    seen_bg_toks: set[str] = set()
                     for r in rows:
+                        if is_tree_tbl or "isTip == TRUE" in row_filter or "is_leaf == TRUE" in row_filter:
+                            tip_flag = str(r.get("isTip") if "isTip" in cols else r.get("is_leaf", "")).strip().upper()
+                            if tip_flag and tip_flag != "TRUE":
+                                continue
                         raw_v = r.get(col_s)
-                        tok = normalize_entity_token(raw_v)
-                        if not tok:
+                        if raw_v is None:
                             continue
+                        raw_parts = [p.strip() for p in str(raw_v).split(str(delim))] if (delim and str(delim) in str(raw_v)) else [raw_v]
                         rid = int(r["_row_id"]) if str(r.get("_row_id", "")).isdigit() else None
                         is_drop = rid is not None and rid in dropped_rids_by_tid.get(tid, set())
-                        eid = _register_entity(crole, raw_v, fig_id, presence="dropped" if is_drop else "direct")
-                        if eid:
-                            if is_drop:
-                                per_fig_ent_status[eid] = "dropped_in_layer"
-                            elif eid not in per_fig_ent_status:
-                                per_fig_ent_status[eid] = "rendered"
-                            if str(raw_v).strip() != tok:
-                                per_fig_ent_normalized[eid] = True
+                        for part_v in raw_parts:
+                            tok = normalize_entity_token(part_v)
+                            if not tok:
+                                continue
+                            if is_bg_ranked:
+                                if tok not in seen_bg_toks:
+                                    seen_bg_toks.add(tok)
+                                    deferred_bg_mentions[tok].append((fig_id, crole))
+                                continue
+                            eid = _register_entity(crole, part_v, fig_id, presence="dropped" if is_drop else ("embedded" if delim else "direct"))
+                            if eid:
+                                if is_drop:
+                                    per_fig_ent_status[eid] = "dropped_in_layer"
+                                elif eid not in per_fig_ent_status:
+                                    per_fig_ent_status[eid] = "embedded" if delim else "rendered"
+                                if str(part_v).strip() != tok:
+                                    per_fig_ent_normalized[eid] = True
                 elif axis == "col":
                     for cname in b.matrix_colnames(tid):
                         tok = normalize_entity_token(cname)
@@ -1119,6 +1253,72 @@ def build_semantic_graph(
                 }
             )
         all_var_series.update(vseries)
+
+    # Cross-role canonical entity coalescing: unify identical specific scientific identifiers
+    # appearing under heterogeneous per-figure role namespaces (e.g. ComplexHeatmap col_label -> condition
+    # vs ggplot patient_id -> subject, or Seurat cell_type -> group vs circlize -> condition).
+    role_specificity_rank = {"subject": 5, "feature": 4, "pathway": 4, "group": 3, "condition": 2, "entity": 1}
+    by_cid: dict[str, list[str]] = defaultdict(list)
+    for eid, rec in entity_registry.items():
+        by_cid[rec["canonical_id"]].append(eid)
+
+    remapped_eids: dict[str, str] = {}
+    for cid_val, eid_list in by_cid.items():
+        if len(eid_list) <= 1:
+            continue
+        # Prefer subject when present; otherwise prefer the role supported by more figures, then role specificity
+        def _rank_winner(e: str) -> tuple[int, int, int]:
+            rec = entity_registry[e]
+            rname = rec["canonical_role"]
+            n_f = len(rec["figures_direct"] | rec["figures_embedded"] | rec["figures_dropped"])
+            is_subj = 1 if rname == "subject" else 0
+            return (is_subj, n_f, role_specificity_rank.get(rname, 0))
+
+        eid_list_sorted = sorted(eid_list, key=_rank_winner, reverse=True)
+        winner = eid_list_sorted[0]
+        w_rec = entity_registry[winner]
+        obs_roles = set(w_rec.get("observed_roles") or [w_rec["canonical_role"]])
+        for loser in eid_list_sorted[1:]:
+            l_rec = entity_registry.pop(loser)
+            w_rec["figures_direct"] |= l_rec["figures_direct"]
+            w_rec["figures_embedded"] |= l_rec["figures_embedded"]
+            w_rec["figures_dropped"] |= l_rec["figures_dropped"]
+            w_rec["aliases"] |= l_rec["aliases"]
+            obs_roles.add(l_rec["canonical_role"])
+            remapped_eids[loser] = winner
+        w_rec["observed_roles"] = sorted(obs_roles)
+
+    if remapped_eids:
+        for e in edges:
+            if e.get("source") in remapped_eids:
+                e["source"] = remapped_eids[e["source"]]
+            if e.get("target") in remapped_eids:
+                e["target"] = remapped_eids[e["target"]]
+
+    # Deferred foreground-only linking for high-cardinality background_ranked tables (e.g. 12k GSEA genes):
+    # only attach edges for genes that actually appear as foreground entities in at least one other figure.
+    if deferred_bg_mentions:
+        fg_by_cid: dict[str, str] = {}
+        for eid, rec in entity_registry.items():
+            fg_by_cid.setdefault(rec["canonical_id"], eid)
+        for bg_tok, mentions in deferred_bg_mentions.items():
+            fg_eid = fg_by_cid.get(bg_tok)
+            if not fg_eid:
+                continue
+            fg_rec = entity_registry[fg_eid]
+            for bg_fig, _ in mentions:
+                if bg_fig not in fg_rec["figures_direct"] and bg_fig not in fg_rec["figures_embedded"]:
+                    fg_rec["figures_embedded"].add(bg_fig)
+                    edges.append(
+                        {
+                            "source": fg_eid,
+                            "target": f"fig:{bg_fig}",
+                            "rel": "appears_in",
+                            "basis": "normalized",
+                            "weight": round(0.75 * fg_rec["role_weight"] * fg_rec["gamma"], 3),
+                            "meta": {"status": "background_ranked"},
+                        }
+                    )
 
     # Finalize entity nodes with IDF specificity weights
     n_figs = max(1, len(figure_meta))

@@ -59,9 +59,11 @@
 - **多障碍碰撞避让**：将所有 `data_mark` 密集簇、坐标轴线、图例框视为高权重障碍场，采用确定性候选位评分与排斥松弛算法摆布数据标签，彻底消除文字互叠、文字压点与文字出界；
 - **智能引线补全**：当数据标签距其锚点 `target_anchor_pt` 超过阈值距离时，自动补画清晰、不穿过其他文字框的引线。
 
-### 4.2 语义色板与无障碍双编码同步器（Semantic Token Remapper）
+### 4.2 语义色板、去噪墨水层级与无障碍双编码同步器（Semantic Token & Hierarchy Remapper）
 - 支持按语义令牌一键替换全图配色，确保**主图、多面板同组对象、误差带、标注文字与图例色块**零遗漏同步；
-- 内置经过 WCAG 对比度与色觉缺陷模拟验证的科学色板库（`okabe-ito`、`nature-npg`、`science-aaas`、`lancet`、`viridis- perceptual`），以及面向黑白印刷的**灰度 + 形状/虚线双编码模式**。
+- 内置经过 WCAG 对比度与色觉缺陷模拟验证的科学色板库（`okabe-ito`、`nature-npg`、`science-aaas`、`lancet`、`viridis`、`cividis`、`magma`、`puor-safe`），并支持 **`encode_dual_channel`**（线型 `dasharray` + 密集散点空心圆环 `hollow_marks` 与图例原子同步）；
+- 强化 **`style_chrome`**（清除灰底 `#FFFFFF`、`frame_mode: "l_axes"` L 型坐标轴、隐藏次级网格、柔化轴色 `#334155`）与 **`spotlight_entities` / `spotlight_groups`**（通过 `<defs><filter id="gloss-pov-desat">` 对非焦点图元去饱和而不污染色标令牌，配合 z-order 提权实现 *Salience to relevance*）；
+- 新增 **`direct_label_groups`**（将色标同步的分组标签直接沿面板边轨排布并自动避让连线，消除图面与图例间来回扫视）及 **`set_typography`** 的 `tabular_nums` 等宽数字、生物实体自动斜体与 `avoid_label_collisions(mode="rail")` 轨对齐排版。
 
 ### 4.3 多面板响应式布局重构（Multi-Panel Layout Reflow）
 - 针对目标版面宽度（如从 12 英寸宽屏幻灯片转为 89 mm 期刊单栏或 183 mm 双栏），自动重算多面板网格行列（如 `1×4` 转为 `2×2`）、对齐共享坐标轴标题、合并重复图例并收紧留白；
@@ -69,7 +71,7 @@
 
 ### 4.4 一核多态主题系统（Publication & Scenario Profiles）
 无需重跑上游分析代码，同一颗 `<fig>.gloss` Gloss 对象可瞬间编译出面向不同场景的专业视图：
-- **`nature-single` / `nature-double` / `cell-press`**：严格遵循目标期刊物理毫米尺寸、Arial/Helvetica 6–8 pt 字号规范、0.5–0.75 pt 轴线宽与高紧凑图例；
+- **`nature-single` / `nature-double` / `science-col` / `pov-minimal`**：严格遵循目标期刊物理毫米尺寸、Arial/Helvetica 6–8.5 pt 字号层级、等宽数字、去灰底隐次级网格与高紧凑排版；其中 `pov-minimal` 集成了 *Nature Methods: Points of View* 推荐的 L 型坐标轴、Okabe-Ito 色板、直接分组标注与轨对齐避让；
 - **`slide-spotlight`（组会/学术报告版）**：放大字号至 14–18 pt、加粗主趋势、自动压暗非焦点分组（降低饱和度/透明度），将观众视线聚焦于核心发现；
 - **`supplement-annotated`（补充材料详注版）**：自动为所有统计偏离超阈值的离群样本挂上实体 ID 标签与精确数值注释；
 - **`web-explorable`（响应式交互版）**：保留富语义元数据钩子，供网页报告与 `canvas` 无损加载。

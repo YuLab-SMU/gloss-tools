@@ -62,6 +62,23 @@ def check_svg_visual(
           const svg = document.querySelector('svg');
           if (!svg) return { ok: false, error: 'no_svg' };
           const sr = svg.getBoundingClientRect();
+          const parseRgb = (cssCol) => {
+            const m = String(cssCol || '').match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+            if (!m) return null;
+            return [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255];
+          };
+          const relLum = (rgb) => {
+            if (!rgb) return null;
+            const lin = rgb.map((c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+            return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+          };
+          const contrastRatio = (c1, c2) => {
+            const l1 = relLum(c1), l2 = relLum(c2);
+            if (l1 === null || l2 === null) return null;
+            const hi = Math.max(l1, l2), lo = Math.min(l1, l2);
+            return (hi + 0.05) / (lo + 0.05);
+          };
+
           const texts = Array.from(svg.querySelectorAll('text'))
             .map((t) => {
               const r = t.getBoundingClientRect();
@@ -69,15 +86,43 @@ def check_svg_visual(
               const fill = (cs.fill || '').replace(/\s+/g, '').toLowerCase();
               const isWhiteHalo = fill === 'rgb(255,255,255)' || fill === '#fff' || fill === '#ffffff';
               const isRotated = /rotate\(/i.test(t.getAttribute('transform') || '');
+              const op = Number(cs.opacity || '1');
               return {
                 text: (t.textContent || '').trim(),
                 left: r.left, top: r.top, right: r.right, bottom: r.bottom,
                 w: r.width, h: r.height,
+                rgb: parseRgb(cs.fill),
+                opacity: op,
                 isRotated,
                 isWhiteHalo,
               };
             })
-            .filter((t) => t.text.length > 0 && t.w > 0.5 && t.h > 0.5 && !t.isWhiteHalo);
+            .filter((t) => t.text.length > 0 && t.w > 0.5 && t.h > 0.5 && !t.isWhiteHalo && t.opacity > 0.05);
+
+          const lowContrastTexts = [];
+          for (const t of texts) {
+            const cr = contrastRatio(t.rgb, [1, 1, 1]);
+            if (cr !== null && cr < 2.8) {
+              lowContrastTexts.push([t.text.slice(0, 32), Number(cr.toFixed(2))]);
+            }
+          }
+
+          const circles = Array.from(svg.querySelectorAll('circle'))
+            .map((c) => {
+              const r = c.getBoundingClientRect();
+              return { cx: 0.5 * (r.left + r.right), cy: 0.5 * (r.top + r.bottom), w: r.width, h: r.height };
+            })
+            .filter((c) => c.w > 1.0 && c.h > 1.0);
+          let textOverMarkCount = 0;
+          for (const t of texts) {
+            if (t.isRotated) continue;
+            for (const c of circles) {
+              if (c.cx >= t.left + 1 && c.cx <= t.right - 1 && c.cy >= t.top + 1 && c.cy <= t.bottom - 1) {
+                textOverMarkCount += 1;
+                break;
+              }
+            }
+          }
 
           const clipped = [];
           for (const t of texts) {
@@ -117,6 +162,9 @@ def check_svg_visual(
             clippedSamples: clipped.slice(0, 8),
             textCollisionCount: collisions.length,
             textCollisionSamples: collisions.slice(0, 8),
+            lowContrastTextCount: lowContrastTexts.length,
+            lowContrastSamples: lowContrastTexts.slice(0, 6),
+            textOverMarkCount,
           };
         }"""
         )
@@ -138,6 +186,14 @@ def check_svg_visual(
         if gate == "PASS":
             gate = "WARN"
         issues.append(f"minTextHeightPx={metrics['minTextHeightPx']}px < {min_text_px}px")
+    if metrics.get("lowContrastTextCount", 0) > 0:
+        if gate == "PASS":
+            gate = "WARN"
+        issues.append(f"{metrics['lowContrastTextCount']} text labels have low WCAG contrast (< 2.8:1 against white)")
+    if metrics.get("textOverMarkCount", 0) > 0:
+        if gate == "PASS":
+            gate = "WARN"
+        issues.append(f"{metrics['textOverMarkCount']} unrotated text labels directly occlude data mark centers")
 
     return {
         "ok": gate != "FAIL",

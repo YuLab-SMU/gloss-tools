@@ -56,8 +56,16 @@
     _dockTabInitialized: false,
 
     // Slots & Dock state (Primitives 4 & 5)
+    uiMode: "review",       // "review" (clean advisor/reviewer view) | "edit" (author vector layout polish)
+    _uiModeUserSet: false,
+    focusFullscreen: false,
+    curtainCompare: false,
+    curtainPct: 50,
+    showInternalTables: false,
+    showInternalCols: false,
+    hasUnsavedOfflineComments: false,
     dockOpen: true,
-    dockWidth: 384,
+    dockWidth: 372,
     dockTab: "inspect",     // "inspect" | "comments" | "artifacts"
     inspectSubTab: "selection", // "selection" | "table" | "source" | "trust"
     activeTableId: null,
@@ -70,6 +78,19 @@
     drawerHeight: 240,
     overlayOpen: true,
     disabledArtifactIds: {},
+
+    // Living Grammar & Pluggable Surface state (Module 07)
+    livingSpec: null,
+    activeSurface: "workbench",   // "workbench" | "manuscript-plate" | "scrolly-story" | "figure-graph"
+    _surfaceUserSet: false,
+    activeStoryStepIdx: 0,
+    activeClade: null,            // { figId, treeId, nodeId, nodeKey, members, nMembers }
+    matrixHoverPt: null,          // { figId, x, y }
+    grammarCutoffValues: {},      // { selId: numericValue }
+    graphFilter: "all",           // "all" | "lineage" | "domain" | "bridge"
+    graphSearchEntity: "",
+    graphSelected: null,          // { kind: "node"|"edge"|"flip", ... }
+    graphNodeOffsets: {},         // { figId: { x, y } } persisted dragged layout in figure-graph
 
     theme: "light",
   };
@@ -92,7 +113,7 @@
     crys.editDoc = crys.editUndo.pop();
     scheduleSaveCanvasEdits(crys);
     renderAll();
-    showToast("已撤销上一步直接操纵");
+    showToast("已撤销上一步编辑");
   }
 
   function redoEdit() {
@@ -102,7 +123,7 @@
     crys.editDoc = crys.editRedo.pop();
     scheduleSaveCanvasEdits(crys);
     renderAll();
-    showToast("已重做直接操纵");
+    showToast("已重做编辑");
   }
 
   var _saveEditsTimers = {};
@@ -194,8 +215,123 @@
     };
   }
 
+  var INTERNAL_GEOM_COLS = {
+    _row_id: 1, _raw_row_id: 1, PANEL: 1, group: 1, _group_key: 1,
+    x: 1, y: 1, xmin: 1, xmax: 1, ymin: 1, ymax: 1, xend: 1, yend: 1,
+    angle: 1, branch: 1, "branch.length": 1, parent: 1, node: 1, isTip: 1,
+    colour: 1, fill: 1, size: 1, alpha: 1, shape: 1, stroke: 1, linetype: 1, linewidth: 1,
+    italic_lbl: 1, xmaxtmp: 1
+  };
+
+  function isInternalBuiltTable(tid) {
+    return /^built_layer\d+/i.test(String(tid || ""));
+  }
+
+  function isInternalGeomCol(colName) {
+    return Boolean(INTERNAL_GEOM_COLS[String(colName || "")]);
+  }
+
+  function humanizeViewName(vid) {
+    if (!vid || vid === "__original__") return "原图";
+    var s = String(vid);
+    var map = {
+      "colorblind-safe": "色盲友好版",
+      "nature-single": "单栏投稿版",
+      "nature-double": "双栏投稿版",
+      "natcomm_single_cb": "单栏色盲版",
+      "natcomm_single_cb_v2": "单栏色盲版 (v2)",
+      "cc_double_cb": "双栏色盲版",
+      "reviewer2_spotlight": "聚光灯标注版",
+      "reviewer2_spotlight_v2": "聚光灯标注版 (v2)",
+      "meeting_spotlight_tx18": "靶标聚光灯版",
+      "nature_colorblind": "顶刊色盲版"
+    };
+    if (map[s]) return map[s];
+    if (/cb|colorblind/i.test(s) && /double/i.test(s)) return "双栏色盲版";
+    if (/cb|colorblind/i.test(s) && /single/i.test(s)) return "单栏色盲版";
+    if (/spotlight/i.test(s)) return "重点高亮版";
+    return s.replace(/_/g, " ");
+  }
+
+  function humanizeTableName(tid) {
+    if (!tid || tid === "raw") return "原始数据表";
+    var s = String(tid);
+    if (/^anno_top/i.test(s)) return "顶部临床注释";
+    if (/^anno_bottom/i.test(s)) return "底部临床注释";
+    if (/^anno_(right|left)/i.test(s)) return "侧边统计注释";
+    if (/^matrix_/i.test(s)) {
+      var core = s.replace(/^matrix_/i, "").replace(/_\d+$/, "");
+      return core ? ("主矩阵 · " + core) : "主矩阵数值";
+    }
+    return s.replace(/_\d+$/, "").replace(/_/g, " ");
+  }
+
+  function getShortObjectLabel(crys, idx) {
+    if (!crys) return "未载入图表";
+    var full = getLiveDisplayName(crys);
+    var prefix = typeof idx === "number" ? ("图" + (idx + 1) + " · ") : "";
+    if (full && full !== crys.figure_id) {
+      var clean = full.replace(/\s*\([^)]*\)\s*$/, "").trim();
+      return prefix + (clean.length > 22 ? clean.slice(0, 21) + "…" : clean);
+    }
+    return prefix + crys.figure_id;
+  }
+
+  function extractEntitySummaryFields(crys, entities) {
+    if (!crys || !entities || !entities.length) return [];
+    var wanted = {};
+    entities.forEach(function (e) { var k = cleanToken(e); if (k) wanted[k.toLowerCase()] = k; });
+    var tids = Object.keys(crys.tables || {}).filter(function (t) { return !isInternalBuiltTable(t); });
+    if (!tids.length) tids = Object.keys(crys.tables || {});
+    var results = [];
+    var seenEntity = {};
+
+    tids.forEach(function (tid) {
+      var tbl = crys.tables[tid];
+      if (!tbl || !tbl.rows || !tbl.rows.length) return;
+      // Check if matrix table has entity as a column header (e.g. HCC_P19 in matrix_Z)
+      tbl.cols.forEach(function (col) {
+        var low = String(col).toLowerCase();
+        if (wanted[low] && tbl.cols.indexOf("row_label") >= 0) {
+          var pairs = [];
+          tbl.rows.forEach(function (r) {
+            var rl = cleanToken(r.row_label);
+            var val = r[col];
+            if (rl && val !== undefined && val !== "" && pairs.length < 8) {
+              pairs.push([rl, String(val)]);
+            }
+          });
+          if (pairs.length && !seenEntity[col + "::" + tid]) {
+            seenEntity[col + "::" + tid] = 1;
+            results.push({ entity: col, table: tid, pairs: pairs });
+          }
+        }
+      });
+      // Check row-level matches
+      tbl.rows.forEach(function (r) {
+        var matchedEnt = null;
+        Object.keys(r).forEach(function (k) {
+          if (isInternalGeomCol(k)) return;
+          var v = cleanToken(r[k]);
+          if (v && wanted[v.toLowerCase()]) matchedEnt = v;
+        });
+        if (matchedEnt && !seenEntity[matchedEnt + "::" + tid]) {
+          seenEntity[matchedEnt + "::" + tid] = 1;
+          var pairs = [];
+          Object.keys(r).forEach(function (k) {
+            if (isInternalGeomCol(k)) return;
+            var val = cleanToken(r[k]);
+            if (val && val !== matchedEnt && pairs.length < 8) pairs.push([k, val]);
+          });
+          if (pairs.length) results.push({ entity: matchedEnt, table: tid, pairs: pairs });
+        }
+      });
+    });
+    return results.slice(0, 4);
+  }
+
   function getLiveDisplayName(crys) {
-    if (!crys) return "未载入对象";
+    if (!crys) return "未载入图表";
     if (crys.titleElementId && crys.editDoc && crys.editDoc.textOverrides && crys.editDoc.textOverrides[crys.titleElementId] !== undefined) {
       var ov = String(crys.editDoc.textOverrides[crys.titleElementId] || "").split("\n")[0].trim();
       if (ov) return ov.length > 46 ? ov.slice(0, 44) + "…" : ov;
@@ -232,11 +368,20 @@
     var widthPt = Number(page.width_pt || (page.width_in ? page.width_in * 72 : 600)) || 600;
     var heightPt = Number(page.height_pt || (page.height_in ? page.height_in * 72 : 400)) || 400;
 
-    // Parse all CSV tables generically
+    // Parse all CSV tables generically (with two-tier lazy chunk preview support for 50k+ row crystals)
     var tables = {};
+    var lazyTables = {};
     Object.keys(bf).sort().forEach(function (rel) {
-      if (rel.indexOf("tables/") === 0 && rel.slice(-4) === ".csv" && bf[rel].text) {
-        tables[rel.slice(7, -4)] = parseCsv(bf[rel].text);
+      if (rel.indexOf("tables/") === 0 && rel.slice(-4) === ".csv") {
+        var tid = rel.slice(7, -4);
+        if (bf[rel].text) {
+          tables[tid] = parseCsv(bf[rel].text);
+        } else if (bf[rel].lazy_chunk) {
+          tables[tid] = bf[rel].preview_text ? parseCsv(bf[rel].preview_text) : { cols: [], rows: [] };
+          tables[tid]._lazy = true;
+          tables[tid]._fullBytes = bf[rel].bytes || 0;
+          lazyTables[tid] = rel;
+        }
       }
     });
 
@@ -265,14 +410,92 @@
 
     var matrixTid = Object.keys(tables).find(function (k) { return k.indexOf("matrix_") === 0; }) || null;
     var primaryRawTid = tables.raw ? "raw" : (matrixTid || Object.keys(tables)[0] || null);
+    var matrixColsByTid = {};
+    Object.keys(tables).forEach(function (tid) {
+      if (tid.indexOf("matrix_") === 0 && tables[tid]) {
+        matrixColsByTid[tid] = tables[tid].cols.filter(function (c) {
+          return c !== "_row_id" && c !== "row_label" && c !== "row_id";
+        });
+      }
+    });
     var matrixTable = matrixTid ? tables[matrixTid] : null;
-    var matrixCols = matrixTable ? matrixTable.cols.filter(function (c) { return c !== "_row_id" && c !== "row_label" && c !== "row_id"; }) : [];
+    var matrixCols = matrixTid ? (matrixColsByTid[matrixTid] || []) : [];
 
     var irLayers = ir.layers || [];
-    var leafToLayer = {};
+    var layerById = {};
     irLayers.forEach(function (lyr) {
-      (lyr.leaf_ids || []).forEach(function (lid) { leafToLayer[lid] = lyr; });
+      if (lyr.layer_id !== undefined && lyr.layer_id !== null) {
+        layerById[String(lyr.layer_id)] = lyr;
+      }
     });
+    var leafToLayer = {};
+    var leafToLineage = {};
+    (am.lineage || []).forEach(function (ln) {
+      if (!ln || !ln.leaf_id) return;
+      leafToLineage[ln.leaf_id] = ln;
+      if (ln.layer_id !== undefined && ln.layer_id !== null && layerById[String(ln.layer_id)]) {
+        leafToLayer[ln.leaf_id] = layerById[String(ln.layer_id)];
+      }
+    });
+    // Legacy compatibility if ir.layers carried leaf_ids directly
+    irLayers.forEach(function (lyr) {
+      (lyr.leaf_ids || []).forEach(function (lid) {
+        if (!leafToLayer[lid]) leafToLayer[lid] = lyr;
+      });
+    });
+
+    // Build fast structural-key index (node / label) on raw tables for safe legacy fallback
+    var rawByNodeKey = {};
+    var rawByUniqueLabel = {};
+    Object.keys(tables).forEach(function (tid) {
+      var tbl = tables[tid];
+      if (!tbl || !tbl.rows || !tbl.rows.length) return;
+      if (tbl.cols.indexOf("node") >= 0) {
+        var nm = {};
+        var dup = false;
+        tbl.rows.forEach(function (r) {
+          var nv = r.node !== undefined && r.node !== null ? String(r.node).trim() : "";
+          if (!nv) return;
+          if (nm[nv]) dup = true;
+          nm[nv] = r;
+        });
+        if (!dup) rawByNodeKey[tid] = nm;
+      }
+      if (tbl.cols.indexOf("label") >= 0) {
+        var lm = {};
+        var lcounts = {};
+        tbl.rows.forEach(function (r) {
+          var lv = r.label !== undefined && r.label !== null ? String(r.label).trim() : "";
+          if (!lv) return;
+          lcounts[lv] = (lcounts[lv] || 0) + 1;
+          lm[lv] = r;
+        });
+        var uniqLm = {};
+        Object.keys(lm).forEach(function (lv) {
+          if (lcounts[lv] === 1) uniqLm[lv] = lm[lv];
+        });
+        rawByUniqueLabel[tid] = uniqLm;
+      }
+    });
+
+    function isCompoundMemberList(colName, rawStr) {
+      var sv = String(rawStr || "").trim();
+      if (sv.indexOf("/") < 0 || sv.length <= 8) return false;
+      var colLow = String(colName || "").trim().toLowerCase();
+      if (/^(geneid|gene_id|genes|core_enrichment|leading_edge|members|pathway_genes|items)$/.test(colLow)) {
+        return true;
+      }
+      // Guard against WHO influenza / coronavirus / pathogen strain names (e.g. A/human/TX/18/2024, hCoV-19/Wuhan/...)
+      if (/^([ABCD]|hCoV|SARS|RSV|DENV|ZIKV|EBOV)\//i.test(sv)) return false;
+      var parts = sv.split("/").map(function (p) { return p.trim(); }).filter(Boolean);
+      if (parts.length < 3) return false;
+      // Year or pure numeric serial segments strongly indicate strain/date identifiers rather than gene/feature lists
+      for (var pi = 0; pi < parts.length; pi++) {
+        if (/^(19|20)\d{2}$/.test(parts[pi]) || /^\d{1,4}$/.test(parts[pi])) return false;
+        if (!/^[A-Za-z][A-Za-z0-9._-]{1,30}$/.test(parts[pi])) return false;
+      }
+      return true;
+    }
 
     // Declared entity columns directly from protocol asset-map.json (zero domain hardcoding!)
     var declaredEntityCols = {};
@@ -315,31 +538,55 @@
       var specificTokens = []; // non-grouping declared entity tokens (prefer over cohort/treatment)
       var GROUP_ROLES = { treatment: true, group: true, cluster: true, program: true, cohort: true, condition: true };
 
-      if (matrixTable && el.built_row_id !== null && el.built_row_id !== undefined && el.built_row_id !== "") {
-        var rIdx = parseInt(el.built_row_id, 10) - 1;
-        var cIdx = parseInt(el.built_col_id, 10) - 1;
-        if (rIdx >= 0 && rIdx < matrixTable.rows.length) {
-          rowData = matrixTable.rows[rIdx];
-          rowLabel = cleanToken(rowData.row_label || rowData[matrixTable.cols[0]]);
-          if (rowLabel) tokens.push(rowLabel);
-          if (cIdx >= 0 && cIdx < matrixCols.length) {
-            colLabel = cleanToken(matrixCols[cIdx]);
-            if (colLabel) tokens.push(colLabel);
-            cellVal = rowData[matrixCols[cIdx]];
-          }
-        }
-      } else if (el.built_row_id !== null && el.built_row_id !== undefined && el.built_row_id !== "") {
+      if (el.built_row_id !== null && el.built_row_id !== undefined && el.built_row_id !== "") {
         var brid = String(el.built_row_id);
+        var linEntry = el.leaf_id ? (leafToLineage[el.leaf_id] || null) : null;
         var matchedLyr = leafToLayer[el.leaf_id] || null;
         if (!matchedLyr && lf && lf.semantic_role === "data_mark") {
           var dIdx = dataLeaves.indexOf(lf);
           matchedLyr = irLayers[dIdx] || irLayers[0] || null;
         }
-        var bTid = matchedLyr && matchedLyr.built_table;
-        var rTid = (matchedLyr && matchedLyr.raw_table) || primaryRawTid;
-        var builtRow = bTid && tableRowMap[bTid] ? tableRowMap[bTid][brid] : null;
-        var rawRid = (builtRow && (builtRow._raw_row_id || builtRow.raw_row_id)) || brid;
-        rowData = (rTid && tableRowMap[rTid] && tableRowMap[rTid][String(rawRid)]) || builtRow || (tables.raw && tableRowMap.raw[brid]) || null;
+        var boundTid = (linEntry && linEntry.table_id) || (matchedLyr && matchedLyr.built_table) || null;
+        var hasColIdx = el.built_col_id !== null && el.built_col_id !== undefined && el.built_col_id !== "";
+        var isMatrixTarget = (boundTid && boundTid.indexOf("matrix_") === 0 && tables[boundTid]) || (!boundTid && hasColIdx && matrixTable);
+        if (isMatrixTarget) {
+          var mTidUse = (boundTid && tables[boundTid]) ? boundTid : matrixTid;
+          var mTbl = tables[mTidUse];
+          var mCols = matrixColsByTid[mTidUse] || matrixCols;
+          var rIdx = parseInt(brid, 10) - 1;
+          var cIdx = hasColIdx ? (parseInt(el.built_col_id, 10) - 1) : -1;
+          if (mTbl && rIdx >= 0 && rIdx < mTbl.rows.length) {
+            rowData = mTbl.rows[rIdx];
+            rowLabel = cleanToken(rowData.row_label || rowData[mTbl.cols[0]]);
+            if (rowLabel) tokens.push(rowLabel);
+            if (cIdx >= 0 && cIdx < mCols.length) {
+              colLabel = cleanToken(mCols[cIdx]);
+              if (colLabel) tokens.push(colLabel);
+              cellVal = rowData[mCols[cIdx]];
+            }
+          }
+        } else {
+          var bTid = boundTid;
+          var rTid = (matchedLyr && matchedLyr.raw_table) || primaryRawTid;
+          var builtRow = bTid && tableRowMap[bTid] ? tableRowMap[bTid][brid] : null;
+          var explicitRawRid = builtRow && (builtRow._raw_row_id || builtRow.raw_row_id);
+          if (explicitRawRid && rTid && tableRowMap[rTid] && tableRowMap[rTid][String(explicitRawRid)]) {
+            rowData = tableRowMap[rTid][String(explicitRawRid)];
+          } else if (builtRow && builtRow.node !== undefined && builtRow.node !== "" && rTid && rawByNodeKey[rTid] && rawByNodeKey[rTid][String(builtRow.node).trim()]) {
+            // Structural node-key join for phylogenetic/graph crystals lacking _raw_row_id
+            rowData = rawByNodeKey[rTid][String(builtRow.node).trim()];
+          } else if (builtRow && builtRow.label !== undefined && builtRow.label !== "" && rTid && rawByUniqueLabel[rTid] && rawByUniqueLabel[rTid][String(builtRow.label).trim()]) {
+            rowData = rawByUniqueLabel[rTid][String(builtRow.label).trim()];
+          } else if (builtRow && bTid && bTid.indexOf("anno_") === 0) {
+            // Heatmap annotation tables are indexed directly by built_row_id -> annotation row
+            rowData = builtRow;
+          } else if (builtRow && rTid && tables[bTid] && tables[rTid] && tables[bTid].rows.length === tables[rTid].rows.length && tableRowMap[rTid][brid]) {
+            // Only alias built_row_id -> raw_row_id when table cardinalities match 1:1
+            rowData = tableRowMap[rTid][brid];
+          } else {
+            rowData = builtRow || null;
+          }
+        }
       }
 
       if (rowData) {
@@ -350,7 +597,7 @@
           var sv = String(val);
           if (declaredEntityCols[k]) {
             var dRole = String(declaredEntityCols[k] || "").toLowerCase();
-            if (sv.indexOf("/") >= 0 && sv.length > 8) {
+            if (isCompoundMemberList(k, sv)) {
               sv.split("/").forEach(function (part) {
                 var ct = cleanToken(part);
                 if (ct && ct.length <= 80) memberTokens.push(ct);
@@ -361,7 +608,7 @@
               tokens.push(tok);
               if (!GROUP_ROLES[dRole]) specificTokens.push(tok);
             }
-          } else if (/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+){1,}$/.test(sv.trim())) {
+          } else if (isCompoundMemberList(k, sv)) {
             // Generic slash-delimited member list (e.g. clusterProfiler geneID / core_enrichment)
             sv.trim().split("/").forEach(function (part) {
               var ct = cleanToken(part);
@@ -537,6 +784,8 @@
       artifacts: figArts,
       workspace: ws,
       dropXray: rawEntry.drop_xray || null,
+      capabilities: rawEntry.capabilities || null,
+      perceptualAudit: rawEntry.perceptual_audit || null,
       auditSummary: rawEntry.audit_summary || { gate_status: "PASS", manifest_valid: true, findings: [], claim_results: [] },
       editDoc: initEditDoc,
       editUndo: [],
@@ -544,10 +793,48 @@
     };
   }
 
+  function _offlineCommentsStorageKey(captureId) {
+    return "gloss_offline_comments::" + String(captureId || "default");
+  }
+
+  function persistOfflineCommentsDraft() {
+    if (state.liveServer || !state.envelope) return;
+    try {
+      var byFig = {};
+      state.figureOrder.forEach(function (fid) {
+        var c = state.crystals[fid];
+        if (c) byFig[fid] = getCommentsForCrystal(c);
+      });
+      localStorage.setItem(_offlineCommentsStorageKey(state.envelope.capture_id), JSON.stringify(byFig));
+    } catch (e) {}
+  }
+
+  function restoreOfflineCommentsDraft() {
+    if (state.liveServer || !state.envelope) return;
+    try {
+      var raw = localStorage.getItem(_offlineCommentsStorageKey(state.envelope.capture_id));
+      if (!raw) return;
+      var byFig = JSON.parse(raw);
+      if (!byFig || typeof byFig !== "object") return;
+      Object.keys(byFig).forEach(function (fid) {
+        var c = state.crystals[fid];
+        var savedList = byFig[fid];
+        var embLen = c ? getCommentsForCrystal(c).length : 0;
+        if (c && Array.isArray(savedList) && savedList.length >= embLen) {
+          if (savedList.length > embLen) state.hasUnsavedOfflineComments = true;
+          c.workspace.comments = savedList;
+        }
+      });
+    } catch (e) {}
+  }
+
   function hydrateEnvelope(env) {
     var prevCrystals = state.crystals || {};
     state.envelope = env;
     state.liveServer = Boolean(env.live_server);
+    if (!state._uiModeUserSet) {
+      state.uiMode = state.liveServer ? "edit" : "review";
+    }
     state.activeProjectId = env.active_project_id || null;
     state.availableProjects = env.available_projects || [];
     state.crystals = {};
@@ -567,13 +854,33 @@
         artifacts: env.artifacts || { items: [], contents: {} },
         workspace: env.workspace || {},
         drop_xray: env.drop_xray || null,
+        capabilities: env.capabilities || null,
+        perceptual_audit: env.perceptual_audit || null,
         audit_summary: env.audit_summary || {},
       };
       keys = [pid];
     }
 
     keys.forEach(function (fid) {
-      var entry = Object.assign({ figure_id: fid }, pcs[fid]);
+      var rawPcs = pcs[fid] || {};
+      if (rawPcs.$ref_primary) {
+        rawPcs = {
+          figure_id: fid,
+          title: rawPcs.title || env.title || fid,
+          capture_id: env.capture_id,
+          parent_capture_id: rawPcs.parent_capture_id || null,
+          schema_version: env.schema_version,
+          engine: rawPcs.engine || null,
+          bundle_files: env.bundle_files || {},
+          views: env.views || {},
+          artifacts: env.artifacts || { items: [], contents: {} },
+          workspace: env.workspace || {},
+          drop_xray: env.drop_xray || null,
+          capabilities: env.capabilities || null,
+          audit_summary: env.audit_summary || {},
+        };
+      }
+      var entry = Object.assign({ figure_id: fid }, rawPcs);
       var hydrated = hydrateCrystal(entry);
       // Preserve in-memory user direct edits & activeViewId across live SSE hot-syncs
       if (prevCrystals[fid]) {
@@ -598,7 +905,32 @@
     if (!state.stageFigIds.length && state.activeFigId) {
       state.stageFigIds = [state.activeFigId];
     }
+    restoreOfflineCommentsDraft();
     syncDefaultArtifactSlots();
+
+    // Hydrate validated Living Figure Grammar spec & default Surface policy
+    var lg = env.living_grammar;
+    if (lg && lg.spec && lg.spec.grammar === "gloss-living/v1") {
+      state.livingSpec = lg.spec;
+      var sels = lg.spec.selections || {};
+      Object.keys(sels).forEach(function (sid) {
+        if (sels[sid] && sels[sid].trigger === "cutoff_gate" && state.grammarCutoffValues[sid] === undefined && isFinite(sels[sid].init)) {
+          state.grammarCutoffValues[sid] = Number(sels[sid].init);
+        }
+      });
+      if (!state._surfaceUserSet) {
+        var wantSurf = (lg.spec.surface && lg.spec.surface.type) || "workbench";
+        if (wantSurf === "manuscript-plate" || wantSurf === "scrolly-story" || wantSurf === "figure-graph") {
+          state.activeSurface = wantSurf;
+        } else {
+          state.activeSurface = "workbench";
+        }
+      }
+    } else {
+      state.livingSpec = null;
+      if (!state._surfaceUserSet) state.activeSurface = "workbench";
+    }
+
     if (!state._dockTabInitialized) {
       state._dockTabInitialized = true;
       var hasDockArt = getAllVisibleArtifacts().some(function (a) { return a.slot === "dock" && !state.disabledArtifactIds[a.artifact_id]; });
@@ -682,11 +1014,14 @@
 
     list.push(localItem);
     state.activeCommentId = localItem.comment_id;
+    state.hasUnsavedOfflineComments = true;
+    persistOfflineCommentsDraft();
     syncEnvelopeFromState();
     updateAllStageHighlights();
     renderDock();
+    if (typeof renderOfflineReviewBar === "function") renderOfflineReviewBar();
     broadcastRuntimeState();
-    showToast("已保存批注 #" + localItem.number + "（导出 .gloss.html 自动保留）");
+    showToast("已暂存浏览器本地草稿（批注 #" + localItem.number + "）——离线网页无法直接写盘，请点顶部「导出批注回执」或「复制意见」");
     return Promise.resolve({ ok: true, offline: true, comment: localItem });
   }
 
@@ -726,7 +1061,9 @@
         .then(function (res) { applyLocal(res && res.comment); return res; })
         .catch(function () { applyLocal(null); return { ok: true, offline: true }; });
     }
+    state.hasUnsavedOfflineComments = true;
     applyLocal(null);
+    persistOfflineCommentsDraft();
     return Promise.resolve({ ok: true, offline: true, comment: target });
   }
 

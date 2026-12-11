@@ -7,7 +7,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .bundle import GlossBundle, load_bundle
+from .bundle import (
+    MICRO_CARDINALITY_THRESHOLD,
+    MICRO_ENTITY_ROLES,
+    GlossBundle,
+    load_bundle,
+)
 from .workspace import read_workspace
 
 
@@ -35,6 +40,7 @@ def build_project_index(project_dir: str | Path, write_index: bool = True) -> di
     bpaths = _discover_bundle_paths(pdir)
     figures: list[dict[str, Any]] = []
     entity_index: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    micro_unit_pools: list[dict[str, Any]] = []
     domain_groups: dict[str, list[dict[str, str]]] = {}
     lineage_edges: list[dict[str, Any]] = []
 
@@ -106,6 +112,11 @@ def build_project_index(project_dir: str | Path, write_index: bool = True) -> di
                 )
 
             role_bucket = entity_index.setdefault(role, {})
+            is_declared_micro = (
+                str(ent.get("granularity") or "").lower() == "micro"
+                or role.lower() in MICRO_ENTITY_ROLES
+                or ename.lower() in MICRO_ENTITY_ROLES
+            )
             for bind in ent.get("bindings") or []:
                 tid = bind.get("table_id")
                 axis = bind.get("axis", "row")
@@ -113,30 +124,97 @@ def build_project_index(project_dir: str | Path, write_index: bool = True) -> di
                 if not tid:
                     continue
                 if axis == "row" and col:
+                    col_data = b.load_columns(tid, [col])
+                    if not col_data or col not in col_data:
+                        continue
+                    col_vals = [str(v or "").strip() for v in col_data[col]]
+                    uniq_non_empty = {v for v in col_vals if v and v != "NA"}
+                    if (
+                        is_declared_micro
+                        or str(col).lower() in MICRO_ENTITY_ROLES
+                        or len(uniq_non_empty) > MICRO_CARDINALITY_THRESHOLD
+                    ):
+                        micro_unit_pools.append(
+                            {
+                                "figure_id": fig_id,
+                                "bundle_path": rel_p,
+                                "capture_id": b.capture_id,
+                                "entity_role": role,
+                                "name": ename,
+                                "table_id": tid,
+                                "column": col,
+                                "n_rows": len(col_vals),
+                                "n_unique": len(uniq_non_empty),
+                                "domain_sha256": d_sha,
+                                "sample_values": sorted(uniq_non_empty)[:10],
+                            }
+                        )
+                        continue
                     loaded = b.load_table(tid)
                     if not loaded:
                         continue
                     cols, rows = loaded
                     preview_cols = [c for c in cols if c not in ("_row_id", col)][:4]
-                    for r in rows:
-                        val = (r.get(col) or "").strip()
-                        if not val or val == "NA":
-                            continue
-                        rid = int(r["_row_id"]) if r.get("_row_id", "").isdigit() else None
-                        is_dropped = rid is not None and rid in dropped_rids_by_tid.get(tid, set())
-                        role_bucket.setdefault(val, []).append(
-                            {
-                                "figure_id": fig_id,
-                                "bundle_path": rel_p,
-                                "capture_id": b.capture_id,
-                                "table_id": tid,
-                                "axis": "row",
-                                "column": col,
-                                "row_id": rid,
-                                "status": "dropped_in_layer" if is_dropped else "rendered",
-                                "metrics": {pc: r.get(pc) for pc in preview_cols if r.get(pc) not in (None, "")},
-                            }
-                        )
+                    if len(rows) > 300:
+                        # High-row table (e.g., 50k cells across 20 perturbations): aggregate per entity value
+                        # so `.gloss-project.json` stays compact (<100 KB) instead of duplicating 50k row dicts!
+                        agg_by_val: dict[str, dict[str, Any]] = {}
+                        for r in rows:
+                            val = (r.get(col) or "").strip()
+                            if not val or val == "NA":
+                                continue
+                            rid = int(r["_row_id"]) if r.get("_row_id", "").isdigit() else None
+                            is_dropped = rid is not None and rid in dropped_rids_by_tid.get(tid, set())
+                            st = agg_by_val.get(val)
+                            if st is None:
+                                st = {
+                                    "n_rows": 0,
+                                    "n_dropped": 0,
+                                    "sample_row_ids": [],
+                                    "sample_metrics": {pc: r.get(pc) for pc in preview_cols if r.get(pc) not in (None, "")},
+                                }
+                                agg_by_val[val] = st
+                            st["n_rows"] += 1
+                            if is_dropped:
+                                st["n_dropped"] += 1
+                            if rid is not None and len(st["sample_row_ids"]) < 5:
+                                st["sample_row_ids"].append(rid)
+                        for val, st in agg_by_val.items():
+                            role_bucket.setdefault(val, []).append(
+                                {
+                                    "figure_id": fig_id,
+                                    "bundle_path": rel_p,
+                                    "capture_id": b.capture_id,
+                                    "table_id": tid,
+                                    "axis": "row",
+                                    "column": col,
+                                    "n_rows": st["n_rows"],
+                                    "n_dropped": st["n_dropped"],
+                                    "sample_row_ids": st["sample_row_ids"],
+                                    "status": "dropped_in_layer" if st["n_dropped"] == st["n_rows"] else "rendered",
+                                    "metrics": st["sample_metrics"],
+                                }
+                            )
+                    else:
+                        for r in rows:
+                            val = (r.get(col) or "").strip()
+                            if not val or val == "NA":
+                                continue
+                            rid = int(r["_row_id"]) if r.get("_row_id", "").isdigit() else None
+                            is_dropped = rid is not None and rid in dropped_rids_by_tid.get(tid, set())
+                            role_bucket.setdefault(val, []).append(
+                                {
+                                    "figure_id": fig_id,
+                                    "bundle_path": rel_p,
+                                    "capture_id": b.capture_id,
+                                    "table_id": tid,
+                                    "axis": "row",
+                                    "column": col,
+                                    "row_id": rid,
+                                    "status": "dropped_in_layer" if is_dropped else "rendered",
+                                    "metrics": {pc: r.get(pc) for pc in preview_cols if r.get(pc) not in (None, "")},
+                                }
+                            )
                 elif axis == "col":
                     loaded = b.load_table(tid)
                     mcols = b.matrix_colnames(tid)
@@ -190,6 +268,7 @@ def build_project_index(project_dir: str | Path, write_index: bool = True) -> di
         "shared_domains": {k: v for k, v in domain_groups.items() if len(v) > 1},
         "lineage_edges": lineage_edges,
         "entity_index": entity_index,
+        "micro_unit_pools": micro_unit_pools,
         "semantic_graph": export_compact_canvas_graph(sem_graph),
     }
 

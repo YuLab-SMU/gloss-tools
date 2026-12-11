@@ -492,3 +492,135 @@ def delete_comment(
         "remaining_count": len(doc["items"]),
         "open_count": sum(1 for it in doc["items"] if it.get("status", "open") == "open"),
     }
+
+
+def import_comments(
+    target_path: GlossBundle | str | Path,
+    review_payload_or_path: dict[str, Any] | str | Path,
+    *,
+    work_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Idempotently merge a lightweight `.gloss-comments.json` review receipt into `.gloss.work/comments.json`."""
+    if isinstance(review_payload_or_path, dict):
+        payload = review_payload_or_path
+    else:
+        rp = Path(review_payload_or_path).resolve()
+        payload = json.loads(rp.read_text(encoding="utf-8"))
+
+    by_fig: dict[str, list[dict[str, Any]]] = {}
+    if isinstance(payload.get("figures"), dict):
+        for fid, items in payload["figures"].items():
+            if isinstance(items, list):
+                by_fig[str(fid)] = [it for it in items if isinstance(it, dict)]
+    elif isinstance(payload.get("items"), list):
+        fid_single = str(payload.get("figure_id") or "")
+        by_fig[fid_single or "__primary__"] = [it for it in payload["items"] if isinstance(it, dict)]
+
+    bundles: dict[str, GlossBundle] = {}
+    if isinstance(target_path, GlossBundle):
+        bundles[target_path.stem_path().stem] = target_path
+    else:
+        tp = Path(target_path).resolve()
+        if _is_bundle_path(tp):
+            b_one = load_bundle(tp)
+            bundles[b_one.stem_path().stem] = b_one
+        elif tp.is_dir():
+            for child in sorted(tp.iterdir()):
+                if child.name.endswith(".gloss") and _is_bundle_path(child):
+                    b_c = load_bundle(child)
+                    bundles[b_c.stem_path().stem] = b_c
+
+    if not bundles:
+        return {
+            "ok": False,
+            "gate_status": "FAIL",
+            "error_code": "NO_TARGET_BUNDLES",
+            "summary": f"No .gloss bundle found at '{target_path}'.",
+        }
+
+    added_threads = 0
+    updated_threads = 0
+    touched_figures: list[str] = []
+
+    for fid_key, incoming_items in by_fig.items():
+        b_t = bundles.get(fid_key) if fid_key != "__primary__" else next(iter(bundles.values()))
+        if b_t is None and len(bundles) == 1:
+            b_t = next(iter(bundles.values()))
+        if b_t is None:
+            continue
+
+        eff_wdir = Path(work_dir).resolve() if (work_dir and len(bundles) == 1) else b_t.default_work_dir()
+        guard = _guard_readonly_crystal(b_t, eff_wdir)
+        if guard:
+            return guard
+
+        doc = _read_comments_doc(b_t, work_dir=eff_wdir)
+        existing_by_id = {str(it.get("comment_id")): it for it in doc["items"]}
+        changed = False
+
+        for inc in incoming_items:
+            cid = str(inc.get("comment_id") or "").strip()
+            if cid and cid in existing_by_id:
+                ex = existing_by_id[cid]
+                ex_msg_bodies = {(str(m.get("author") or ""), str(m.get("body") or "").strip()) for m in (ex.get("messages") or [])}
+                new_msgs = 0
+                for m in inc.get("messages") or []:
+                    sig = (str(m.get("author") or ""), str(m.get("body") or "").strip())
+                    if sig[1] and sig not in ex_msg_bodies:
+                        ex.setdefault("messages", []).append(
+                            {
+                                "message_id": f"M{len(ex.get('messages') or []) + 1}",
+                                "author": sig[0] or "reviewer",
+                                "body": sig[1],
+                                "at": str(m.get("at") or _now_utc()),
+                            }
+                        )
+                        ex_msg_bodies.add(sig)
+                        new_msgs += 1
+                inc_st = str(inc.get("status") or "").lower()
+                if inc_st in VALID_STATUSES and inc_st != ex.get("status"):
+                    ex["status"] = inc_st
+                    ex["resolved_at"] = inc.get("resolved_at") or (_now_utc() if inc_st == "resolved" else None)
+                    new_msgs += 1
+                if new_msgs > 0:
+                    ex["updated_at"] = str(inc.get("updated_at") or _now_utc())
+                    updated_threads += 1
+                    changed = True
+            else:
+                num = int(doc.get("next_number") or (len(doc["items"]) + 1))
+                new_cid = cid if (cid and cid not in existing_by_id) else f"C{num}"
+                msgs = list(inc.get("messages") or [])
+                if not msgs and inc.get("body"):
+                    msgs = [{"message_id": "M1", "author": str(inc.get("author") or "reviewer"), "body": str(inc.get("body")), "at": _now_utc()}]
+                if not msgs:
+                    continue
+                item = {
+                    "comment_id": new_cid,
+                    "number": num,
+                    "figure_id": b_t.stem_path().stem,
+                    "status": str(inc.get("status") or "open") if str(inc.get("status") or "open") in VALID_STATUSES else "open",
+                    "created_at": str(inc.get("created_at") or _now_utc()),
+                    "updated_at": str(inc.get("updated_at") or _now_utc()),
+                    "resolved_at": inc.get("resolved_at"),
+                    "anchor": _normalize_anchor(inc.get("anchor")),
+                    "messages": msgs,
+                    "linked_artifacts": list(inc.get("linked_artifacts") or []),
+                    "linked_views": list(inc.get("linked_views") or []),
+                }
+                doc["items"].append(item)
+                existing_by_id[new_cid] = item
+                doc["next_number"] = max(num + 1, int(doc.get("next_number") or 1))
+                added_threads += 1
+                changed = True
+
+        if changed:
+            _write_comments_doc(b_t, doc, work_dir=eff_wdir)
+            touched_figures.append(b_t.stem_path().stem)
+
+    return {
+        "ok": True,
+        "gate_status": "PASS",
+        "added_threads": added_threads,
+        "updated_threads": updated_threads,
+        "touched_figures": touched_figures,
+    }

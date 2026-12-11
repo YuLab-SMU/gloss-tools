@@ -10,6 +10,8 @@ from typing import Any
 
 from .bundle import GlossBundle, load_bundle, parse_float, quantile_r7, sha256_bytes
 from .lineage import diff_lineage
+from .perceptual_gate import audit_perceptual
+from .plugins import get_plugin_registry
 
 
 def summarize_numeric_series(vals: list[float]) -> dict[str, Any] | None:
@@ -177,7 +179,13 @@ def evaluate_claims(b: GlossBundle, claims: list[dict[str, Any]]) -> list[dict[s
                 )
             continue
 
-        tid = str(cl.get("table") or "raw")
+        tid = str(cl.get("table") or "")
+        if not tid:
+            if b.load_table("raw") is not None:
+                tid = "raw"
+            else:
+                raw_cands = [t.get("table_id") for t in (am.get("tables") or []) if t.get("role") == "raw" and t.get("table_id")]
+                tid = str(raw_cands[0]) if raw_cands else "raw"
         loaded = b.load_table(tid)
         if loaded is None:
             results.append(
@@ -193,16 +201,30 @@ def evaluate_claims(b: GlossBundle, claims: list[dict[str, Any]]) -> list[dict[s
 
         cols, rows = loaded
         where = cl.get("where") or {}
-        matched = _match_rows(rows, where)
+        base_rows = rows
+        plugin_note: str | None = None
+        plugin_observed_override: float | None = None
+
+        hook_res = get_plugin_registry().dispatch_claim_hook(b, tid, cols, rows, cl)
+        if hook_res:
+            if hook_res.get("mode") == "scope_rows" and isinstance(hook_res.get("rows"), list):
+                base_rows = hook_res["rows"]
+                plugin_note = hook_res.get("note")
+            elif hook_res.get("mode") == "override_observed" and hook_res.get("observed") is not None:
+                plugin_observed_override = float(hook_res["observed"])
+                plugin_note = hook_res.get("note")
+        matched = _match_rows(base_rows, where)
 
         # Special check: when checking rendered sample size on `raw`, compare against actual rendered count if `scope="rendered"`
         scope = str(cl.get("scope") or ("rendered" if op in ("n_rendered", "rendered_count") else "table"))
 
         observed: float | None = None
-        extra_note: str | None = None
+        extra_note: str | None = plugin_note
 
-        if op in ("nrow", "count", "n_rendered", "rendered_count"):
-            if scope == "rendered" and not where:
+        if op in ("nrow", "count", "n_rendered", "rendered_count", "cohort_n"):
+            if plugin_observed_override is not None:
+                observed = plugin_observed_override
+            elif scope == "rendered" and not where:
                 lyrs = [
                     l
                     for l in ((am.get("ir") or {}).get("layers") or [])
@@ -330,8 +352,10 @@ def audit_bundle(
     claims: list[dict[str, Any]] | str | Path | None = None,
     parent_bundle: GlossBundle | str | Path | None = None,
     strict: bool = False,
+    include_perceptual: bool = False,
+    derived_svg_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Execute the 4-Gate deterministic audit pipeline on a `.gloss` crystal."""
+    """Execute the deterministic 4-Gate (+ optional Gate E Perceptual) audit pipeline on a `.gloss` crystal."""
     b = bundle_or_path if isinstance(bundle_or_path, GlossBundle) else load_bundle(bundle_or_path)
     am = b.asset_map
     ir = am.get("ir") or {}
@@ -373,6 +397,41 @@ def audit_bundle(
         r_acc = lyr.get("row_accounting") or {}
         n_na = int(r_acc.get("n_dropped_na") or 0)
         n_oob = int(r_acc.get("n_dropped_oob") or 0)
+        n_clip = int(r_acc.get("n_clipped_viewport") or 0)
+        n_coll = int(r_acc.get("n_collapsed") or 0)
+        if n_clip > 0:
+            clip_rids = [int(x) for x in (r_acc.get("clipped_raw_row_ids") or [])]
+            rtid_c = lyr.get("raw_table")
+            ent_c = b.resolve_entities_for_rows({rtid_c: set(clip_rids)}) if (rtid_c and clip_rids) else {}
+            findings.append(
+                {
+                    "code": "VIEWPORT_CLIP_WARNING",
+                    "severity": "WARN",
+                    "gate": "GateB_ViewportClip",
+                    "detail": {
+                        "layer_id": lyr.get("layer_id"),
+                        "geom": lyr.get("geom"),
+                        "n_clipped_viewport": n_clip,
+                        "clipped_raw_row_ids": clip_rids,
+                        "clipped_entities": {k: v["values"] for k, v in ent_c.items()},
+                    },
+                    "remediation": "Viewport zoom (e.g. coord_cartesian / viewClade) hides out-of-frame observations; disclose that the figure is a zoomed view.",
+                }
+            )
+        if n_coll > 0:
+            findings.append(
+                {
+                    "code": "STRUCTURAL_CLADE_COLLAPSE",
+                    "severity": "INFO",
+                    "gate": "GateB_RowAccounting",
+                    "detail": {
+                        "layer_id": lyr.get("layer_id"),
+                        "geom": lyr.get("geom"),
+                        "n_collapsed": n_coll,
+                        "collapsed_raw_row_ids": [int(x) for x in (r_acc.get("collapsed_raw_row_ids") or [])],
+                    },
+                }
+            )
         if n_na > 0 or n_oob > 0:
             dropped_rids = [int(x) for x in (r_acc.get("dropped_raw_row_ids") or [])]
             rtid = lyr.get("raw_table")
@@ -416,6 +475,21 @@ def audit_bundle(
             }
         )
 
+    page_deg = (am.get("page") or {}).get("degraded")
+    if page_deg == "pre_composed_grob_canvas":
+        findings.append(
+            {
+                "code": "PRE_COMPOSED_GROB_WRAPPER",
+                "severity": "INFO",
+                "gate": "GateB_Lineage",
+                "detail": {
+                    "degraded": page_deg,
+                    "n_panels": len((am.get("ir") or {}).get("panels") or []),
+                },
+                "remediation": "Input was pre-composed as static grobs (e.g., cowplot::plot_grid or ggpubr::ggarrange); compose with patchwork or aplot to retain full per-subplot raw tables and entity lineage.",
+            }
+        )
+
     # Profile packaged CSV/Parquet tables
     table_profiles: dict[str, Any] = {}
     for tid, s_ent in b.table_schemas.items():
@@ -425,25 +499,51 @@ def audit_bundle(
             continue
         cols, rows = loaded
         col_specs = {c["name"]: c for c in (s_ent.get("columns") or [])}
+        is_phylo_tbl = ("parent" in cols and "node" in cols and ("isTip" in cols or "is_leaf" in cols))
+        tip_col = "isTip" if "isTip" in cols else ("is_leaf" if "is_leaf" in cols else None)
+        profile_rows = (
+            [r for r in rows if str(r.get(tip_col) or "").strip().upper() == "TRUE"]
+            if (is_phylo_tbl and tip_col)
+            else rows
+        ) or rows
+        phylo_layout_cols = {"parent", "node", "x", "y", "branch", "angle"} if is_phylo_tbl else set()
         num_summaries: dict[str, Any] = {}
         for col in cols:
-            if col == "_row_id":
+            if col == "_row_id" or col in phylo_layout_cols:
                 continue
             spec = col_specs.get(col, {})
             if spec.get("type") in ("integer", "double") or spec.get("stat_role"):
-                vals = [v for v in (parse_float(r.get(col)) for r in rows) if v is not None]
+                vals = [v for v in (parse_float(r.get(col)) for r in profile_rows) if v is not None]
                 s_num = summarize_numeric_series(vals)
                 if s_num:
                     if spec.get("stat_role"):
                         s_num["stat_role"] = spec["stat_role"]
                     num_summaries[col] = s_num
-        table_profiles[tid] = {
+        prof_ent: dict[str, Any] = {
             "table_id": tid,
             "role": s_ent.get("role", "raw"),
             "nrow": len(rows),
             "columns": cols,
             "numeric_summaries": num_summaries,
         }
+        if is_phylo_tbl and tip_col:
+            prof_ent["n_tips"] = len(profile_rows)
+            prof_ent["n_internal_nodes"] = len(rows) - len(profile_rows)
+        if {"time", "n.risk", "n.event", "surv"}.issubset(set(cols)):
+            prof_ent["table_semantics"] = "survival_curve_summary"
+            st_col = "strata" if "strata" in cols else None
+            init_r: dict[str, tuple[float, float]] = {}
+            for r in rows:
+                tv = parse_float(r.get("time"))
+                nr_v = parse_float(r.get("n.risk"))
+                if tv is None or nr_v is None:
+                    continue
+                sk = str(r.get(st_col) or "_all") if st_col else "_all"
+                if sk not in init_r or tv < init_r[sk][0]:
+                    init_r[sk] = (tv, nr_v)
+            if init_r:
+                prof_ent["cohort_n"] = int(round(sum(v[1] for v in init_r.values())))
+        table_profiles[tid] = prof_ent
 
     # Gate C: Quantitative claim reconciliation
     claim_list: list[dict[str, Any]] = []
@@ -487,11 +587,18 @@ def audit_bundle(
         for lf in lineage_report.get("findings") or []:
             findings.append({**lf, "gate": "GateD_Lineage"})
 
+    # Gate E: Optional Points-of-View perceptual & visual honesty audit
+    perceptual_report: dict[str, Any] | None = None
+    if include_perceptual:
+        perceptual_report = audit_perceptual(b, derived_svg_path=derived_svg_path)
+        for pf in perceptual_report.get("findings") or []:
+            findings.append(pf)
+
     has_fail = any(f["severity"] == "FAIL" for f in findings)
     has_warn = any(f["severity"] == "WARN" for f in findings)
     gate_status = "FAIL" if has_fail else ("WARN" if has_warn else "PASS")
 
-    return {
+    out_payload: dict[str, Any] = {
         "ok": not has_fail,
         "gate_status": gate_status,
         "capture_id": b.capture_id,
@@ -506,3 +613,6 @@ def audit_bundle(
         "lineage_diff": lineage_report,
         "findings": findings,
     }
+    if perceptual_report is not None:
+        out_payload["perceptual_audit"] = perceptual_report
+    return out_payload

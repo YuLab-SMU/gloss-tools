@@ -84,23 +84,18 @@ def _query_table(
     offset: int = 0,
     limit: int = 25,
 ) -> dict[str, Any]:
-    available_tables = sorted(
-        {
-            Path(rel).stem
-            for rel in b.list_files()
-            if rel.startswith("tables/") and (rel.endswith(".csv") or rel.endswith(".parquet"))
-        }
-    )
+    available_tables = b.list_tables()
     if not table_id:
         summaries: list[dict[str, Any]] = []
         for tid in available_tables:
-            loaded = b.load_table(tid)
-            if loaded:
-                cols, rows = loaded
+            cols = b.table_columns(tid)
+            if cols:
+                first_col = b.load_columns(tid, [cols[0]])
+                n_rows = len(first_col.get(cols[0], [])) if first_col else 0
                 summaries.append(
                     {
                         "table_id": tid,
-                        "n_rows": len(rows),
+                        "n_rows": n_rows,
                         "n_columns": len(cols),
                         "columns": cols[:40],
                     }
@@ -111,6 +106,7 @@ def _query_table(
             "kind": "table",
             "capture_id": b.capture_id,
             "tables": summaries,
+            "sparse_matrices": b.list_sparse_matrices(),
         }
 
     loaded = b.load_table(table_id)

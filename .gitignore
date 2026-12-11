@@ -7,9 +7,9 @@ dist/
 build/
 .venv/
 showcase/output/
-showcase/output_natmed/
-showcase/output_cellgemma/
-showcase/output_cellgemma_live/
+showcase/output_*/
 evals/results/tamper_scratch/
 evals/results/views/
 **/.gloss-cache/
+node_modules/
+packages/canvas/dist/

@@ -72,7 +72,7 @@ flowchart TB
 
 1. **硬事实层（Canonical Fact Layer — `.gloss/`）**：数据映射、实体身份、统计变换、坐标比例尺与过滤漏斗，编辑过程中绝对锁死；
 2. **语义场景层（Semantic Scene Layer — `asset-map.json` + `scene_graph.py`）**：将底层图元提升为带身份、拓扑边（`bound_to_scale` / `anchored_to` / `attached_to`）与三级安全编辑契约（`locked` / `editable` / `gated`）的场景节点；
-3. **智能呈现与产物层（Presentation & Artifact Layer — `.gloss.view/` + `artifacts/`）**：声明式编译零失真出版变体，并允许 Agent 为任意异构图表自由生成交互微件与分析镜头，全部受 `fidelity_gate` 与沙箱隔离保护。
+3. **智能呈现与活图语法层（Presentation, Living Grammar & Artifact Layer — `.gloss.view/` + `gloss-living/v1` + `artifacts/`）**：声明式编译零失真出版变体，并通过受六重反滥用门控保护的 `gloss-living/v1` 布局/生成/交互语法按 `.gloss` 协议能力自动点亮领域插件包与多态交付壳层（工作台 / 期刊组图版 / 叙事步进版），同时保留沙箱逃生舱供 Agent 自由扩展。详情见 [模块 07](modules/07-living-figure-grammar.md)。
 
 ### 3.2 开放世界认知的四层认识论卫生模型
 
@@ -96,8 +96,8 @@ flowchart LR
 
 | 目录路径 | 技术栈与依赖纪律 | 对应模块规范 | 核心对外载体 |
 | :--- | :--- | :--- | :--- |
-| **`packages/engine/`** | 纯 Python `>=3.11`，零强制外部依赖、零活体 R 依赖 | [模块 01](modules/01-engine-and-audit.md)、[模块 02](modules/02-semantic-view-engine.md)、[模块 03](modules/03-cognition-and-graph.md) | `gloss_tools` SDK 与统一命令行 `glt`（含 `space`、`query`、`artifact`、`mcp`、`skills`、`hook`、`doctor`） |
-| **`packages/mcp/`** | 零外部依赖 JSON-RPC 2.0（二进制安全 `stdio` + Streamable HTTP） | [模块 04](modules/04-agent-interfaces.md) | `gloss-mcp`（15 个带 `annotations` 的门控工具 + 4 个 Prompts + 动态 Resource Templates + `ui://gloss/canvas`） |
-| **`packages/skills/`** | 标准 Markdown + YAML Frontmatter（同时通过 `gloss://skill/{name}` 暴露） | [模块 04](modules/04-agent-interfaces.md) | 6 套便携 `SKILL.md` 协议包（`glt skills install` 一键装入主流工作台） |
+| **`packages/engine/`** | 纯 Python `>=3.11`，零强制外部依赖、零活体 R 依赖 | [模块 01](modules/01-engine-and-audit.md)、[模块 02](modules/02-semantic-view-engine.md)、[模块 03](modules/03-cognition-and-graph.md)、[契约 v1.4](kernel-contract-v1.4.md) | `gloss_tools` SDK（含后端 `DomainPlugin` 微内核 `plugins/`、`feedback.py` 闭环反馈与跨代收敛、列式/稀疏 CSC 规模护栏）与统一命令行 `glt`（含 `plugins`、`feedback`、`space`、`query`、`artifact`、`mcp`、`skills`、`hook`、`doctor`） |
+| **`packages/mcp/`** | 零外部依赖 JSON-RPC 2.0（二进制安全 `stdio` + Streamable HTTP） | [模块 04](modules/04-agent-interfaces.md) | `gloss-mcp`（17 个带 `annotations` 的门控工具，含闭环聚合工具 `gloss_feedback_loop` + 4 个 Prompts + 动态 Resource Templates + `ui://gloss/canvas`） |
+| **`packages/skills/`** | 标准 Markdown + YAML Frontmatter（同时通过 `gloss://skill/{name}` 暴露） | [模块 04](modules/04-agent-interfaces.md) | 9 套便携 `SKILL.md` 协议包（含 `gloss-perturbation-loop`、`gloss-spatial-loop`、`gloss-phylogeny-loop` 三大闭环重算协议） |
 | **`packages/canvas/`** | 零外部依赖纯静态构建（~3,570 行源码 -> ~162 KB 单文件 `index.html`） | [模块 05](modules/05-canvas-and-living-unit.md) | 五大底层原语主容器 + `window.gloss` 运行时 SDK + 离线 `.gloss.html` 活研究单元外壳 |
 | **`showcase/` & `evals/`** | 可复现多图夹具与自动化评测器 | [模块 06](modules/06-showcase-and-evals.md) | 跨图破案、虚拟扰动裁决与一核多态安全出版标杆及四维评测报告 |
