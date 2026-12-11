@@ -40,13 +40,13 @@
   background-color: #0b0e14;
   background-image: var(--grid-svg-dark);
 }
-.fgraph-board {
+.fgraph-board:not(.rg-board) {
   background-color: rgba(255, 255, 255, 0.90);
   background-image: var(--grid-svg-light);
   background-size: 64px 64px;
   backdrop-filter: blur(6px);
 }
-[data-theme="dark"] .fgraph-board {
+[data-theme="dark"] .fgraph-board:not(.rg-board) {
   background-color: rgba(16, 20, 29, 0.88);
   background-image: var(--grid-svg-dark);
 }

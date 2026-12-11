@@ -20,7 +20,48 @@ GRAMMAR_VERSION = "gloss-living/v1"
 LIVING_SPEC_KIND = "living_spec"
 LIVING_SPEC_MIME = "application/vnd.gloss.living+json"
 
-VALID_SURFACES = {"workbench", "manuscript-plate", "scrolly-story", "figure-graph"}
+VALID_SURFACES = {"workspace", "workbench", "manuscript-plate", "scrolly-story", "figure-graph"}
+VALID_VIEW_ELEMENTS = {
+    "figure",
+    "graph",
+    "table",
+    "inspector",
+    "epistemic",
+    "comments",
+    "source",
+    "legend",
+    "story",
+    "artifact",
+}
+VIEW_ELEMENT_ALIASES = {
+    "fig": "figure",
+    "figure": "figure",
+    "graph": "graph",
+    "table": "table",
+    "inspector": "inspector",
+    "inspect": "inspector",
+    "epistemic": "epistemic",
+    "trust": "epistemic",
+    "comments": "comments",
+    "comment": "comments",
+    "source": "source",
+    "code": "source",
+    "legend": "legend",
+    "story": "story",
+    "artifact": "artifact",
+}
+BARE_VIEW_KEYWORDS = {
+    "graph",
+    "table",
+    "inspector",
+    "inspect",
+    "epistemic",
+    "trust",
+    "comments",
+    "source",
+    "legend",
+    "story",
+}
 VALID_ZONES = {"in_coord", "axis_marginal", "context_rail", "macro_surface", "hud", "drawer"}
 VALID_SLOT_ORDERS = {"truth", "contrast", "epistemic", "discourse"}
 SLOT_ORDER_RANK = {"truth": 0, "contrast": 1, "epistemic": 2, "discourse": 3}
@@ -171,10 +212,11 @@ INTERNAL_GEOM_COLS = {
     "row_index",
     "col_index",
     "slice",
+    "geometry",
 }
 
 CITATION_RE = re.compile(r"@(entity|evidence|hypothesis|figure)\(([^()\n]{1,120})\)")
-LAYOUT_TOKEN_RE = re.compile(r"\s*(\(|\)|\||/|[A-Za-z0-9._-]+)")
+LAYOUT_TOKEN_RE = re.compile(r"\s*(\(|\)|\[|\]|,|\||/|\*|@[0-9]+(?:\.[0-9]+)?|[A-Za-z0-9_.:-]+)")
 
 
 def is_internal_table(table_id: str) -> bool:
@@ -187,22 +229,28 @@ def is_internal_col(col_name: str) -> bool:
 
 
 def parse_layout_algebra(expr: str) -> dict[str, Any]:
-    """Parse a patchwork-style multi-figure layout expression such as `(figA | figB) / figC`."""
+    """Parse a composable layout grammar expression supporting splits (`|`, `/`),
+    tab groups (`[v1, v2]`), optional weights (`@0.65`), and typed view elements
+    (e.g. `figure:sp4@0.65 | [inspector, table:sp4.raw, graph]@0.35`) as well as
+    backward-compatible patchwork figure expressions like `(figA | figB) / figC`.
+    """
     raw = str(expr or "").strip()
     if not raw:
-        return {"ok": False, "error": "Empty layout expression.", "figures": []}
+        return {"ok": False, "error": "Empty layout expression.", "figures": [], "views": []}
 
     tokens: list[str] = []
     pos = 0
     while pos < len(raw):
         m = LAYOUT_TOKEN_RE.match(raw, pos)
         if not m:
-            return {"ok": False, "error": f"Unexpected token near {raw[pos:pos + 16]!r}", "figures": []}
+            return {"ok": False, "error": f"Unexpected token near {raw[pos:pos + 16]!r}", "figures": [], "views": []}
         tokens.append(m.group(1))
         pos = m.end()
 
     idx = 0
     figs: list[str] = []
+    view_refs: list[dict[str, Any]] = []
+    has_composable = False
 
     def peek() -> str | None:
         return tokens[idx] if idx < len(tokens) else None
@@ -217,44 +265,172 @@ def parse_layout_algebra(expr: str) -> dict[str, Any]:
         idx += 1
         return tok
 
+    def maybe_weight() -> float | None:
+        tok = peek()
+        if tok and tok.startswith("@"):
+            consume()
+            val = parse_float(tok[1:])
+            if val is None or val <= 0:
+                raise ValueError(f"Invalid split weight {tok!r}; expected positive number.")
+            return round(val, 6)
+        return None
+
+    def attach_weights(op: str, items: list[dict[str, Any]]) -> dict[str, Any]:
+        node: dict[str, Any] = {"op": op, "children": items}
+        if any("weight" in ch for ch in items):
+            raw_w = [float(ch.get("weight", 1.0)) for ch in items]
+            total = sum(raw_w) or 1.0
+            node["weights"] = [round(w / total, 4) for w in raw_w]
+        return node
+
     def parse_col() -> dict[str, Any]:
         # `/` has lower precedence (vertical stack of rows)
         items = [parse_row()]
         while peek() == "/":
             consume("/")
             items.append(parse_row())
-        return items[0] if len(items) == 1 else {"op": "col", "children": items}
+        return items[0] if len(items) == 1 else attach_weights("col", items)
 
     def parse_row() -> dict[str, Any]:
         # `|` has higher precedence (horizontal side-by-side panels)
-        items = [parse_atom()]
+        items = [parse_weighted_atom()]
         while peek() == "|":
             consume("|")
-            items.append(parse_atom())
-        return items[0] if len(items) == 1 else {"op": "row", "children": items}
+            items.append(parse_weighted_atom())
+        return items[0] if len(items) == 1 else attach_weights("row", items)
+
+    def parse_weighted_atom() -> dict[str, Any]:
+        node = parse_atom()
+        w = maybe_weight()
+        if w is not None:
+            node = dict(node, weight=w)
+        return node
+
+    def parse_view_token(tok: str) -> dict[str, Any]:
+        nonlocal has_composable
+        if ":" in tok:
+            raw_kind, target = tok.split(":", 1)
+            kind_low = raw_kind.strip().lower()
+            if kind_low not in VIEW_ELEMENT_ALIASES:
+                raise ValueError(
+                    f"Unknown view element type {raw_kind!r}; expected one of {sorted(VALID_VIEW_ELEMENTS)}."
+                )
+            comp = VIEW_ELEMENT_ALIASES[kind_low]
+            has_composable = True
+            target = target.strip()
+            props: dict[str, Any] = {}
+            ref_entry: dict[str, Any] = {"component": comp}
+            if comp == "artifact":
+                if not target:
+                    raise ValueError("`artifact:<artifact_id>` requires an artifact ID.")
+                props["artifact_id"] = target
+                ref_entry["artifact_id"] = target
+            elif comp == "table":
+                if target:
+                    if "." in target:
+                        fig_part, tbl_part = target.split(".", 1)
+                        if fig_part:
+                            props["figure"] = fig_part
+                            ref_entry["figure"] = fig_part
+                            if fig_part not in figs:
+                                figs.append(fig_part)
+                        if tbl_part:
+                            props["table"] = tbl_part
+                            ref_entry["table"] = tbl_part
+                    else:
+                        props["figure"] = target
+                        ref_entry["figure"] = target
+                        if target not in figs:
+                            figs.append(target)
+            elif comp == "figure":
+                if target:
+                    props["figure"] = target
+                    ref_entry["figure"] = target
+                    if target not in figs:
+                        figs.append(target)
+            elif comp in ("inspector", "epistemic", "comments", "source"):
+                if target and target != "active":
+                    props["figure"] = target
+                    ref_entry["figure"] = target
+                    if target not in figs:
+                        figs.append(target)
+            elif target:
+                props["target"] = target
+                ref_entry["target"] = target
+
+            view_refs.append(ref_entry)
+            out: dict[str, Any] = {"op": "view", "component": comp, "props": props}
+            if "figure" in props:
+                out["figure"] = props["figure"]
+            if "table" in props:
+                out["table"] = props["table"]
+            if "artifact_id" in props:
+                out["artifact_id"] = props["artifact_id"]
+            return out
+
+        low = tok.lower()
+        if low in BARE_VIEW_KEYWORDS:
+            comp = VIEW_ELEMENT_ALIASES[low]
+            has_composable = True
+            view_refs.append({"component": comp})
+            return {"op": "view", "component": comp, "props": {}}
+
+        if tok not in figs:
+            figs.append(tok)
+        view_refs.append({"component": "figure", "figure": tok})
+        return {"op": "leaf", "figure": tok}
 
     def parse_atom() -> dict[str, Any]:
+        nonlocal has_composable
         tok = peek()
         if tok == "(":
             consume("(")
             node = parse_col()
             consume(")")
             return node
-        if tok is None or tok in (")", "|", "/"):
+        if tok == "[":
+            consume("[")
+            has_composable = True
+            tab_items: list[dict[str, Any]] = []
+            active_idx = 0
+            while True:
+                is_active = False
+                if peek() == "*":
+                    consume("*")
+                    is_active = True
+                t = peek()
+                if t is None or t in ("]", ",", "(", ")", "[", "|", "/") or t.startswith("@"):
+                    raise ValueError(f"Expected view element inside tab group, got {t!r}.")
+                item_node = parse_view_token(consume())
+                if is_active:
+                    active_idx = len(tab_items)
+                tab_items.append(item_node)
+                if peek() == ",":
+                    consume(",")
+                    continue
+                break
+            consume("]")
+            if not tab_items:
+                raise ValueError("Tab group `[]` cannot be empty.")
+            return {"op": "tabs", "children": tab_items, "active": active_idx}
+        if tok is None or tok in (")", "]", ",", "|", "/", "*") or tok.startswith("@"):
             raise ValueError(f"Unexpected operator {tok!r} in layout expression.")
-        fig_id = consume()
-        if fig_id not in figs:
-            figs.append(fig_id)
-        return {"op": "leaf", "figure": fig_id}
+        return parse_view_token(consume())
 
     try:
         ast = parse_col()
         if idx != len(tokens):
             raise ValueError(f"Trailing token {tokens[idx]!r} in layout expression.")
     except ValueError as exc:
-        return {"ok": False, "error": str(exc), "figures": []}
+        return {"ok": False, "error": str(exc), "figures": [], "views": []}
 
-    return {"ok": True, "ast": ast, "figures": figs}
+    return {
+        "ok": True,
+        "ast": ast,
+        "figures": figs,
+        "views": view_refs,
+        "has_composable_views": has_composable,
+    }
 
 
 def _collect_table_profiles(b: GlossBundle) -> dict[str, Any]:
@@ -789,7 +965,7 @@ def validate_living_spec(
                 "ERR_GRAMMAR_SCHEMA_INVALID",
                 "surface.layout",
                 f"Invalid layout algebra expression {layout_expr!r}: {parsed_lay['error']}",
-                "Use patchwork-style expressions like `(figA | figB) / figC`.",
+                "Use composable expressions like `(figA | figB) / figC` or `figure:figA@0.65 | [inspector, table:figA, graph]@0.35`.",
             )
         else:
             layout_ast = parsed_lay["ast"]
@@ -799,6 +975,39 @@ def validate_living_spec(
                         "ERR_GRAMMAR_BINDING_NOT_FOUND",
                         "surface.layout",
                         f"Figure {lfid!r} referenced in surface.layout does not exist in target space.",
+                        f"Use one of available figures: {sorted(figs.keys())}.",
+                    )
+            for vref in parsed_lay.get("views") or []:
+                if vref.get("component") == "table" and vref.get("table") and vref.get("figure") in figs:
+                    fc_t = figs[vref["figure"]]
+                    known_tbls = set((fc_t.get("all_table_columns") or {}).keys())
+                    if known_tbls and vref["table"] not in known_tbls:
+                        fail(
+                            "ERR_GRAMMAR_BINDING_NOT_FOUND",
+                            "surface.layout",
+                            f"Table {vref['table']!r} referenced in surface.layout does not exist in figure {vref['figure']!r}.",
+                            f"Use one of available tables: {sorted(known_tbls)}.",
+                        )
+
+    ws_layout_expr = surf.get("workspace_layout")
+    ws_layout_ast = None
+    if ws_layout_expr:
+        parsed_ws = parse_layout_algebra(str(ws_layout_expr))
+        if not parsed_ws["ok"]:
+            fail(
+                "ERR_GRAMMAR_SCHEMA_INVALID",
+                "surface.workspace_layout",
+                f"Invalid workspace_layout expression {ws_layout_expr!r}: {parsed_ws['error']}",
+                "Use composable expressions like `figure:figA@0.65 | [inspector, table:figA, graph]@0.35`.",
+            )
+        else:
+            ws_layout_ast = parsed_ws["ast"]
+            for lfid in parsed_ws["figures"]:
+                if lfid not in figs:
+                    fail(
+                        "ERR_GRAMMAR_BINDING_NOT_FOUND",
+                        "surface.workspace_layout",
+                        f"Figure {lfid!r} referenced in surface.workspace_layout does not exist in target space.",
                         f"Use one of available figures: {sorted(figs.keys())}.",
                     )
 
@@ -1283,6 +1492,8 @@ def validate_living_spec(
             "type": surf_type if surf_type in VALID_SURFACES else "workbench",
             "layout": layout_expr,
             "layout_ast": layout_ast,
+            "workspace_layout": ws_layout_expr,
+            "workspace_layout_ast": ws_layout_ast,
             "legend": legend_text,
             "steps": norm_steps,
             "overview_flow": norm_overview,
@@ -1328,6 +1539,36 @@ def _default_plate_layout(fig_ids: list[str]) -> str | None:
     if len(picked) == 5:
         return f"({picked[0]} | {picked[1]} | {picked[2]}) / ({picked[3]} | {picked[4]})"
     return f"({picked[0]} | {picked[1]} | {picked[2]}) / ({picked[3]} | {picked[4]} | {picked[5]})"
+
+
+def auto_compose_workspace_layout(caps: dict[str, Any]) -> str | None:
+    """Emit a capability-driven composable Split+Tabs workspace layout expression (Rho-style, non-template)."""
+    figs = caps.get("figures") or {}
+    fig_ids = list(figs.keys())
+    primary = caps.get("primary_figure_id") or (fig_ids[0] if fig_ids else None)
+    if not primary:
+        return None
+    pfc = figs.get(primary) or {}
+    right_tabs: list[str] = ["inspector"]
+    if pfc.get("primary_table"):
+        right_tabs.append(f"table:{primary}.{pfc['primary_table']}")
+    else:
+        right_tabs.append(f"table:{primary}")
+    if any(fc.get("has_epistemic_work") for fc in figs.values()):
+        right_tabs.append("epistemic")
+    if len(fig_ids) >= 2:
+        right_tabs.append("graph")
+    right_tabs.append("comments")
+    right_tabs.append(f"source:{primary}")
+    right_group = "[" + ", ".join(right_tabs) + "]"
+
+    if len(fig_ids) >= 2 and pfc.get("has_trees"):
+        return f"figure:{primary}@0.64 | {right_group}@0.36"
+    if len(fig_ids) == 2:
+        return f"(figure:{fig_ids[0]} | figure:{fig_ids[1]})@0.70 / [inspector, table:{primary}, graph, epistemic]@0.30"
+    if len(fig_ids) >= 3:
+        return f"figure:{primary}@0.64 | {right_group}@0.36"
+    return f"figure:{primary}@0.66 | {right_group}@0.34"
 
 
 def auto_compose_living_spec(
@@ -1493,13 +1734,17 @@ def auto_compose_living_spec(
                 }
             )
 
+    ws_layout = auto_compose_workspace_layout(caps)
+    default_layout = ws_layout if eff_surface == "workspace" else _default_plate_layout(fig_ids)
+
     spec = {
         "grammar": GRAMMAR_VERSION,
         "title": f"{primary_fid or 'Gloss'} 智能交互视图",
         "auto_composed": True,
         "surface": {
             "type": eff_surface,
-            "layout": _default_plate_layout(fig_ids),
+            "layout": default_layout,
+            "workspace_layout": ws_layout,
             "legend": "",
             "steps": [],
             "overview_flow": overview_flow,
@@ -1570,6 +1815,15 @@ def load_active_living_spec(
         surface=surface_override or "auto",
         work_dir=work_dir if compose_target is b else None,
     )
+    # Honor the explicitly exported primary figure ID inside workspace_layout when multi-figure project auto-composes
+    if compose_target is not b and composed.get("spec") and isinstance(composed.get("capabilities"), dict):
+        caps_copy = dict(composed["capabilities"])
+        b_fid = b.stem_path().stem
+        if b_fid in (caps_copy.get("figures") or {}):
+            caps_copy["primary_figure_id"] = b_fid
+            composed["spec"]["surface"]["workspace_layout"] = auto_compose_workspace_layout(caps_copy)
+            if composed["spec"]["surface"].get("type") == "workspace":
+                composed["spec"]["surface"]["layout"] = composed["spec"]["surface"]["workspace_layout"]
     return {
         "source": "auto_composed",
         "artifact_id": None,

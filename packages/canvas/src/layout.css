@@ -1,6 +1,7 @@
 /* === TOPBAR === */
 .topbar {
   height: var(--topbar-h);
+  flex: none;
   padding: 0 14px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border);
@@ -84,7 +85,8 @@
 
 /* === MAIN CONTAINER SHELL === */
 .container-shell {
-  height: calc(100vh - var(--topbar-h));
+  flex: 1 1 0%;
+  min-height: 0;
   display: flex;
   overflow: hidden;
   position: relative;

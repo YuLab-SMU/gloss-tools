@@ -81,8 +81,10 @@
 
     // Living Grammar & Pluggable Surface state (Module 07)
     livingSpec: null,
-    activeSurface: "workbench",   // "workbench" | "manuscript-plate" | "scrolly-story" | "figure-graph"
+    activeSurface: "workbench",   // "workspace" | "workbench" | "manuscript-plate" | "scrolly-story" | "figure-graph"
     _surfaceUserSet: false,
+    workspaceLayout: null,        // Composable Split+Tabs WorkspaceLayout tree (Rho-inspired)
+    workspaceUndo: [],
     activeStoryStepIdx: 0,
     activeClade: null,            // { figId, treeId, nodeId, nodeKey, members, nMembers }
     matrixHoverPt: null,          // { figId, x, y }
@@ -91,6 +93,9 @@
     graphSearchEntity: "",
     graphSelected: null,          // { kind: "node"|"edge"|"flip", ... }
     graphNodeOffsets: {},         // { figId: { x, y } } persisted dragged layout in figure-graph
+    graphCompactCards: false,
+    graphLegendOpen: false,
+    graphAlertsDismissed: false,
 
     theme: "light",
   };
@@ -220,7 +225,7 @@
     x: 1, y: 1, xmin: 1, xmax: 1, ymin: 1, ymax: 1, xend: 1, yend: 1,
     angle: 1, branch: 1, "branch.length": 1, parent: 1, node: 1, isTip: 1,
     colour: 1, fill: 1, size: 1, alpha: 1, shape: 1, stroke: 1, linetype: 1, linewidth: 1,
-    italic_lbl: 1, xmaxtmp: 1
+    italic_lbl: 1, xmaxtmp: 1, geometry: 1
   };
 
   function isInternalBuiltTable(tid) {
@@ -231,6 +236,17 @@
     return Boolean(INTERNAL_GEOM_COLS[String(colName || "")]);
   }
 
+  function isWktGeometryValue(val) {
+    if (val === null || val === undefined) return false;
+    var s = String(val).trim();
+    if (s.length < 8) return false;
+    return /^(?:MULTI)?(?:POLYGON|LINESTRING|POINT|GEOMETRYCOLLECTION)\s*(?:Z|M|ZM)?\s*\(/i.test(s);
+  }
+
+  function isHiddenGeomField(colName, val) {
+    return isInternalGeomCol(colName) || (val !== undefined && val !== null && isWktGeometryValue(val));
+  }
+
   function humanizeViewName(vid) {
     if (!vid || vid === "__original__") return "原图";
     var s = String(vid);
@@ -238,6 +254,11 @@
       "colorblind-safe": "色盲友好版",
       "nature-single": "单栏投稿版",
       "nature-double": "双栏投稿版",
+      "science-col": "Science 单栏版",
+      "pov-minimal": "极简投稿版",
+      "slide-spotlight": "汇报高亮版",
+      "grayscale-print": "灰度双通道版",
+      "supplement-annotated": "补充标注版",
       "natcomm_single_cb": "单栏色盲版",
       "natcomm_single_cb_v2": "单栏色盲版 (v2)",
       "cc_double_cb": "双栏色盲版",
@@ -247,10 +268,20 @@
       "nature_colorblind": "顶刊色盲版"
     };
     if (map[s]) return map[s];
-    if (/cb|colorblind/i.test(s) && /double/i.test(s)) return "双栏色盲版";
-    if (/cb|colorblind/i.test(s) && /single/i.test(s)) return "单栏色盲版";
+    if (/(^|[_-])cb([_-]|$)|colorblind/i.test(s) && /double/i.test(s)) return "双栏色盲版";
+    if (/(^|[_-])cb([_-]|$)|colorblind/i.test(s) && /single/i.test(s)) return "单栏色盲版";
+    if (/(^|[_-])cb([_-]|$)|colorblind/i.test(s) && /replay/i.test(s)) return "色盲友好版 (复用)";
+    if (/(^|[_-])cb([_-]|$)|colorblind/i.test(s)) return "色盲友好版";
+    if (/grayscale/i.test(s)) return "灰度双通道版";
+    if (/pov/i.test(s)) return "极简投稿版";
     if (/spotlight/i.test(s)) return "重点高亮版";
     return s.replace(/_/g, " ");
+  }
+
+  function describeViewTooltip(vid) {
+    if (!vid || vid === "__original__") return "显示 R 原始渲染画面";
+    var h = humanizeViewName(vid);
+    return "切换至免重跑 R 的派生投稿视图：" + h + "（ID: " + String(vid) + "，锁定底层数据坐标零偏移）";
   }
 
   function humanizeTableName(tid) {
@@ -311,7 +342,7 @@
       tbl.rows.forEach(function (r) {
         var matchedEnt = null;
         Object.keys(r).forEach(function (k) {
-          if (isInternalGeomCol(k)) return;
+          if (isHiddenGeomField(k, r[k])) return;
           var v = cleanToken(r[k]);
           if (v && wanted[v.toLowerCase()]) matchedEnt = v;
         });
@@ -319,7 +350,7 @@
           seenEntity[matchedEnt + "::" + tid] = 1;
           var pairs = [];
           Object.keys(r).forEach(function (k) {
-            if (isInternalGeomCol(k)) return;
+            if (isHiddenGeomField(k, r[k])) return;
             var val = cleanToken(r[k]);
             if (val && val !== matchedEnt && pairs.length < 8) pairs.push([k, val]);
           });
@@ -516,6 +547,115 @@
       if (map[tok].indexOf(eid) < 0) map[tok].push(eid);
     }
 
+    // Parse U6 `scene/polygons/<leaf_id>.json` sidecars for geometry-verified spatial polygon row binding
+    var polygonSidecars = {};
+    Object.keys(bf).sort().forEach(function (rel) {
+      if (rel.indexOf("scene/polygons/") === 0 && rel.slice(-5) === ".json" && bf[rel].text) {
+        var pdoc = readBundleJson(bf, rel, null);
+        if (pdoc && Array.isArray(pdoc.polygons) && pdoc.polygons.length) {
+          var plid = pdoc.leaf_id || rel.slice("scene/polygons/".length, -5);
+          polygonSidecars[plid] = pdoc;
+        }
+      }
+    });
+
+    var polyMatchByEl = {};
+    var polyLeafIds = Object.keys(polygonSidecars);
+    if (polyLeafIds.length) {
+      var elsByPolyLeaf = {};
+      elements.forEach(function (el) {
+        if (el && el.element_id && el.leaf_id && polygonSidecars[el.leaf_id]) {
+          if (!elsByPolyLeaf[el.leaf_id]) elsByPolyLeaf[el.leaf_id] = [];
+          elsByPolyLeaf[el.leaf_id].push(el);
+        }
+      });
+      polyLeafIds.forEach(function (plid) {
+        var pdoc = polygonSidecars[plid];
+        var polys = pdoc.polygons || [];
+        var leafEls = elsByPolyLeaf[plid] || [];
+        if (!polys.length || !leafEls.length) return;
+
+        var pCenters = polys.map(function (p) {
+          var bb = p && p.bbox_pt;
+          if (!Array.isArray(bb) || bb.length < 4) return null;
+          var px0 = Number(bb[0]), py0 = Number(bb[1]), px1 = Number(bb[2]), py1 = Number(bb[3]);
+          if (!isFinite(px0) || !isFinite(py0) || !isFinite(px1) || !isFinite(py1)) return null;
+          return { cx: 0.5 * (px0 + px1), cy: 0.5 * (py0 + py1), poly: p };
+        });
+
+        // Fast O(N) path when draw order aligns 1:1 within 2.5 pt
+        if (leafEls.length === polys.length) {
+          var seqOk = true;
+          for (var si = 0; si < leafEls.length; si++) {
+            var elS = leafEls[si], pcS = pCenters[si];
+            var ex0 = Number(elS.bbox_x0), ey0 = Number(elS.bbox_y0), ex1 = Number(elS.bbox_x1), ey1 = Number(elS.bbox_y1);
+            if (!pcS || !isFinite(ex0) || !isFinite(ey0) || !isFinite(ex1) || !isFinite(ey1)) {
+              seqOk = false; break;
+            }
+            if (Math.hypot(0.5 * (ex0 + ex1) - pcS.cx, 0.5 * (ey0 + ey1) - pcS.cy) > 2.5) {
+              seqOk = false; break;
+            }
+          }
+          if (seqOk) {
+            for (var sj = 0; sj < leafEls.length; sj++) {
+              polyMatchByEl[leafEls[sj].element_id] = { doc: pdoc, poly: polys[sj] };
+            }
+            return;
+          }
+        }
+
+        // Uniform 32x32 grid spatial nearest-bbox-center alignment for reordered/clipped polygon leaves
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        pCenters.forEach(function (pc) {
+          if (!pc) return;
+          if (pc.cx < minX) minX = pc.cx;
+          if (pc.cx > maxX) maxX = pc.cx;
+          if (pc.cy < minY) minY = pc.cy;
+          if (pc.cy > maxY) maxY = pc.cy;
+        });
+        if (!isFinite(minX)) return;
+        var gdim = 32;
+        var sx = Math.max((maxX - minX) / gdim, 1e-6);
+        var sy = Math.max((maxY - minY) / gdim, 1e-6);
+        var buckets = {};
+        pCenters.forEach(function (pc, idx) {
+          if (!pc) return;
+          var gx = Math.max(0, Math.min(gdim - 1, Math.floor((pc.cx - minX) / sx)));
+          var gy = Math.max(0, Math.min(gdim - 1, Math.floor((pc.cy - minY) / sy)));
+          var bk = gx + "," + gy;
+          if (!buckets[bk]) buckets[bk] = [];
+          buckets[bk].push(idx);
+        });
+        var usedP = {};
+        leafEls.forEach(function (el) {
+          var ex0 = Number(el.bbox_x0), ey0 = Number(el.bbox_y0), ex1 = Number(el.bbox_x1), ey1 = Number(el.bbox_y1);
+          if (!isFinite(ex0) || !isFinite(ey0) || !isFinite(ex1) || !isFinite(ey1)) return;
+          var ecx = 0.5 * (ex0 + ex1), ecy = 0.5 * (ey0 + ey1);
+          var tol = Math.max(2.5, 0.35 * Math.hypot(ex1 - ex0, ey1 - ey0));
+          var gx0 = Math.max(0, Math.min(gdim - 1, Math.floor((ecx - minX) / sx)));
+          var gy0 = Math.max(0, Math.min(gdim - 1, Math.floor((ecy - minY) / sy)));
+          var bestIdx = -1, bestDist = tol;
+          for (var dx = -1; dx <= 1; dx++) {
+            for (var dy = -1; dy <= 1; dy++) {
+              var arr = buckets[(gx0 + dx) + "," + (gy0 + dy)];
+              if (!arr) continue;
+              for (var k = 0; k < arr.length; k++) {
+                var pi = arr[k];
+                if (usedP[pi]) continue;
+                var pc = pCenters[pi];
+                var d = Math.hypot(ecx - pc.cx, ecy - pc.cy);
+                if (d <= bestDist) { bestDist = d; bestIdx = pi; }
+              }
+            }
+          }
+          if (bestIdx >= 0) {
+            usedP[bestIdx] = true;
+            polyMatchByEl[el.element_id] = { doc: pdoc, poly: polys[bestIdx] };
+          }
+        });
+      });
+    }
+
     var dataLeaves = leaves.filter(function (lf) { return lf.semantic_role === "data_mark"; });
 
     elements.forEach(function (el) {
@@ -538,8 +678,31 @@
       var specificTokens = []; // non-grouping declared entity tokens (prefer over cohort/treatment)
       var GROUP_ROLES = { treatment: true, group: true, cluster: true, program: true, cohort: true, condition: true };
 
-      if (el.built_row_id !== null && el.built_row_id !== undefined && el.built_row_id !== "") {
-        var brid = String(el.built_row_id);
+      var polyHit = polyMatchByEl[eid] || null;
+      var effBuiltRowId = el.built_row_id;
+      var resolvedViaPoly = false;
+      if (polyHit && polyHit.poly) {
+        var pRec = polyHit.poly;
+        var pDoc = polyHit.doc || {};
+        var pTid = (pDoc.table_id && tableRowMap[pDoc.table_id]) ? pDoc.table_id : null;
+        var pRawRid = (pRec.raw_row_id !== null && pRec.raw_row_id !== undefined && pRec.raw_row_id !== "") ? String(pRec.raw_row_id) : null;
+        var pBuiltRid = (pRec.built_row_id !== null && pRec.built_row_id !== undefined && pRec.built_row_id !== "") ? String(pRec.built_row_id) : null;
+        if (pTid && pRawRid && tableRowMap[pTid][pRawRid]) {
+          rowData = tableRowMap[pTid][pRawRid];
+          resolvedViaPoly = true;
+        } else if (pTid && pBuiltRid && tableRowMap[pTid][pBuiltRid]) {
+          rowData = tableRowMap[pTid][pBuiltRid];
+          resolvedViaPoly = true;
+        } else if (pRawRid && primaryRawTid && tableRowMap[primaryRawTid] && tableRowMap[primaryRawTid][pRawRid]) {
+          rowData = tableRowMap[primaryRawTid][pRawRid];
+          resolvedViaPoly = true;
+        } else if (pBuiltRid !== null) {
+          effBuiltRowId = pBuiltRid;
+        }
+      }
+
+      if (!resolvedViaPoly && effBuiltRowId !== null && effBuiltRowId !== undefined && effBuiltRowId !== "") {
+        var brid = String(effBuiltRowId);
         var linEntry = el.leaf_id ? (leafToLineage[el.leaf_id] || null) : null;
         var matchedLyr = leafToLayer[el.leaf_id] || null;
         if (!matchedLyr && lf && lf.semantic_role === "data_mark") {
@@ -591,9 +754,9 @@
 
       if (rowData) {
         Object.keys(rowData).forEach(function (k) {
-          if (k === "_row_id" || k === "_raw_row_id") return;
+          if (k === "_row_id" || k === "_raw_row_id" || k === "geometry") return;
           var val = rowData[k];
-          if (!val || val === "NA") return;
+          if (!val || val === "NA" || isWktGeometryValue(val)) return;
           var sv = String(val);
           if (declaredEntityCols[k]) {
             var dRole = String(declaredEntityCols[k] || "").toLowerCase();
@@ -620,6 +783,12 @@
             if (st && isNaN(Number(st)) && st.length <= 48) tokens.push(st);
           }
         });
+      } else if (polyHit && polyHit.poly && polyHit.poly.poly_id) {
+        var pTok = cleanToken(polyHit.poly.poly_id);
+        if (pTok) {
+          tokens.push(pTok);
+          specificTokens.push(pTok);
+        }
       }
 
       var rawText = (tx && (tx.block_text || tx.text)) || el.text || "";
@@ -920,7 +1089,7 @@
       });
       if (!state._surfaceUserSet) {
         var wantSurf = (lg.spec.surface && lg.spec.surface.type) || "workbench";
-        if (wantSurf === "manuscript-plate" || wantSurf === "scrolly-story" || wantSurf === "figure-graph") {
+        if (wantSurf === "workspace" || wantSurf === "manuscript-plate" || wantSurf === "scrolly-story" || wantSurf === "figure-graph") {
           state.activeSurface = wantSurf;
         } else {
           state.activeSurface = "workbench";
@@ -930,6 +1099,8 @@
       state.livingSpec = null;
       if (!state._surfaceUserSet) state.activeSurface = "workbench";
     }
+    state.workspaceLayout = null;
+    state.workspaceUndo = [];
 
     if (!state._dockTabInitialized) {
       state._dockTabInitialized = true;

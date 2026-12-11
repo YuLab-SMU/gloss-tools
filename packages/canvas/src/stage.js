@@ -626,18 +626,23 @@
     uiG.setAttribute("pointer-events", "none");
 
     var activeEnts = state.hoveredEntities.length ? state.hoveredEntities : state.selectedEntities;
-    var hasFocus = activeEnts.length > 0;
-    var hits = hasFocus ? findEntityHitsInCrystal(crys, activeEnts) : { marks: {}, labels: {}, count: 0 };
+    var hits = activeEnts.length > 0 ? findEntityHitsInCrystal(crys, activeEnts) : { marks: {}, labels: {}, count: 0 };
     var cutoffFilter = getActiveCutoffFilterForCrystal(crys);
 
-    // Also include brushed element IDs directly when brushed on this crystal
-    if (state.brushedMarks.length && !state.hoveredEntities.length) {
-      state.brushedMarks.forEach(function (bm) {
-        if (bm.figId === crys.figure_id) hits.marks[bm.elementId] = true;
-      });
+    // Also include directly selected or brushed element IDs on this crystal
+    if (!state.hoveredEntities.length) {
+      if (state.selectedMark && state.selectedMark.figId === crys.figure_id && state.selectedMark.elementId) {
+        hits.marks[state.selectedMark.elementId] = true;
+      }
+      if (state.brushedMarks.length) {
+        state.brushedMarks.forEach(function (bm) {
+          if (bm.figId === crys.figure_id) hits.marks[bm.elementId] = true;
+        });
+      }
     }
     var hasHitMarks = Object.keys(hits.marks).length > 0;
     var hasHitLabels = Object.keys(hits.labels).length > 0;
+    var hasFocus = activeEnts.length > 0 || hasHitMarks;
     var hasCutoffMarks = Boolean(cutoffFilter && cutoffFilter.active && Object.keys(cutoffFilter.marks).length > 0);
 
     svg.querySelectorAll("[data-gloss-el]").forEach(function (node) {
@@ -662,7 +667,7 @@
       if (hasFocus && em.semantic_role === "data_mark") {
         if (hits.marks[eid]) {
           node.style.opacity = "1";
-          if (em.tag === "circle" || em.tag === "rect" || em.tag === "polygon") {
+          if (em.tag === "circle" || em.tag === "rect" || em.tag === "polygon" || em.tag === "path") {
             if (node.getAttribute("data-orig-stroke") === null) {
               node.setAttribute("data-orig-stroke", node.style.stroke || node.getAttribute("stroke") || "");
               node.setAttribute("data-orig-sw", node.style.strokeWidth || node.getAttribute("stroke-width") || "");
@@ -1139,7 +1144,9 @@
     Object.keys(_svgMountCache).forEach(function (fid) {
       if (state.crystals[fid]) renderSvgOverlays(state.crystals[fid], _svgMountCache[fid]);
     });
-    if (state.activeSurface !== "workbench") {
+    if (state.activeSurface === "workspace" && typeof refreshWorkspaceViewsOnSelection === "function") {
+      refreshWorkspaceViewsOnSelection();
+    } else if (state.activeSurface !== "workbench") {
       renderPlateSurfaceHighlights();
     }
     renderObjectStrip();
@@ -1165,7 +1172,15 @@
       kvs.push(["行", em.row_label], ["列", em.col_label]);
       if (em.cell_val !== null && em.cell_val !== undefined) kvs.push(["值", String(em.cell_val)]);
     } else if (em.row) {
-      Object.keys(em.row).filter(function (k) { return k !== "_row_id" && k !== "_raw_row_id" && em.row[k] !== ""; }).slice(0, 3).forEach(function (k) {
+      var hKeys = Object.keys(em.row).filter(function (k) {
+        return em.row[k] !== "" && !isHiddenGeomField(k, em.row[k]);
+      });
+      if (!hKeys.length) {
+        hKeys = Object.keys(em.row).filter(function (k) {
+          return k !== "_row_id" && k !== "_raw_row_id" && em.row[k] !== "" && !isWktGeometryValue(em.row[k]);
+        });
+      }
+      hKeys.slice(0, 3).forEach(function (k) {
         kvs.push([k, String(em.row[k]).slice(0, 22)]);
       });
     }
@@ -1265,7 +1280,7 @@
       var em = crys.elMeta[eid];
       if (!em) return;
       node.setAttribute("data-gloss-role", em.semantic_role || "other");
-      if (em.semantic_role === "panel_grid" || em.semantic_role === "panel_background" || em.semantic_role === "panel_border" || em.is_halo_clone) {
+      if (em.semantic_role === "panel_grid" || em.semantic_role === "panel_background" || em.semantic_role === "panel_border" || em.semantic_role === "panel_frame" || em.is_halo_clone) {
         node.style.pointerEvents = "none";
       } else if (em.semantic_role === "data_mark") {
         node.style.cursor = "pointer";
@@ -1918,9 +1933,9 @@
       if (viewIds.length > 0) {
         viewPillsHtml =
           '<div class="board-view-bar">' +
-            '<button class="bv-chip' + (activeVid === "__original__" ? " active" : "") + '" data-bvid="__original__" type="button">原图</button>' +
+            '<button class="bv-chip' + (activeVid === "__original__" ? " active" : "") + '" data-bvid="__original__" title="' + escHtml(describeViewTooltip("__original__")) + '" type="button">原图</button>' +
             viewIds.slice(0, 3).map(function (vid) {
-              return '<button class="bv-chip' + (activeVid === vid ? " active" : "") + '" data-bvid="' + escHtml(vid) + '" title="' + escHtml(vid) + '" type="button">' + escHtml(humanizeViewName(vid)) + "</button>";
+              return '<button class="bv-chip' + (activeVid === vid ? " active" : "") + '" data-bvid="' + escHtml(vid) + '" title="' + escHtml(describeViewTooltip(vid)) + '" type="button">' + escHtml(humanizeViewName(vid)) + "</button>";
             }).join("") +
             (activeVid !== "__original__" && totalBoards === 1
               ? '<button class="bv-chip curtain' + (state.curtainCompare ? " active" : "") + '" data-bcurtain="1" title="拖动卷帘分割线左右对比原图与当前改版" type="button">⇆ 对比原图</button>'

@@ -164,7 +164,6 @@ THEME_PROFILES: dict[str, dict[str, Any]] = {
         "operations": [
             {"op": "remap_palette", "aesthetic": "colour", "palette": "okabe-ito"},
             {"op": "remap_palette", "aesthetic": "fill", "palette": "okabe-ito"},
-            {"op": "avoid_label_collisions"},
         ],
     },
     "slide-spotlight": {
@@ -261,6 +260,7 @@ def _update_or_create_leader(
     dx: float,
     dy: float,
     new_label_center: tuple[float, float] | None = None,
+    new_label_bbox: tuple[float, float, float, float] | None = None,
 ) -> bool:
     lk = sg.label_links.get(label_eid)
     if not lk:
@@ -299,9 +299,21 @@ def _update_or_create_leader(
                     nums[1] += dy
                 lel.attrib["points"] = " ".join(f"{nums[i]:.2f},{nums[i + 1]:.2f}" for i in range(0, len(nums) - 1, 2))
                 return True
-    elif new_label_center is not None:
-        lx, ly = new_label_center
-        if math.hypot(lx - ax, ly - ay) >= 9.0:
+    elif new_label_bbox is not None or new_label_center is not None:
+        if math.hypot(dx, dy) < 6.0:
+            return False
+        if new_label_bbox is not None:
+            bx0, by0, bx1, by1 = new_label_bbox
+            nx = max(bx0, min(ax, bx1))
+            ny = max(by0, min(ay, by1))
+        else:
+            assert new_label_center is not None
+            nx, ny = new_label_center
+        gap = math.hypot(nx - ax, ny - ay)
+        if gap >= 8.0:
+            ux, uy = (nx - ax) / gap, (ny - ay) / gap
+            end_x = nx - 1.5 * ux
+            end_y = ny - 1.5 * uy
             em = sg.el_meta_by_id.get(label_eid, {})
             parent_leaf = sg.g_by_leaf.get(str(em.get("leaf_id") or ""))
             container = parent_leaf if parent_leaf is not None else sg.root
@@ -312,8 +324,8 @@ def _update_or_create_leader(
                     "data-gloss-leader": "true",
                     "x1": f"{ax:.2f}",
                     "y1": f"{ay:.2f}",
-                    "x2": f"{lx:.2f}",
-                    "y2": f"{ly:.2f}",
+                    "x2": f"{end_x:.2f}",
+                    "y2": f"{end_y:.2f}",
                     "stroke": "#555555",
                     "stroke-width": "0.65",
                     "stroke-dasharray": "2,1.5",
@@ -453,7 +465,8 @@ def _solve_label_collisions(sg: SemanticSceneGraph, mode: str = "radial") -> dic
                 if bb:
                     obstacles.append(bb)
 
-    placed_labels: list[tuple[float, float, float, float]] = []
+    placed_labels_items: list[dict[str, Any]] = []
+    has_ir_trees = bool((am.get("ir") or {}).get("trees"))
     moved_count = 0
     default_offsets = [
         (0.0, 0.0),
@@ -495,7 +508,11 @@ def _solve_label_collisions(sg: SemanticSceneGraph, mode: str = "radial") -> dic
         pid = str(lin.get("panel_id") or "")
         pan = sg.panel_by_id.get(pid) or {}
         is_polar_panel = str(pan.get("coord") or "") == "CoordPolar"
-        is_tree_lbl = ("TreeLabel" in stat_name) or ("GGtree" in geom_name)
+        is_tree_lbl = (
+            ("TreeLabel" in stat_name)
+            or ("GGtree" in geom_name)
+            or (has_ir_trees and geom_name in ("GeomText", "GeomLabel", ""))
+        )
         pb = pan.get("bbox_pt") or [0.0, 0.0, sg.width_pt, sg.height_pt]
         pcx, pcy = 0.5 * (float(pb[0]) + float(pb[2])), 0.5 * (float(pb[1]) + float(pb[3]))
         cbox = lf.get("clip_bbox_pt") or [4.0, 4.0, sg.width_pt - 4.0, sg.height_pt - 4.0]
@@ -512,86 +529,117 @@ def _solve_label_collisions(sg: SemanticSceneGraph, mode: str = "radial") -> dic
             cur_bb = _text_world_bbox(el)
             if not cur_bb:
                 continue
+            placed_labels_items.append(
+                {
+                    "el": el,
+                    "eid": eid,
+                    "cur_bb": cur_bb,
+                    "is_polar_panel": is_polar_panel,
+                    "is_rotated": "rotate(" in el.attrib.get("transform", ""),
+                    "is_tree_lbl": is_tree_lbl,
+                    "pb": pb,
+                    "pcx": pcx,
+                    "pcy": pcy,
+                    "cbox": cbox,
+                }
+            )
 
-            tf_str = el.attrib.get("transform", "")
-            is_rotated = "rotate(" in tf_str
-            # For tree labels (which sit immediately beside branch tips), only collide against other labels
-            # (not their own branch line/tip dot), preventing spurious jitter on clean trees.
-            obs_list = [] if is_tree_lbl else obstacles
-            pad_lbl = 0.8 if (is_polar_panel or is_rotated) else 2.0
+    live_bbs: list[tuple[float, float, float, float]] = [it["cur_bb"] for it in placed_labels_items]
 
-            cur_pen = sum(_boxes_overlap(cur_bb, lb, pad=pad_lbl) * 4.0 for lb in placed_labels)
-            cur_pen += sum(_boxes_overlap(cur_bb, ob, pad=1.0) for ob in obs_list)
-            out_pen = 0.0
-            if not is_tree_lbl and (cur_bb[0] < cbox[0] or cur_bb[1] < cbox[1] or cur_bb[2] > cbox[2] or cur_bb[3] > cbox[3]):
-                out_pen = 500.0
+    for idx, it in enumerate(placed_labels_items):
+        el = it["el"]
+        eid = it["eid"]
+        cur_bb = live_bbs[idx]
+        is_polar_panel = it["is_polar_panel"]
+        is_rotated = it["is_rotated"]
+        is_tree_lbl = it["is_tree_lbl"]
+        pb = it["pb"]
+        pcx, pcy = it["pcx"], it["pcy"]
+        cbox = it["cbox"]
 
-            if cur_pen + out_pen <= 0.01:
-                placed_labels.append(cur_bb)
-                continue
+        # For tree labels (which sit immediately beside branch tips on a uniform vertical grid),
+        # only collide against other labels without artificial inter-row padding, preventing spurious
+        # displacements on clean rectangular phylogenies.
+        obs_list = [] if is_tree_lbl else obstacles
+        if is_tree_lbl and not (is_polar_panel or is_rotated):
+            pad_lbl = 0.0
+        elif is_polar_panel or is_rotated:
+            pad_lbl = 0.8
+        else:
+            pad_lbl = 1.5
 
-            if is_polar_panel or is_rotated:
-                # Outward radial + tiny tangential candidate offsets preserving rotation angle
-                lcx, lcy = 0.5 * (cur_bb[0] + cur_bb[2]), 0.5 * (cur_bb[1] + cur_bb[3])
-                rx, ry = lcx - pcx, lcy - pcy
-                rnorm = math.hypot(rx, ry) or 1.0
-                ux, uy = rx / rnorm, ry / rnorm
-                tx, ty = -uy, ux
-                cand_list = []
-                for r_step in (6.0, 12.0, 18.0, 26.0, 36.0):
-                    for t_step in (0.0, 5.0, -5.0, 10.0, -10.0):
-                        cand_list.append((r_step * ux + t_step * tx, r_step * uy + t_step * ty))
-            elif is_tree_lbl:
-                cand_list = rect_tree_offsets[1:]
-            elif mode == "rail":
-                # PoV Labels & Callouts: prefer crisp panel-edge vertical rail columns before radial fallback
-                lcx = 0.5 * (cur_bb[0] + cur_bb[2])
-                lbl_w = cur_bb[2] - cur_bb[0]
-                right_rail_x = min(sg.width_pt - lbl_w - 4.0, float(pb[2]) - lbl_w - 4.0)
-                left_rail_x = max(4.0, float(pb[0]) + 4.0)
-                dx_right = right_rail_x - cur_bb[0]
-                dx_left = left_rail_x - cur_bb[0]
-                primary_dx = dx_right if lcx >= pcx else dx_left
-                secondary_dx = dx_left if lcx >= pcx else dx_right
-                rail_cands = [
-                    (primary_dx, dy) for dy in (0.0, -11.0, 11.0, -22.0, 22.0, -33.0, 33.0)
-                ] + [
-                    (secondary_dx, dy) for dy in (0.0, -11.0, 11.0)
-                ]
-                cand_list = rail_cands + default_offsets[1:]
-            else:
-                cand_list = default_offsets[1:]
+        other_bbs = [live_bbs[j] for j in range(len(live_bbs)) if j != idx]
+        cur_pen = sum(_boxes_overlap(cur_bb, lb, pad=pad_lbl) * 4.0 for lb in other_bbs)
+        cur_pen += sum(_boxes_overlap(cur_bb, ob, pad=1.0) for ob in obs_list)
+        out_pen = 0.0
+        if not is_tree_lbl and (cur_bb[0] < cbox[0] or cur_bb[1] < cbox[1] or cur_bb[2] > cbox[2] or cur_bb[3] > cbox[3]):
+            out_pen = 500.0
 
-            best_dx, best_dy = 0.0, 0.0
-            best_score = cur_pen + out_pen
-            best_bb = cur_bb
+        if cur_pen + out_pen <= 0.01:
+            continue
 
-            for ox, oy in cand_list:
-                cand = (cur_bb[0] + ox, cur_bb[1] + oy, cur_bb[2] + ox, cur_bb[3] + oy)
-                score = sum(_boxes_overlap(cand, lb, pad=pad_lbl) * 4.0 for lb in placed_labels)
-                score += sum(_boxes_overlap(cand, ob, pad=1.0) for ob in obs_list)
-                if cand[0] < 2.0 or cand[1] < 2.0 or cand[2] > sg.width_pt - 2.0 or cand[3] > sg.height_pt - 2.0:
-                    score += 800.0
-                elif not is_tree_lbl and (cand[0] < cbox[0] or cand[1] < cbox[1] or cand[2] > cbox[2] or cand[3] > cbox[3]):
-                    score += 120.0
-                score += 0.04 * math.hypot(ox, oy)
-                if score < best_score:
-                    best_score = score
-                    best_dx, best_dy = ox, oy
-                    best_bb = cand
-                    if score <= 1.2:
-                        break
+        if is_polar_panel or is_rotated:
+            # Outward radial + tiny tangential candidate offsets preserving rotation angle
+            lcx, lcy = 0.5 * (cur_bb[0] + cur_bb[2]), 0.5 * (cur_bb[1] + cur_bb[3])
+            rx, ry = lcx - pcx, lcy - pcy
+            rnorm = math.hypot(rx, ry) or 1.0
+            ux, uy = rx / rnorm, ry / rnorm
+            tx, ty = -uy, ux
+            cand_list = []
+            for r_step in (6.0, 12.0, 18.0, 26.0, 36.0):
+                for t_step in (0.0, 5.0, -5.0, 10.0, -10.0):
+                    cand_list.append((r_step * ux + t_step * tx, r_step * uy + t_step * ty))
+        elif is_tree_lbl:
+            cand_list = rect_tree_offsets[1:]
+        elif mode == "rail":
+            # PoV Labels & Callouts: prefer crisp panel-edge vertical rail columns before radial fallback
+            lcx = 0.5 * (cur_bb[0] + cur_bb[2])
+            lbl_w = cur_bb[2] - cur_bb[0]
+            right_rail_x = min(sg.width_pt - lbl_w - 4.0, float(pb[2]) - lbl_w - 4.0)
+            left_rail_x = max(4.0, float(pb[0]) + 4.0)
+            dx_right = right_rail_x - cur_bb[0]
+            dx_left = left_rail_x - cur_bb[0]
+            primary_dx = dx_right if lcx >= pcx else dx_left
+            secondary_dx = dx_left if lcx >= pcx else dx_right
+            rail_cands = [
+                (primary_dx, dy) for dy in (0.0, -11.0, 11.0, -22.0, 22.0, -33.0, 33.0)
+            ] + [
+                (secondary_dx, dy) for dy in (0.0, -11.0, 11.0)
+            ]
+            cand_list = rail_cands + default_offsets[1:]
+        else:
+            cand_list = default_offsets[1:]
 
-            if abs(best_dx) > 0.1 or abs(best_dy) > 0.1:
-                _translate_primitive(el, best_dx, best_dy)
-                for peer_el in halo_peers_by_master.get(eid, []):
-                    _translate_primitive(peer_el, best_dx, best_dy)
-                ncx = 0.5 * (best_bb[0] + best_bb[2])
-                ncy = 0.5 * (best_bb[1] + best_bb[3])
-                _update_or_create_leader(sg, eid, best_dx, best_dy, new_label_center=(ncx, ncy))
-                moved_count += 1
+        best_dx, best_dy = 0.0, 0.0
+        init_score = cur_pen + out_pen
+        best_score = init_score
+        best_bb = cur_bb
 
-            placed_labels.append(best_bb)
+        for ox, oy in cand_list:
+            cand = (cur_bb[0] + ox, cur_bb[1] + oy, cur_bb[2] + ox, cur_bb[3] + oy)
+            score = sum(_boxes_overlap(cand, lb, pad=pad_lbl) * 4.0 for lb in other_bbs)
+            score += sum(_boxes_overlap(cand, ob, pad=1.0) for ob in obs_list)
+            if cand[0] < 2.0 or cand[1] < 2.0 or cand[2] > sg.width_pt - 2.0 or cand[3] > sg.height_pt - 2.0:
+                score += 800.0
+            elif not is_tree_lbl and (cand[0] < cbox[0] or cand[1] < cbox[1] or cand[2] > cbox[2] or cand[3] > cbox[3]):
+                score += 120.0
+            score += 0.04 * math.hypot(ox, oy)
+            if score < best_score:
+                best_score = score
+                best_dx, best_dy = ox, oy
+                best_bb = cand
+                if score <= 1.2:
+                    break
+
+        if (abs(best_dx) > 0.1 or abs(best_dy) > 0.1) and best_score < init_score - 0.5:
+            _translate_primitive(el, best_dx, best_dy)
+            for peer_el in halo_peers_by_master.get(eid, []):
+                _translate_primitive(peer_el, best_dx, best_dy)
+            ncx = 0.5 * (best_bb[0] + best_bb[2])
+            ncy = 0.5 * (best_bb[1] + best_bb[3])
+            _update_or_create_leader(sg, eid, best_dx, best_dy, new_label_center=(ncx, ncy), new_label_bbox=best_bb)
+            live_bbs[idx] = best_bb
+            moved_count += 1
 
     return {"op": "avoid_label_collisions", "mode": mode, "moved_labels": moved_count}
 

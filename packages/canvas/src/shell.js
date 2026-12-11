@@ -129,23 +129,26 @@
     var dockBtn = document.getElementById("btn-toggle-dock");
     if (dockBtn) dockBtn.classList.toggle("active", state.dockOpen);
 
-    // Pluggable Surface Switcher (shown cleanly when multi-figure or living spec provides plate/story/graph views)
+    // Composable Workspace & Surface Switcher (always available once any figure is loaded; multi-fig surfaces shown when relevant)
     var surfSw = document.getElementById("surface-switch");
     if (surfSw) {
       var lspec = getActiveLivingSpec();
+      var hasAnyFig = state.figureOrder.length >= 1;
       var hasGraph = Boolean(state.figureOrder.length > 1 && state.envelope && state.envelope.semantic_graph);
       var hasRichSurf = state.figureOrder.length > 1 || Boolean(lspec && lspec.surface && (lspec.surface.legend || (lspec.surface.steps && lspec.surface.steps.length)));
-      surfSw.style.display = hasRichSurf ? "inline-flex" : "none";
+      surfSw.style.display = hasAnyFig ? "inline-flex" : "none";
       surfSw.querySelectorAll("[data-surface]").forEach(function (sb) {
         var sid = sb.getAttribute("data-surface");
         if (sid === "figure-graph") sb.style.display = hasGraph ? "inline-flex" : "none";
+        else if (sid === "manuscript-plate" || sid === "scrolly-story") sb.style.display = hasRichSurf ? "inline-flex" : "none";
+        else sb.style.display = "inline-flex";
         sb.classList.toggle("active", state.activeSurface === sid);
         if (!sb._surfWired) {
           sb._surfWired = true;
           sb.addEventListener("click", function () { setActiveSurface(sid); });
         }
       });
-      if (hasRichSurf) {
+      if (hasAnyFig) {
         var activeSb = surfSw.querySelector('.surf-btn.active');
         if (activeSb) {
           requestAnimationFrame(function () {
@@ -298,6 +301,7 @@
 
     // 5. Quick Canvas Commands
     var cmds = [
+      { title: "切换到自由分屏画布（自定义布局语法）", kw: "workspace split tabs layout 自由画布 分屏 布局语法", meta: "Workspace", run: function () { setActiveSurface("workspace"); } },
       { title: "一键智能避让防重叠", kw: "deoverlap layout 避让 防重叠 排版", meta: "矢量排版", run: function () { var c = getActiveCrystal(); var svg = c ? _svgMountCache[c.figure_id] : null; if (c && svg) autoDeoverlapEditableLabels(c, svg); } },
       { title: "复制 300 DPI 高清图到剪贴板", kw: "copy png clipboard 复制 高清图", meta: "PNG", run: copyActivePngToClipboard },
       { title: "导出纯净出版级矢量 SVG", kw: "export svg download 导出 矢量", meta: ".svg", run: downloadActiveSvg },
@@ -464,6 +468,15 @@
         pNode.setAttribute("type", tagAttr);
         pNode.textContent = payloadStr;
       }
+      // Drop lazy chunk tags whose files are already hydrated into envObj
+      cloneRoot.querySelectorAll('script[type="application/x-gloss-gzip"]').forEach(function (sn) {
+        var cId = sn.getAttribute("data-crystal") || "";
+        var rel = sn.getAttribute("data-file") || "";
+        var bfTarget = (cId === envObj.primary_figure_id)
+          ? envObj.bundle_files
+          : (envObj.project_crystals && envObj.project_crystals[cId] && envObj.project_crystals[cId].bundle_files);
+        if (bfTarget && bfTarget[rel] && bfTarget[rel].text) sn.remove();
+      });
       var docHtml = "<!DOCTYPE html>\n" + cloneRoot.outerHTML;
       triggerDownload(new Blob([docHtml], { type: "text/html;charset=utf-8" }), filename);
       showToast(toastMsg);
@@ -631,13 +644,9 @@
     return merged;
   }
 
-  function _decodePayloadScriptTag(typeAttr, rawText) {
-    var trimmed = String(rawText || "").trim();
-    if (!trimmed) return Promise.resolve(null);
-    var isGz = (typeAttr && typeAttr.toLowerCase().indexOf("gzip") >= 0) || trimmed.charAt(0) !== "{";
-    if (!isGz) {
-      return Promise.resolve(JSON.parse(trimmed));
-    }
+  function _decompressGzipBase64Text(b64Text) {
+    var trimmed = String(b64Text || "").trim();
+    if (!trimmed) return Promise.resolve("");
     if (typeof DecompressionStream === "undefined") {
       return Promise.reject(new Error("Browser lacks DecompressionStream('gzip')"));
     }
@@ -648,7 +657,73 @@
     var writer = ds.writable.getWriter();
     writer.write(bytes);
     writer.close();
-    return new Response(ds.readable).text().then(function (jsonTxt) { return JSON.parse(jsonTxt); });
+    return new Response(ds.readable).text();
+  }
+
+  function _decodePayloadScriptTag(typeAttr, rawText) {
+    var trimmed = String(rawText || "").trim();
+    if (!trimmed) return Promise.resolve(null);
+    var isGz = (typeAttr && typeAttr.toLowerCase().indexOf("gzip") >= 0) || trimmed.charAt(0) !== "{";
+    if (!isGz) {
+      return Promise.resolve(JSON.parse(trimmed));
+    }
+    return _decompressGzipBase64Text(trimmed).then(function (jsonTxt) { return JSON.parse(jsonTxt); });
+  }
+
+  function _hydrateLazyChunksInEnvelope(envObj, chunkEntries) {
+    if (!envObj || !chunkEntries || !chunkEntries.length) return Promise.resolve(envObj);
+    var MAX_TABLE_AUTO_BYTES = 6000000;
+    var tasks = chunkEntries.map(function (ch) {
+      var rel = String(ch.file || "");
+      var fid = String(ch.crystal || "");
+      if (!rel || !ch.b64) return Promise.resolve();
+      var targets = [];
+      if (envObj.bundle_files && envObj.bundle_files[rel] && envObj.bundle_files[rel].lazy_chunk &&
+          (!fid || fid === envObj.primary_figure_id)) {
+        targets.push(envObj.bundle_files);
+      }
+      if (envObj.project_crystals && envObj.project_crystals[fid] &&
+          envObj.project_crystals[fid].bundle_files &&
+          envObj.project_crystals[fid].bundle_files[rel] &&
+          envObj.project_crystals[fid].bundle_files[rel].lazy_chunk) {
+        targets.push(envObj.project_crystals[fid].bundle_files);
+      }
+      if (!targets.length) return Promise.resolve();
+      var estBytes = Number((targets[0][rel] && targets[0][rel].bytes) || 0);
+      var isSceneMeta = rel === "scene/elements.json" || rel.indexOf("scene/polygons/") === 0;
+      if (!isSceneMeta && estBytes > MAX_TABLE_AUTO_BYTES) return Promise.resolve();
+      return _decompressGzipBase64Text(ch.b64)
+        .then(function (txt) {
+          targets.forEach(function (bf) { bf[rel] = { text: txt }; });
+        })
+        .catch(function () {});
+    });
+    return Promise.all(tasks).then(function () { return envObj; });
+  }
+
+  function _collectDomLazyChunks() {
+    var out = [];
+    document.querySelectorAll('script[type="application/x-gloss-gzip"]').forEach(function (sn) {
+      var crystal = sn.getAttribute("data-crystal") || "";
+      var file = sn.getAttribute("data-file") || "";
+      var b64 = (sn.textContent || "").trim();
+      if (file && b64) out.push({ crystal: crystal, file: file, b64: b64 });
+    });
+    return out;
+  }
+
+  function _collectHtmlLazyChunks(htmlText) {
+    var out = [];
+    var re = /<script([^>]*type=["']application\/x-gloss-gzip["'][^>]*)>([\s\S]*?)<\/script>/gi;
+    var m;
+    while ((m = re.exec(htmlText)) !== null) {
+      var attrs = m[1] || "";
+      var mc = attrs.match(/data-crystal=["']([^"']+)["']/i);
+      var mf = attrs.match(/data-file=["']([^"']+)["']/i);
+      var b64 = (m[2] || "").trim();
+      if (mf && b64) out.push({ crystal: mc ? mc[1] : "", file: mf[1], b64: b64 });
+    }
+    return out;
   }
 
   /* ===== LOCAL .gloss/ FOLDER, .gloss.html & .gloss-comments.json DROP-IN LOADER ===== */
@@ -674,12 +749,14 @@
         var m = txt.match(/<script([^>]*)id=["']gloss-crystal-payload["']([^>]*)>([\s\S]*?)<\/script>/i);
         if (!m) { showToast("该 HTML 未包含交互图表数据"); return; }
         var attrs = (m[1] || "") + " " + (m[2] || "");
-        _decodePayloadScriptTag(attrs, m[3]).then(function (envObj) {
-          if (!envObj) return;
-          hydrateEnvelope(envObj);
-          renderAll();
-          showToast("已载入离线交互图：" + files[0].name);
-        });
+        _decodePayloadScriptTag(attrs, m[3])
+          .then(function (envObj) { return _hydrateLazyChunksInEnvelope(envObj, _collectHtmlLazyChunks(txt)); })
+          .then(function (envObj) {
+            if (!envObj) return;
+            hydrateEnvelope(envObj);
+            renderAll();
+            showToast("已载入离线交互图：" + files[0].name);
+          });
       });
       return;
     }
@@ -1006,6 +1083,7 @@
     var pEl = document.getElementById("gloss-crystal-payload");
     if (pEl && pEl.textContent && pEl.textContent.trim()) {
       _decodePayloadScriptTag(pEl.getAttribute("type") || "", pEl.textContent)
+        .then(function (envObj) { return _hydrateLazyChunksInEnvelope(envObj, _collectDomLazyChunks()); })
         .then(function (envObj) {
           if (envObj) {
             hydrateEnvelope(envObj);
@@ -1024,12 +1102,21 @@
 
   // Expose top-level container runtime handle for host scripts & tests
   window.glossContainer = {
-    version: "2.0",
+    version: "2.1",
     getState: buildRuntimeStateSnapshot,
     selectEntities: function (ids) { setSelection(ids || [], {}); },
     clearSelection: clearSelection,
     queryTable: function (tid, opts) { return queryCrystalTable(getActiveCrystal(), tid, opts); },
     getCleanSvg: getCleanActiveSvgString,
+    setSurface: function (sid) { setActiveSurface(sid); },
+    getLayoutAlgebra: function () { return GlossLayout.serializeAlgebra(ensureWorkspaceLayout()); },
+    applyLayoutAlgebra: function (expr) {
+      var parsed = GlossLayout.parseAlgebra(expr);
+      if (!parsed.ok) return parsed;
+      var comp = GlossLayout.compileAlgebra(parsed.ast, { primaryFigureId: state.activeFigId || state.figureOrder[0], figureOrder: state.figureOrder });
+      if (comp) { _commitWorkspaceLayout(comp); if (state.activeSurface !== "workspace") setActiveSurface("workspace"); }
+      return { ok: Boolean(comp), algebra: comp ? GlossLayout.serializeAlgebra(comp) : "" };
+    },
   };
 
   bootstrap();

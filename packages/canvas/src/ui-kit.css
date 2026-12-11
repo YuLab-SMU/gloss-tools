@@ -496,13 +496,19 @@
 /* ===== SURFACE 2: MANUSCRIPT PLATE (Nature/Cell Interactive Figure Plate) ===== */
 .surface-host {
   display: none;
-  flex: 1;
+  flex: 1 1 0%;
   min-height: 0;
   min-width: 0;
   overflow: auto;
   background: var(--bg-canvas);
 }
-.surface-host.active { display: flex; }
+.surface-host.active {
+  display: flex;
+}
+body[data-surface="workspace"] .surface-host.active,
+body[data-surface="figure-graph"] .surface-host.active {
+  overflow: hidden;
+}
 
 .plate-wrap {
   width: 100%;

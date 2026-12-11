@@ -28,6 +28,8 @@ def _write_phylo_bundle(
     include_ggnewscale_and_const_bar: bool = False,
     polar_rotated: bool = False,
     clipped_tip_idx: int | None = None,
+    tip_spacing_pt: float = 35.0,
+    label_font_px: float = 9.0,
 ) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     (root / "assets").mkdir(exist_ok=True)
@@ -79,7 +81,7 @@ def _write_phylo_bundle(
         eid = f"E{eid_seq:04d}"
         col = "#DC2626" if "human" in t else "#2563EB"
         dom = "Human" if "human" in t else "Avian"
-        cx, cy = 120.0, 50.0 + i * 35.0
+        cx, cy = 120.0, 50.0 + i * tip_spacing_pt
         pt_tags.append(f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="3.50" data-gloss-el="{eid}" style="stroke: {col}; fill: {col};" />')
         elements.append({
             "element_id": eid, "leaf_id": "L002", "ordinal": i, "tag": "circle",
@@ -107,11 +109,11 @@ def _write_phylo_bundle(
                 "built_row_id": i, "color_token": None, "fill_token": None, "rotation": deg,
             })
         else:
-            tx, ty = 132.0, 50.0 + i * 35.0
-            lbl_tags.append(f'<text x="{tx:.2f}" y="{ty:.2f}" data-gloss-el="{eid}" style="font-size: 9.00px; font-family: Arial;">{t}</text>')
+            tx, ty = 132.0, 50.0 + i * tip_spacing_pt
+            lbl_tags.append(f'<text x="{tx:.2f}" y="{ty:.2f}" data-gloss-el="{eid}" style="font-size: {label_font_px:.2f}px; font-family: Arial;">{t}</text>')
             elements.append({
                 "element_id": eid, "leaf_id": "L003", "ordinal": i, "tag": "text", "text": t,
-                "bbox_x0": tx, "bbox_y0": ty - 8, "bbox_x1": tx + 80, "bbox_y1": ty + 2,
+                "bbox_x0": tx, "bbox_y0": ty - 0.8 * label_font_px, "bbox_x1": tx + 80, "bbox_y1": ty + 0.25 * label_font_px,
                 "built_row_id": i, "color_token": None, "fill_token": None,
             })
     svg_groups.append(f'<g id="L003" data-gloss-leaf="L003">{"".join(lbl_tags)}</g>')
@@ -491,3 +493,34 @@ def test_polar_rotated_label_collision_and_semantic_graph_clades(tmp_path: Path)
     assert len(clades) >= 1
     ent_ids = [n["canonical_id"] for n in nodes if n["kind"] == "entity"]
     assert not any(e.startswith("Node_") for e in ent_ids)
+
+
+def test_rectangular_tree_tight_rows_no_spurious_collision_or_piercing_leaders(tmp_path: Path) -> None:
+    tips = [
+        "A.swine.Iowa.15.1930.EU139823_1930",
+        "A.swine.Iowa.15.1930.U47305_1930",
+        "A.swine.Iowa.15.1930.X57492_1930",
+        "A.swine.29.37.U04857_1937",
+    ]
+    b_dir = _write_phylo_bundle(
+        tmp_path / "tight_rect_tree.gloss",
+        tips=tips,
+        polar_rotated=False,
+        tip_spacing_pt=9.33,
+        label_font_px=6.0,
+    )
+    b = GlossBundle(b_dir)
+
+    # 1. Pure colorblind-safe remaps palette without running label displacement
+    cb_res = compile_view(b, view_id="natcomm_cb_safe", profile="colorblind-safe")
+    assert cb_res["ok"] is True
+    assert all(op["op"] != "avoid_label_collisions" for op in cb_res["applied_operations"])
+    assert 'data-gloss-leader="true"' not in Path(cb_res["output_svg"]).read_text(encoding="utf-8")
+
+    # 2. Explicit avoid_label_collisions on a clean 9.33 pt rectangular tree moves 0 labels & adds 0 leaders
+    col_res = compile_view(b, view_id="rect_collision_check", operations=[{"op": "avoid_label_collisions"}])
+    assert col_res["ok"] is True
+    col_op = [o for o in col_res["applied_operations"] if o["op"] == "avoid_label_collisions"][0]
+    assert col_op["moved_labels"] == 0
+    assert 'data-gloss-leader="true"' not in Path(col_res["output_svg"]).read_text(encoding="utf-8")
+

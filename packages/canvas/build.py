@@ -24,6 +24,7 @@ CSS_ORDER = [
     "tokens.css",
     "layout.css",
     "ui-kit.css",
+    "workspace.css",
     "motion.css",
 ]
 
@@ -31,6 +32,7 @@ JS_ORDER = [
     "icons.js",
     "motion.js",
     "kernel.js",
+    "layout-engine.js",
     "ui-kit.js",
     "plugin-host.js",
     "capability-packs.js",
@@ -38,6 +40,7 @@ JS_ORDER = [
     "stage.js",
     "runtime.js",
     "drawer.js",
+    "workspace-shell.js",
     "shell.js",
 ]
 

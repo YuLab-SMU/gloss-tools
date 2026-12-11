@@ -1,0 +1,1103 @@
+/* ===== COMPOSABLE SPLIT + TABS WORKSPACE SHELL (Rho-Inspired Orthogonal UI) ===== */
+
+.ws-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--bg-canvas);
+  overflow: hidden;
+  position: relative;
+}
+
+/* Compact top composition grammar & recipe strip */
+.ws-grammar-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+  min-width: 0;
+}
+
+.ws-preset-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.ws-expr-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 160px;
+  max-width: 720px;
+  height: 26px;
+  padding: 0 4px 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+
+.ws-expr-wrap:focus-within {
+  border-color: var(--accent);
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 2px var(--accent-ring);
+}
+
+.ws-expr-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.ws-expr-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  outline: none;
+}
+
+.ws-expr-apply {
+  height: 20px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex: none;
+}
+.ws-expr-apply:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.ws-bar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex: none;
+}
+
+/* Main composable stage with Rho-style 10px padding & split dividers */
+.ws-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  overflow: hidden;
+}
+
+.ws-split {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+.ws-split[data-axis="horizontal"] { flex-direction: row; }
+.ws-split[data-axis="vertical"] { flex-direction: column; }
+
+.ws-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ws-divider {
+  flex: none;
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  z-index: 4;
+}
+.ws-split[data-axis="horizontal"] > .ws-divider {
+  width: 10px;
+  cursor: col-resize;
+}
+.ws-split[data-axis="vertical"] > .ws-divider {
+  height: 10px;
+  cursor: row-resize;
+}
+.ws-divider::after {
+  content: "";
+  position: absolute;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 120ms ease;
+}
+.ws-split[data-axis="horizontal"] > .ws-divider::after {
+  width: 2px;
+  left: 4px;
+  top: 14px;
+  bottom: 14px;
+}
+.ws-split[data-axis="vertical"] > .ws-divider::after {
+  height: 2px;
+  top: 4px;
+  left: 14px;
+  right: 14px;
+}
+.ws-divider:hover::after,
+.ws-divider.is-dragging::after {
+  background: var(--accent);
+}
+
+/* Tab Group Card (Rho `.shell-group` calm architectural chrome) */
+.ws-group {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(16, 20, 28, 0.03);
+  transition: border-color 140ms ease;
+}
+.ws-group.is-focused {
+  border-color: var(--border-strong);
+}
+
+.ws-tabbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  flex: none;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 6px 0 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  gap: 2px;
+}
+
+.ws-tabstrip {
+  display: flex;
+  align-items: stretch;
+  align-self: stretch;
+  flex: 1 1 auto;
+  min-width: 0;
+  position: relative;
+}
+
+.ws-tabs {
+  display: flex;
+  align-items: stretch;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ws-tabs::-webkit-scrollbar { display: none; }
+
+.ws-tab {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  max-width: 204px;
+  border-bottom: 2px solid transparent;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.ws-tab:hover { background: var(--bg-hover); }
+.ws-tab.active {
+  border-bottom-color: var(--accent);
+}
+.ws-tab.is-dragging { opacity: 0.4; }
+.ws-tab.drop-before::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: -1px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.ws-tabstrip.drop-end > .ws-tabs::after {
+  content: "";
+  flex: none;
+  width: 2px;
+  margin: 6px 0 6px 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+.ws-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ws-tab.active > .ws-tab-btn {
+  color: var(--accent);
+  font-weight: 600;
+}
+.ws-tab.closable.active > .ws-tab-btn {
+  padding-right: 26px;
+}
+.ws-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-tab-close {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.ws-tab-close:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.ws-tab-add {
+  flex: none;
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  margin-left: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.ws-tab-add:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.ws-tabs-fill {
+  flex: 1 1 8px;
+  min-width: 8px;
+  align-self: stretch;
+}
+
+.ws-pane-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-left: 4px;
+}
+
+.ws-pane-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.ws-pane-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.ws-pane-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Single-row contextual view toolbar (Rho `.shell-header-slot`: auto-hides when empty) */
+.ws-pane-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 7px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  flex: none;
+}
+.ws-pane-toolbar:empty {
+  display: none;
+}
+.ws-tb-lead {
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.ws-tb-trail {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+/* Pane body + 5-zone drag drop overlay */
+.ws-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ws-view-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ws-view-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Figure view primitive stage inside composable pane */
+.ws-fig-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-stage-grad);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+.ws-fig-board {
+  position: relative;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-plate);
+  overflow: visible;
+  transform-origin: center center;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+[data-theme="dark"] .ws-fig-board {
+  background: #ffffff;
+}
+.ws-fig-board svg {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* Table view primitive inside composable pane */
+.ws-table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background: var(--bg-surface);
+}
+.ws-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ws-data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-subtle);
+  color: var(--text-sec);
+  font-weight: 600;
+  text-align: left;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.ws-data-table tbody td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text);
+  white-space: nowrap;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ws-data-table tbody tr {
+  cursor: pointer;
+  transition: background 100ms ease;
+}
+.ws-data-table tbody tr:hover {
+  background: var(--bg-hover);
+}
+.ws-data-table tbody tr.is-selected {
+  background: var(--accent-soft);
+}
+.ws-data-table tbody tr.is-selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Drop zones during tab drag */
+.ws-drop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  display: none;
+}
+.ws-root.is-tab-dragging .ws-drop-layer {
+  display: block;
+  pointer-events: auto;
+}
+.ws-drop-preview {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  pointer-events: none;
+  transition: inset 140ms var(--ease-out), opacity 110ms ease;
+}
+.ws-drop-layer[data-zone] .ws-drop-preview { opacity: 1; }
+.ws-drop-layer[data-zone="center"] .ws-drop-preview { inset: 6px; }
+.ws-drop-layer[data-zone="left"] .ws-drop-preview { inset: 6px 50% 6px 6px; }
+.ws-drop-layer[data-zone="right"] .ws-drop-preview { inset: 6px 6px 6px 50%; }
+.ws-drop-layer[data-zone="top"] .ws-drop-preview { inset: 6px 6px 50% 6px; }
+.ws-drop-layer[data-zone="bottom"] .ws-drop-preview { inset: 50% 6px 6px 6px; }
+
+/* Outer page edges for docking a tab as a full-span side/bottom pane */
+.ws-page-edges {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  display: none;
+}
+.ws-root.is-tab-dragging .ws-page-edges {
+  display: block;
+}
+.ws-page-edge {
+  position: absolute;
+  pointer-events: auto;
+}
+.ws-page-edge[data-side="left"] { left: 0; top: 0; bottom: 0; width: 16px; }
+.ws-page-edge[data-side="right"] { right: 0; top: 0; bottom: 0; width: 16px; }
+.ws-page-edge[data-side="top"] { top: 0; left: 16px; right: 16px; height: 16px; }
+.ws-page-edge[data-side="bottom"] { bottom: 0; left: 16px; right: 16px; height: 16px; }
+.ws-page-edge::after {
+  content: "";
+  position: absolute;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.24;
+  transition: opacity 110ms ease;
+}
+.ws-page-edge[data-side="left"]::after { left: 3px; top: 18px; bottom: 18px; width: 3px; }
+.ws-page-edge[data-side="right"]::after { right: 3px; top: 18px; bottom: 18px; width: 3px; }
+.ws-page-edge[data-side="top"]::after { top: 3px; left: 18px; right: 18px; height: 3px; }
+.ws-page-edge[data-side="bottom"]::after { bottom: 3px; left: 18px; right: 18px; height: 3px; }
+.ws-page-edge.is-over::after { opacity: 1; }
+
+/* Floating Add-View & Recipe Popover Menu */
+.ws-floating-menu {
+  position: fixed;
+  z-index: 95;
+  min-width: 236px;
+  max-width: min(340px, calc(100vw - 16px));
+  max-height: min(440px, calc(100vh - 24px));
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-pop);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ws-menu-sec {
+  padding: 5px 8px 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+.ws-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border-subtle);
+}
+.ws-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.ws-menu-item:hover {
+  background: var(--bg-hover);
+}
+.ws-menu-item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ws-menu-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.ws-menu-item-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-menu-item-meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  flex: none;
+}
+
+/* Closed-View Undo Pill (Rho `.shell-closed`) */
+.ws-closed-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 14px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--ink-text);
+  font-size: 12.5px;
+  box-shadow: var(--shadow-pop);
+}
+.ws-closed-toast button {
+  border: 0;
+  border-radius: 5px;
+  padding: 3px 8px;
+  background: rgba(255, 255, 255, 0.14);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ws-closed-toast button:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* ===== REBUILT RHO-GRADE GRAPH VIEW PRIMITIVE (`.rg-*` + compatible `.fgraph-*` hooks) ===== */
+.fgraph-wrap.rg-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+
+.rg-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  flex: none;
+  z-index: 6;
+}
+
+.rg-canvas-shell {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+}
+
+/* Infinite dotted canvas viewport (Rho `web/graph.css` aesthetic) */
+.rg-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  background-color: #f6f7f9;
+  background-image: radial-gradient(circle, #d6dce4 1.1px, transparent 1.1px);
+  background-size: 22px 22px;
+}
+[data-theme="dark"] .rg-viewport {
+  background-color: #0e1219;
+  background-image: radial-gradient(circle, #242e3f 1.1px, transparent 1.1px);
+}
+.rg-viewport.is-panning {
+  cursor: grabbing;
+}
+
+.rg-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.fgraph-board.rg-board {
+  position: relative;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+/* Edges & visible arrowheads */
+.fgraph-edges-svg.rg-edges-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+}
+.rg-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.rg-edge-path {
+  fill: none;
+  stroke-linecap: round;
+  transition: opacity 150ms ease, stroke-width 150ms ease, stroke 150ms ease;
+}
+
+/* Opaque surface-backed edge pills (zero translucent line-bleed) */
+.fgraph-edge-pill.rg-edge-pill {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-sec);
+  cursor: pointer;
+  white-space: nowrap;
+  z-index: 4;
+  box-shadow: 0 1px 3px rgba(16, 20, 28, 0.08);
+  transition: transform 120ms ease, border-color 120ms ease, opacity 140ms ease, box-shadow 120ms ease;
+}
+.fgraph-edge-pill.rg-edge-pill:hover,
+.fgraph-edge-pill.rg-edge-pill.active {
+  transform: translate(-50%, -50%) scale(1.06);
+  z-index: 9;
+  box-shadow: 0 4px 12px rgba(16, 20, 28, 0.14);
+}
+.fgraph-edge-pill.rg-edge-pill.derived_from {
+  border-color: #b7c0eb;
+  color: #43519e;
+  background: var(--bg-surface);
+}
+.fgraph-edge-pill.rg-edge-pill.expands_to {
+  border-color: #9dd4c7;
+  color: #0d6854;
+  background: var(--bg-surface);
+}
+.fgraph-edge-pill.rg-edge-pill.shares_domain {
+  border-color: var(--border-strong);
+  color: var(--text-sec);
+  background: var(--bg-surface);
+}
+.fgraph-edge-pill.rg-edge-pill.variable_bridge {
+  border-color: var(--amber-border);
+  color: var(--amber);
+  background: var(--bg-surface);
+}
+.fgraph-edge-pill.rg-edge-pill.sign_flip {
+  border-color: var(--rose-border);
+  color: var(--rose);
+  background: var(--rose-soft);
+}
+[data-theme="dark"] .fgraph-edge-pill.rg-edge-pill.derived_from {
+  border-color: #4f5ca3;
+  color: #b4c0ff;
+}
+[data-theme="dark"] .fgraph-edge-pill.rg-edge-pill.expands_to {
+  border-color: #266b5c;
+  color: #6ee7c8;
+}
+
+/* Calm restrained Figure Node Card with explicit connector ports */
+.fgraph-node.rg-node {
+  position: absolute;
+  width: 228px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  box-shadow: 0 1px 2px rgba(16, 20, 28, 0.05), 0 4px 14px rgba(16, 20, 28, 0.05);
+  cursor: pointer;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  transition: border-color 140ms ease, box-shadow 140ms ease, opacity 150ms ease;
+}
+.fgraph-node.rg-node:hover {
+  border-color: var(--accent);
+  box-shadow: 0 6px 20px rgba(16, 20, 28, 0.10);
+  z-index: 7;
+}
+.fgraph-node.rg-node.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring), 0 8px 22px rgba(16, 20, 28, 0.12);
+  z-index: 8;
+}
+.fgraph-node.rg-node.is-alert-stale {
+  border-color: var(--amber-border);
+}
+.fgraph-node.rg-node.is-alert-flip {
+  border-color: var(--rose-border);
+}
+.fgraph-node.rg-node.dimmed {
+  opacity: 0.22;
+}
+.fgraph-node.rg-node.is-dragging {
+  box-shadow: 0 14px 32px rgba(16, 20, 28, 0.18);
+  z-index: 12;
+  transition: none;
+}
+
+.rg-node-inner {
+  border-radius: 9px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.rg-node-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 10.5px;
+}
+.rg-node-idx {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--text-sec);
+}
+.rg-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex: none;
+}
+.rg-status-dot.ok { background: var(--green); }
+.rg-status-dot.warn { background: var(--amber); }
+.rg-status-dot.bad { background: var(--rose); }
+.rg-status-dot.derived { background: #5b6bc0; }
+
+.rg-node-thumb {
+  height: 78px;
+  background: #ffffff;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 6px;
+  overflow: hidden;
+}
+.rg-node-thumb svg {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  display: block;
+}
+.rg-viewport[data-zoom="far"] .rg-node-thumb,
+.rg-viewport[data-compact="1"] .rg-node-thumb {
+  display: none;
+}
+.rg-viewport[data-zoom="far"] .rg-node-meta,
+.rg-viewport[data-zoom="far"] .fgraph-edge-pill.rg-edge-pill {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rg-node-ftr {
+  padding: 8px 10px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rg-node-title {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rg-node-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* Explicit subtle card-boundary connector ports (Rho `.lg-port`) */
+.rg-port {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-strong);
+  z-index: 6;
+  pointer-events: none;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.rg-port.in { left: -4px; top: 50%; transform: translateY(-50%); }
+.rg-port.out { right: -4px; top: 50%; transform: translateY(-50%); }
+.fgraph-node.rg-node:hover .rg-port,
+.fgraph-node.rg-node.active .rg-port {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Floating bottom-left zoom / fit / legend controls (Rho graph HUD) */
+.rg-hud-bar {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 14;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-float);
+}
+.rg-hud-btn {
+  height: 26px;
+  min-width: 26px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-sec);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.rg-hud-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.rg-hud-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.rg-hud-val {
+  min-width: 40px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.rg-hud-sep {
+  width: 1px;
+  height: 15px;
+  margin: 0 3px;
+  background: var(--border);
+}
+
+/* Collapsible floating Legend Popover */
+.rg-legend-pop {
+  position: absolute;
+  left: 14px;
+  bottom: 56px;
+  z-index: 15;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-surface) 96%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-sec);
+}
+
+/* Auto-fading MiniMap (bottom-right) */
+.rg-minimap {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 164px;
+  height: 104px;
+  z-index: 14;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+  backdrop-filter: blur(6px);
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+  opacity: 0.32;
+  cursor: pointer;
+  transition: opacity 180ms ease;
+}
+.rg-minimap:hover,
+.rg-minimap.is-active {
+  opacity: 0.96;
+}
+.rg-minimap svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* On-demand Contextual Inspector + Floating Integrity Alerts Panel (hidden at rest when no alerts & no selection!) */
+.rg-inspector-drawer {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 130px;
+  width: min(332px, calc(100% - 24px));
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-surface) 96%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+.rg-inspector-drawer.is-compact {
+  bottom: auto;
+  max-height: calc(100% - 144px);
+}
+.rg-inspector-scroll {
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (max-width: 780px) {
+  .ws-grammar-bar { height: auto; padding: 6px 8px; flex-wrap: wrap; }
+  .rg-minimap { display: none; }
+}

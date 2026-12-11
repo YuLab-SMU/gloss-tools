@@ -146,8 +146,57 @@ def test_layout_algebra_parser() -> None:
     assert ok_res["ast"]["op"] == "col"
     assert ok_res["ast"]["children"][0]["op"] == "row"
 
+    # Extended composable view + tab group + split weight algebra
+    ws_res = parse_layout_algebra("figure:figA@0.65 | [inspector, *table:figA.raw, graph]@0.35")
+    assert ws_res["ok"] is True
+    assert ws_res["has_composable_views"] is True
+    assert ws_res["figures"] == ["figA"]
+    assert ws_res["ast"]["op"] == "row"
+    assert ws_res["ast"]["weights"] == [0.65, 0.35]
+    assert ws_res["ast"]["children"][1]["op"] == "tabs"
+    assert ws_res["ast"]["children"][1]["active"] == 1
+
     bad = parse_layout_algebra("(figA | / figB")
     assert bad["ok"] is False
+
+    bad_kind = parse_layout_algebra("bogus_widget:figA | graph")
+    assert bad_kind["ok"] is False
+
+
+def test_workspace_composable_living_spec_validation(tmp_path: Path) -> None:
+    bdir = _make_rich_bundle(tmp_path, "fig_ws", with_tree=False)
+    comp = auto_compose_living_spec(bdir, surface="workspace")
+    assert comp["ok"] is True
+    assert comp["spec"]["surface"]["type"] == "workspace"
+    assert "figure:fig_ws" in str(comp["spec"]["surface"]["workspace_layout"] or "")
+
+    # Valid typed workspace layout with table binding passes all gates
+    ok_ws = validate_living_spec(
+        bdir,
+        {
+            "grammar": "gloss-living/v1",
+            "surface": {
+                "type": "workspace",
+                "layout": "figure:fig_ws@0.65 | [inspector, table:fig_ws.raw, comments]@0.35",
+            },
+            "views": [],
+        },
+    )
+    assert ok_ws["ok"] is True
+
+    # Unknown table referenced inside typed layout fails loudly
+    bad_tbl = validate_living_spec(
+        bdir,
+        {
+            "grammar": "gloss-living/v1",
+            "surface": {
+                "type": "workspace",
+                "layout": "figure:fig_ws | table:fig_ws.nonexistent_table",
+            },
+            "views": [],
+        },
+    )
+    assert bad_tbl["ok"] is False and bad_tbl["error_code"] == "ERR_GRAMMAR_BINDING_NOT_FOUND"
 
 
 def test_six_anti_abuse_grammar_gates(tmp_path: Path) -> None:

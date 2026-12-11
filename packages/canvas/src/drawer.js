@@ -437,6 +437,7 @@
     var bizTableCount = Object.keys(crys.tables).filter(function (t) { return !isInternalBuiltTable(t); }).length || Object.keys(crys.tables).length;
     var subBar = document.createElement("div");
     subBar.className = "chip-row";
+    subBar.setAttribute("data-inspect-subbar", "1");
     [
       { id: "selection", label: "数据检视" },
       { id: "table", label: "原始表 (" + bizTableCount + ")" },
@@ -628,9 +629,9 @@
           (curV !== "__original__" ? '<button class="btn sm' + (state.curtainCompare ? " ink" : "") + '" id="btn-dock-curtain" type="button">⇆ 卷帘对比原图</button>' : "") +
           "</div>" +
           '<div class="k-body"><div class="chip-row">' +
-            '<button class="chip' + (curV === "__original__" ? " active" : "") + '" data-qvid="__original__" type="button">原图</button>' +
+            '<button class="chip' + (curV === "__original__" ? " active" : "") + '" data-qvid="__original__" title="' + escHtml(describeViewTooltip("__original__")) + '" type="button">原图</button>' +
             quickViewIds.map(function (vid) {
-              return '<button class="chip' + (curV === vid ? " active" : "") + '" data-qvid="' + escHtml(vid) + '" title="' + escHtml(vid) + '" type="button">' + escHtml(humanizeViewName(vid)) + "</button>";
+              return '<button class="chip' + (curV === vid ? " active" : "") + '" data-qvid="' + escHtml(vid) + '" title="' + escHtml(describeViewTooltip(vid)) + '" type="button">' + escHtml(humanizeViewName(vid)) + "</button>";
             }).join("") +
           "</div></div>";
         container.appendChild(qvSec);
@@ -832,10 +833,12 @@
       mSec.className = "k-section";
       if (state.selectedMark && state.selectedMark.row) {
         var r = state.selectedMark.row;
-        var visKeys = Object.keys(r).filter(function (k) { return state.showInternalCols || !isInternalGeomCol(k); });
-        if (!visKeys.length) visKeys = Object.keys(r).filter(function (k) { return k !== "_raw_row_id"; });
+        var visKeys = Object.keys(r).filter(function (k) { return state.showInternalCols || !isHiddenGeomField(k, r[k]); });
+        if (!visKeys.length) visKeys = Object.keys(r).filter(function (k) { return k !== "_raw_row_id" && !isWktGeometryValue(r[k]); });
         var rowsHtml = visKeys.map(function (k) {
-          return '<span class="kv-k">' + escHtml(k) + '</span><span class="kv-v">' + escHtml(r[k]) + "</span>";
+          var rawV = r[k] !== undefined && r[k] !== null ? String(r[k]) : "";
+          var dispV = (isWktGeometryValue(rawV) && rawV.length > 48) ? (rawV.slice(0, 45) + "…") : rawV;
+          return '<span class="kv-k">' + escHtml(k) + '</span><span class="kv-v" title="' + escHtml(rawV.slice(0, 200)) + '">' + escHtml(dispV) + "</span>";
         }).join("");
         mSec.innerHTML =
           '<div class="k-hdr"><span class="k-title">数据点原始数值</span>' +
@@ -845,8 +848,8 @@
         var bmTableHtml = "";
         var bmRows = state.brushedMarks.filter(function (bm) { return bm.row; });
         if (bmRows.length > 1) {
-          var sampleCols = Object.keys(bmRows[0].row).filter(function (k) { return !isInternalGeomCol(k); }).slice(0, 5);
-          if (!sampleCols.length) sampleCols = Object.keys(bmRows[0].row).slice(0, 5);
+          var sampleCols = Object.keys(bmRows[0].row).filter(function (k) { return !isHiddenGeomField(k, bmRows[0].row[k]); }).slice(0, 5);
+          if (!sampleCols.length) sampleCols = Object.keys(bmRows[0].row).filter(function (k) { return !isWktGeometryValue(bmRows[0].row[k]); }).slice(0, 5);
           bmTableHtml =
             '<div style="font-size:11px;font-weight:600;color:var(--text-sec);margin-top:4px;">框选数据明细 (' + bmRows.length + ' 项)</div>' +
             '<div class="mini-table-wrap"><table class="mini-table"><thead><tr>' +
@@ -942,7 +945,8 @@
         var res = queryCrystalTable(crys, state.activeTableId, { search: state.tableSearch, limit: 60 });
         var cntEl = tSec2.querySelector("#tbl-match-count");
         if (cntEl) cntEl.textContent = res.matched_rows + " / " + res.total_rows + " 行";
-        var cols = res.columns.filter(function (c) { return state.showInternalCols || !isInternalGeomCol(c); });
+        var sampleRow = res.rows[0] || {};
+        var cols = res.columns.filter(function (c) { return state.showInternalCols || !isHiddenGeomField(c, sampleRow[c]); });
         if (!cols.length) cols = res.columns;
         cols = cols.slice(0, 12);
         var hostEl = tSec2.querySelector("#tbl-results-host");
@@ -1052,9 +1056,9 @@
     vSec.innerHTML =
       '<div class="k-hdr"><span class="k-title">排版与配色版本</span><span class="mono" style="font-size:10px;">' + (viewIds.length + 1) + " 个版本</span></div>" +
       '<div class="k-body"><div class="chip-row">' +
-        '<button class="chip' + (crys.editDoc.activeViewId === "__original__" ? " active" : "") + '" data-vid="__original__" type="button">原图</button>' +
+        '<button class="chip' + (crys.editDoc.activeViewId === "__original__" ? " active" : "") + '" data-vid="__original__" title="' + escHtml(describeViewTooltip("__original__")) + '" type="button">原图</button>' +
         viewIds.map(function (vid) {
-          return '<button class="chip' + (crys.editDoc.activeViewId === vid ? " active" : "") + '" data-vid="' + escHtml(vid) + '" title="' + escHtml(vid) + '" type="button">' + escHtml(humanizeViewName(vid)) + "</button>";
+          return '<button class="chip' + (crys.editDoc.activeViewId === vid ? " active" : "") + '" data-vid="' + escHtml(vid) + '" title="' + escHtml(describeViewTooltip(vid)) + '" type="button">' + escHtml(humanizeViewName(vid)) + "</button>";
         }).join("") +
       "</div></div>";
     container.appendChild(vSec);
