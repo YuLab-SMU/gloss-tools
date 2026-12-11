@@ -8,8 +8,8 @@
     "heatmap_dendrogram_branch_accuracy": 1.0
   },
   "suite_2_semantic_styling_and_tamper_gate": {
-    "profiles_tested": 7,
-    "profiles_passed": 7,
+    "profiles_tested": 8,
+    "profiles_passed": 8,
     "zero_distortion_pass_rate": 1.0,
     "max_affine_residual_pt": 0.0,
     "adversarial_tamper_catch_rate": 1.0,
@@ -54,5 +54,86 @@
     "bilingual_bm25_recall": 1.0,
     "digest_budget_compliance": 1.0,
     "overall_semantic_graph_score": 1.0
+  },
+  "suite_6_points_of_review_perceptual": {
+    "ok": true,
+    "flaw_detection_recall": 1.0,
+    "flaws_detected": 9,
+    "flaws_total": 9,
+    "clean_control_false_warns": 0,
+    "auto_redesign_zero_distortion_rate": 1.0,
+    "max_affine_residual_pt": 0.0,
+    "cvd_delta_e_before": 5.95,
+    "cvd_delta_e_after": 49.99,
+    "overplot_opaque_before": 1.0,
+    "overplot_opaque_after": 0.0,
+    "cases": [
+      {
+        "case": "pov_01_cvd",
+        "expected": [
+          "PERCEPTUAL_CHROME_AND_LEGEND_FRICTION",
+          "PERCEPTUAL_CVD_COLLISION"
+        ],
+        "detected": [
+          "PERCEPTUAL_CHROME_AND_LEGEND_FRICTION",
+          "PERCEPTUAL_CVD_COLLISION"
+        ],
+        "score_before": 72
+      },
+      {
+        "case": "pov_02_diverging_hm",
+        "expected": [
+          "PERCEPTUAL_DIVERGING_ASYMMETRY",
+          "PERCEPTUAL_HEATMAP_RANGE_CRUSH"
+        ],
+        "detected": [
+          "PERCEPTUAL_DIVERGING_ASYMMETRY",
+          "PERCEPTUAL_HEATMAP_RANGE_CRUSH"
+        ],
+        "score_before": 52
+      },
+      {
+        "case": "pov_03_dynamite",
+        "expected": [
+          "PERCEPTUAL_DYNAMITE_DISTRIBUTION_LOSS"
+        ],
+        "detected": [
+          "PERCEPTUAL_DYNAMITE_DISTRIBUTION_LOSS"
+        ],
+        "score_before": 92
+      },
+      {
+        "case": "pov_04_truncated_bar",
+        "expected": [
+          "PERCEPTUAL_TRUNCATED_BAR_BASELINE"
+        ],
+        "detected": [
+          "PERCEPTUAL_TRUNCATED_BAR_BASELINE"
+        ],
+        "score_before": 80
+      },
+      {
+        "case": "pov_05_overplot",
+        "expected": [
+          "PERCEPTUAL_OPAQUE_OVERPLOTTING"
+        ],
+        "detected": [
+          "PERCEPTUAL_OPAQUE_OVERPLOTTING"
+        ],
+        "score_before": 84
+      },
+      {
+        "case": "pov_06_smallbox_rainbow",
+        "expected": [
+          "PERCEPTUAL_NON_MONOTONIC_RAMP",
+          "PERCEPTUAL_SMALL_N_BOXPLOT"
+        ],
+        "detected": [
+          "PERCEPTUAL_NON_MONOTONIC_RAMP",
+          "PERCEPTUAL_SMALL_N_BOXPLOT"
+        ],
+        "score_before": 72
+      }
+    ]
   }
 }
