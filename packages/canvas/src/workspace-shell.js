@@ -594,15 +594,24 @@
     var rawLeg = (surf.legend && surf.legend.trim()) ? surf.legend : _synthesizeFallbackLegend();
     scroll.innerHTML =
       '<div class="plate-legend-box" style="margin:0;">' +
-        '<div class="plate-legend-title">活体图注（点击胶囊跨窗格同步聚光）</div>' +
-        '<div class="plate-legend-text">' + gkBuildLivingLegendHtml(rawLeg) + "</div>" +
+        '<div class="plate-legend-lbl"><span>活体图注（点击胶囊跨窗格同步聚光）</span></div>' +
+        '<div class="plate-legend-text">' + gkRenderLivingLegendHtml(rawLeg) + "</div>" +
       "</div>" +
       '<div class="gk-card" data-ws-leg-focus="1" style="display:none;"></div>';
     bodyEl.appendChild(scroll);
 
-    function refreshFocus() {
+    function refreshFocus(citationInfo) {
       var fBox = scroll.querySelector("[data-ws-leg-focus]");
       if (!fBox) return;
+      if (citationInfo && (citationInfo.kind === "evidence" || citationInfo.kind === "hypothesis") && citationInfo.detail) {
+        var d = citationInfo.detail;
+        var stTxt = d.reverification_status ? ({ supports: "数据支持", refutes: "已排除/证伪", unmeasured: "暂未测量" }[d.reverification_status] || d.reverification_status) : "外部依据";
+        fBox.style.display = "flex";
+        fBox.innerHTML =
+          '<div class="gk-card-hdr"><span class="gk-card-title">' + escHtml(citationInfo.id) + '</span><span class="chip ' + (d.reverification_status === "refutes" ? "bad" : "ok") + '" style="font-size:10px;">' + escHtml(stTxt) + "</span></div>" +
+          '<div class="gk-card-body"><div style="font-size:12px;color:var(--text-sec);line-height:1.5;">' + escHtml(d.statement || d.summary || d.claim || "") + "</div></div>";
+        return;
+      }
       if (!state.selectedEntities || !state.selectedEntities.length) {
         fBox.style.display = "none";
         return;
@@ -614,7 +623,7 @@
         var h = findEntityHitsInCrystal(c, [ent]);
         if (h.count > 0) hitFigs.push(getShortObjectLabel(c) + " (" + h.count + ")");
       });
-      fBox.style.display = "block";
+      fBox.style.display = "flex";
       fBox.innerHTML =
         '<div class="gk-card-hdr"><span class="gk-card-title">当前聚光实体 · ' + escHtml(ent) + '</span><button class="btn sm" data-ws-leg-clr="1" type="button">清除</button></div>' +
         '<div class="gk-card-body"><div style="font-size:12px;color:var(--text-sec);">命中分布：' + escHtml(hitFigs.join(" · ") || "仅选中") + "</div></div>";
@@ -622,15 +631,14 @@
       if (clr) clr.addEventListener("click", function () { clearSelection(); });
     }
 
-    scroll.querySelectorAll(".gk-ref-chip").forEach(function (chip) {
-      chip.addEventListener("click", function () {
-        var kind = chip.getAttribute("data-ref-kind");
-        var rid = chip.getAttribute("data-ref-id");
-        if (kind === "entity" && rid) setSelection([rid], {});
-        else if (kind === "figure" && rid && state.crystals[rid]) workspaceSplitOpenFigure(groupId, rid, "left");
-        else showToast("已定位引用：" + rid);
+    if (typeof gkWireLivingLegendInteractions === "function") {
+      gkWireLivingLegendInteractions(scroll, function (info) {
+        if (info && info.kind === "figure" && info.id && state.crystals[info.id]) {
+          workspaceSplitOpenFigure(groupId, info.id, "left");
+        }
+        refreshFocus(info);
       });
-    });
+    }
 
     refreshFocus();
     _wsPaneRefreshers.push({ viewId: view.id, type: "legend", refreshSelection: refreshFocus });
@@ -655,10 +663,13 @@
     steps.forEach(function (st, idx) {
       var card = document.createElement("div");
       card.className = "story-step" + (idx === curIdx ? " active" : "");
+      var figLabels = (st.figures || []).map(function (fid) {
+        return (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeFigureRef(fid, { short: true }) : fid;
+      });
       card.innerHTML =
-        '<div class="story-step-num">STEP ' + (idx + 1) + " · " + escHtml((st.figures || []).join(", ")) + "</div>" +
+        '<div class="story-step-num">第 ' + (idx + 1) + " 步" + (figLabels.length ? (" · " + escHtml(figLabels.join("、"))) : "") + "</div>" +
         '<div class="story-step-title">' + escHtml(st.title || ("步骤 " + (idx + 1))) + "</div>" +
-        '<div class="story-step-body">' + gkBuildLivingLegendHtml(st.summary || "") + "</div>";
+        '<div class="story-step-body">' + gkRenderLivingLegendHtml(st.summary || "") + "</div>";
       card.addEventListener("click", function () {
         state.activeStoryStepIdx = idx;
         var targetFid = st.figures && st.figures[0];
@@ -676,6 +687,7 @@
         state.hoveredClade = null;
         renderActiveSurface();
       });
+      if (typeof gkWireLivingLegendInteractions === "function") gkWireLivingLegendInteractions(card);
       scroll.appendChild(card);
     });
     bodyEl.appendChild(scroll);
@@ -743,16 +755,24 @@
     toolbarEl.innerHTML = "";
     bodyEl.innerHTML = "";
     if (!view) return;
-    if (view.type === "figure") _renderFigurePrimitive(view, groupId, toolbarEl, bodyEl);
-    else if (view.type === "graph") _renderGraphPrimitiveInPane(view, groupId, toolbarEl, bodyEl);
-    else if (view.type === "table") _renderTablePrimitive(view, groupId, toolbarEl, bodyEl);
-    else if (view.type === "inspector") _renderInspectorPrimitive(view, groupId, toolbarEl, bodyEl);
-    else if (view.type === "epistemic") _renderEpistemicPrimitive(view, groupId, toolbarEl, bodyEl);
-    else if (view.type === "comments") _renderCommentsPrimitive(view, groupId, toolbarEl, bodyEl);
-    else if (view.type === "source") _renderSourcePrimitive(view, groupId, toolbarEl, bodyEl);
-    else if (view.type === "legend") _renderLegendPrimitive(view, groupId, toolbarEl, bodyEl);
-    else if (view.type === "story") _renderStoryPrimitive(view, groupId, toolbarEl, bodyEl);
-    else if (view.type === "artifact") _renderArtifactPrimitive(view, groupId, toolbarEl, bodyEl);
+    try {
+      if (view.type === "figure") _renderFigurePrimitive(view, groupId, toolbarEl, bodyEl);
+      else if (view.type === "graph") _renderGraphPrimitiveInPane(view, groupId, toolbarEl, bodyEl);
+      else if (view.type === "table") _renderTablePrimitive(view, groupId, toolbarEl, bodyEl);
+      else if (view.type === "inspector") _renderInspectorPrimitive(view, groupId, toolbarEl, bodyEl);
+      else if (view.type === "epistemic") _renderEpistemicPrimitive(view, groupId, toolbarEl, bodyEl);
+      else if (view.type === "comments") _renderCommentsPrimitive(view, groupId, toolbarEl, bodyEl);
+      else if (view.type === "source") _renderSourcePrimitive(view, groupId, toolbarEl, bodyEl);
+      else if (view.type === "legend") _renderLegendPrimitive(view, groupId, toolbarEl, bodyEl);
+      else if (view.type === "story") _renderStoryPrimitive(view, groupId, toolbarEl, bodyEl);
+      else if (view.type === "artifact") _renderArtifactPrimitive(view, groupId, toolbarEl, bodyEl);
+    } catch (err) {
+      console.error("[GlossWorkspace] Failed rendering view pane:", view.type, err);
+      bodyEl.innerHTML =
+        '<div class="muted-empty" style="margin:auto;max-width:320px;line-height:1.5;">' +
+          '该面板渲染时遇到异常（其他面板不受影响），可尝试切换快捷排布或关闭此页签。' +
+        "</div>";
+    }
   }
 
   /* Incremental selection sync across all mounted composable workspace panes

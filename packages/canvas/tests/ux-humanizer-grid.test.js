@@ -379,5 +379,8 @@ describe("Human-First Semantic Layer, Adaptive Data Grid & Onboarding", () => {
     expect(BUILT_HTML).toContain("#gloss-coach-beacon");
     expect(BUILT_HTML).toContain("btn-ws-adv-grammar");
     expect(BUILT_HTML).toContain("rg-node-actions");
+    // Regression guards: never call nonexistent gkBuildLivingLegendHtml and never flex-shrink sidebar cards
+    expect(BUILT_HTML).not.toContain("gkBuildLivingLegendHtml");
+    expect(BUILT_HTML).toContain(".ws-view-scroll>*{flex-shrink:0}");
   });
 });

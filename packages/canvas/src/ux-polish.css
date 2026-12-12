@@ -106,12 +106,16 @@
   flex-direction: column;
   gap: 7px;
 }
+.gdg-cards-scroll > * {
+  flex-shrink: 0;
+}
 .gdg-row-card {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   padding: 8px 10px;
   cursor: pointer;
+  flex-shrink: 0;
   transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
   display: flex;
   flex-direction: column;

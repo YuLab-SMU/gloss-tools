@@ -55,6 +55,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 .gk-card-hdr {
   display: flex;
@@ -705,6 +706,9 @@ body[data-surface="figure-graph"] .surface-host.active {
   flex-direction: column;
   gap: 10px;
 }
+.story-steps-scroll > * {
+  flex-shrink: 0;
+}
 .story-step {
   border: 1px solid var(--border);
   border-radius: 9px;
@@ -714,6 +718,7 @@ body[data-surface="figure-graph"] .surface-host.active {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  flex-shrink: 0;
   transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
 }
 .story-step.active {
