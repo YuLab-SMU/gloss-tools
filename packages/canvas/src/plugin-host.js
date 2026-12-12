@@ -78,16 +78,21 @@
     var ws = crys.workspace || {};
     var hasEpistemic = Boolean((ws.hypotheses && ws.hypotheses.length) || (ws.evidence && ws.evidence.length));
 
-    // Extract numeric business column candidates
+    // Extract numeric business column candidates (on ggtree raw tables with isTip, evaluate ratio over tip rows so internal NA rows don't mask valid tip metrics!)
     var numCands = [];
     Object.keys(crys.tables || {}).forEach(function (tid) {
       if (isInternalBuiltTable(tid)) return;
       var tbl = crys.tables[tid];
       if (!tbl || !tbl.rows || tbl.rows.length < 5) return;
+      var hasIsTip = (tbl.cols || []).indexOf("isTip") >= 0;
+      var evalRows = hasIsTip
+        ? tbl.rows.filter(function (r) { return String(r.isTip || "").toUpperCase() === "TRUE"; })
+        : tbl.rows;
+      if (evalRows.length < 5) evalRows = tbl.rows;
       (tbl.cols || []).forEach(function (col) {
         if (isInternalGeomCol(col)) return;
-        var s = gkSortedNums(tbl.rows, col);
-        if (s.length >= Math.max(5, Math.floor(tbl.rows.length * 0.7))) {
+        var s = gkSortedNums(evalRows, col);
+        if (s.length >= Math.max(5, Math.floor(evalRows.length * 0.7))) {
           var uniq = new Set(s).size;
           if (uniq >= 3) {
             numCands.push({ table_id: tid, field: col, min: s[0], max: s[s.length - 1], median: gkQuantile(s, 0.5), n_valid: s.length, n_distinct: uniq });

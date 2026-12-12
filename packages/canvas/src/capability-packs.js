@@ -18,32 +18,85 @@
     return cache;
   }
 
-  /* Helper: resolve member labels for a tree node (works for both ggtree `member_labels` and heatmap `member_indices`) */
-  function _resolveTreeNodeMembers(crys, tree, node) {
-    if (Array.isArray(node.member_labels) && node.member_labels.length) {
-      return node.member_labels.map(function (x) { return String(x); });
+  /* Shared Tree / Dendrogram Clade Interaction Helpers (used by hotspots, branch clicks & Clade Card nav) */
+  function _buildCladePayload(crys, nodeEntry) {
+    if (!crys || !nodeEntry) return null;
+    return {
+      figId: crys.figure_id,
+      treeId: nodeEntry.treeId || "tree",
+      treeKind: nodeEntry.treeKind || "phylogeny",
+      tableId: nodeEntry.tableId || crys.primaryTableId || null,
+      nodeId: String(nodeEntry.nodeId || ""),
+      nodeKey: String(nodeEntry.nodeKey || ""),
+      parentKey: nodeEntry.parentKey || null,
+      internalChildKeys: (nodeEntry.internalChildKeys || []).slice(),
+      members: (nodeEntry.members || []).slice(),
+      nMembers: Number(nodeEntry.nMembers || (nodeEntry.members && nodeEntry.members.length) || 0),
+      height: nodeEntry.height,
+      depth: nodeEntry.depth,
+      branchLength: nodeEntry.branchLength,
+      cx: nodeEntry.cx,
+      cy: nodeEntry.cy,
+    };
+  }
+
+  function _showTreeNodeHoverHud(crys, nodeEntry) {
+    if (!nodeEntry) return;
+    var isAct = Boolean(state.activeClade && state.activeClade.figId === crys.figure_id && state.activeClade.nodeKey === nodeEntry.nodeKey);
+    var kvs = [["涵盖成员", nodeEntry.nMembers + " 项"]];
+    if (nodeEntry.height !== null && nodeEntry.height !== undefined && isFinite(nodeEntry.height)) {
+      kvs.push([nodeEntry.treeKind === "phylogeny" ? "分支高度" : "聚类高度", gkFmtNum(nodeEntry.height)]);
     }
-    if (Array.isArray(node.member_indices) && node.member_indices.length) {
-      var tbl = crys.primaryTableId ? crys.tables[crys.primaryTableId] : null;
-      if (tbl && tbl.rows) {
-        var out = [];
-        node.member_indices.slice(0, 80).forEach(function (idx1) {
-          var r = tbl.rows[idx1 - 1];
-          if (!r) return;
-          var labelCol = Object.keys(r).find(function (k) { return !isInternalGeomCol(k) && gkParseNum(r[k]) === null && r[k]; });
-          if (labelCol && r[labelCol]) out.push(String(r[labelCol]));
-        });
-        if (out.length) return out;
-      }
-      return node.member_indices.slice(0, 40).map(function (i) { return "项#" + i; });
+    if (nodeEntry.branchLength !== null && nodeEntry.branchLength !== undefined && isFinite(nodeEntry.branchLength) && nodeEntry.branchLength > 0) {
+      kvs.push(["枝长", gkFmtNum(nodeEntry.branchLength)]);
     }
-    return [];
+    showHoverHud({
+      dotColor: isAct ? "#1d4e89" : "#0284c7",
+      title: (isAct ? "已选分支 · 节点 " : "分支节点 ") + (nodeEntry.nodeId || ""),
+      kvs: kvs,
+      badge: isAct ? "当前选中亚簇" : "预览亚簇 · 点击选中",
+    });
+  }
+
+  function setHoveredTreeClade(crys, nodeEntry) {
+    if (!crys || !nodeEntry) return;
+    var payload = _buildCladePayload(crys, nodeEntry);
+    var prev = state.hoveredClade;
+    var same = prev && prev.figId === payload.figId && prev.nodeKey === payload.nodeKey;
+    state.hoveredClade = payload;
+    state.hoveredEntities = (nodeEntry.members || []).slice(0, 500);
+    _showTreeNodeHoverHud(crys, nodeEntry);
+    if (!same) {
+      updateAllStageHighlights({ hoverOnly: true });
+    }
+  }
+
+  function clearHoveredTreeClade() {
+    hideHoverHud();
+    if (!state.hoveredClade && !state.hoveredEntities.length) return;
+    state.hoveredClade = null;
+    state.hoveredEntities = [];
+    updateAllStageHighlights({ hoverOnly: true });
+  }
+
+  function selectTreeClade(crys, nodeEntry) {
+    if (!crys || !nodeEntry) return;
+    var payload = _buildCladePayload(crys, nodeEntry);
+    state.activeFigId = crys.figure_id;
+    state.hoveredClade = null;
+    state.brushedBoxPt = null;
+    hideCanvasActionPill();
+    setSelection((nodeEntry.members || []).slice(0, 500), {
+      openInspect: true,
+      clade: payload,
+    });
+    showToast("已选中分支节点 " + (nodeEntry.nodeId || "") + "（共 " + payload.nMembers + " 个成员）");
   }
 
   /* -------------------------------------------------------------------------
    * PACK 1: `pack-dendro-clade` (Auto-activated when `ir.trees` exists)
-   * Renders non-destructive interactive branch hotspots on SVG merge_pt nodes
-   * and clade composition bars in Context-Rail!
+   * Renders non-destructive, viewport-clipped, coordinate-healed interactive
+   * branch hotspots on SVG merge_pt nodes + sky-blue hover ring + Clade Card!
    * ------------------------------------------------------------------------- */
   GlossPluginHost.registerStageOverlay({
     id: "pack-dendro-clade:overlay",
@@ -52,81 +105,142 @@
       return Boolean(caps.has_trees);
     },
     render: function (crys, svg, layerG, ctx) {
-      var trees = (crys.assetMap && crys.assetMap.ir && crys.assetMap.ir.trees) || [];
+      var ti = crys.treeIndex;
+      var trees = (ti && ti.trees) || [];
+      if (!trees.length) return;
       var ns = ctx.ns;
       var activeNodeKey = state.activeClade && state.activeClade.figId === crys.figure_id ? state.activeClade.nodeKey : null;
 
       trees.forEach(function (tr) {
-        var nodes = (tr && tr.nodes) || [];
-        // Cognitive budget on dense dendrograms: pick internal split nodes with >=2 members, prioritizing highest splits (<=28 hotspots)
-        var splits = nodes.filter(function (nd) {
-          return nd && Array.isArray(nd.merge_pt) && nd.merge_pt.length === 2 &&
-            isFinite(nd.merge_pt[0]) && isFinite(nd.merge_pt[1]) &&
-            Number(nd.n_members || (nd.member_labels && nd.member_labels.length) || 0) >= 2 &&
-            nd.is_leaf !== true;
+        var visible = (tr.nodes || []).filter(function (nd) {
+          return nd && nd.inViewport && isFinite(nd.cx) && isFinite(nd.cy) && nd.nMembers >= 2;
         });
-        splits.sort(function (a, b) { return (b.n_members || 0) - (a.n_members || 0); });
-        splits = splits.slice(0, 28);
+        if (!visible.length) return;
 
-        splits.forEach(function (nd) {
-          var nKey = String(tr.tree_id || "T") + "::" + String(nd.node_id || "");
-          var isAct = nKey === activeNodeKey;
-          var members = _resolveTreeNodeMembers(crys, tr, nd);
-          var nMem = Number(nd.n_members || members.length || 0);
-          var cx = Number(nd.merge_pt[0]), cy = Number(nd.merge_pt[1]);
+        // Show ALL visible internal nodes for typical trees (<=80); spatially declutter huge 240+ dendrograms
+        var chosen;
+        if (visible.length <= 80) {
+          chosen = visible.slice();
+        } else {
+          var sorted = visible.slice().sort(function (a, b) {
+            if (a.nodeKey === activeNodeKey) return -1;
+            if (b.nodeKey === activeNodeKey) return 1;
+            return (b.nMembers || 0) - (a.nMembers || 0);
+          });
+          chosen = [];
+          var minSpacing = 5.5;
+          for (var si = 0; si < sorted.length && chosen.length < 64; si++) {
+            var cand = sorted[si];
+            if (cand.nodeKey === activeNodeKey) { chosen.push(cand); continue; }
+            var tooClose = false;
+            for (var ci = 0; ci < chosen.length; ci++) {
+              if (Math.hypot(cand.cx - chosen[ci].cx, cand.cy - chosen[ci].cy) < minSpacing) {
+                tooClose = true;
+                break;
+              }
+            }
+            if (!tooClose) chosen.push(cand);
+          }
+        }
+
+        // Render larger parent clades first so smaller nested child clades sit on top for easy clicking;
+        // always render active clade last so its ring is crisp and unobstructed!
+        chosen.sort(function (a, b) {
+          if (a.nodeKey === activeNodeKey) return 1;
+          if (b.nodeKey === activeNodeKey) return -1;
+          return (b.nMembers || 0) - (a.nMembers || 0);
+        });
+
+        // Precompute non-overlapping hit radius per node so dense forks never steal sibling clicks
+        var hitRadii = chosen.map(function (nd, idx) {
+          var minD = 999;
+          for (var j = 0; j < chosen.length; j++) {
+            if (j === idx) continue;
+            var d = Math.hypot(nd.cx - chosen[j].cx, nd.cy - chosen[j].cy);
+            if (d < minD) minD = d;
+          }
+          return Math.max(4.4, Math.min(7.5, minD * 0.46));
+        });
+
+        chosen.forEach(function (nd, idx) {
+          var isAct = nd.nodeKey === activeNodeKey;
+          var cx = nd.cx, cy = nd.cy;
+
+          var grp = document.createElementNS(ns, "g");
+          grp.setAttribute("class", "gk-tree-node" + (isAct ? " is-active" : ""));
+          grp.setAttribute("data-gk-tree-node", nd.nodeKey);
+
+          var hit = document.createElementNS(ns, "circle");
+          hit.setAttribute("class", "gk-tree-node-hit");
+          hit.setAttribute("cx", cx.toFixed(2));
+          hit.setAttribute("cy", cy.toFixed(2));
+          hit.setAttribute("r", hitRadii[idx].toFixed(2));
+          grp.appendChild(hit);
+
+          if (isAct) {
+            var ring = document.createElementNS(ns, "circle");
+            ring.setAttribute("class", "gk-tree-node-ring");
+            ring.setAttribute("cx", cx.toFixed(2));
+            ring.setAttribute("cy", cy.toFixed(2));
+            ring.setAttribute("r", "7.0");
+            ring.setAttribute("fill", "rgba(29, 78, 137, 0.14)");
+            ring.setAttribute("stroke", "#1d4e89");
+            ring.setAttribute("stroke-width", "1.4");
+            grp.appendChild(ring);
+          }
 
           var dot = document.createElementNS(ns, "circle");
-          dot.setAttribute("class", "gk-tree-node");
-          dot.setAttribute("data-gk-tree-node", nKey);
+          dot.setAttribute("class", "gk-tree-node-dot");
           dot.setAttribute("cx", cx.toFixed(2));
           dot.setAttribute("cy", cy.toFixed(2));
-          dot.setAttribute("r", isAct ? "4.6" : "3.2");
+          dot.setAttribute("r", isAct ? "4.3" : (tr.kind === "phylogeny" ? "2.8" : "2.6"));
           dot.setAttribute("fill", isAct ? "#1d4e89" : "#0284c7");
-          dot.setAttribute("fill-opacity", isAct ? "0.95" : "0.45");
+          dot.setAttribute("fill-opacity", isAct ? "0.96" : "0.42");
           dot.setAttribute("stroke", "#ffffff");
-          dot.setAttribute("stroke-width", isAct ? "1.5" : "1.0");
+          dot.setAttribute("stroke-width", isAct ? "1.4" : "0.95");
+          grp.appendChild(dot);
 
-          dot.addEventListener("mouseenter", function () {
-            dot.setAttribute("r", "4.8");
-            showHoverHud({
-              dotColor: "#0284c7",
-              title: "分支节点 " + (nd.node_id || ""),
-              kvs: [
-                ["涵盖成员", nMem + " 项"],
-                ["分支高度", nd.height !== undefined ? gkFmtNum(Number(nd.height)) : "—"],
-              ],
-              badge: "点击选中整支亚簇",
-            });
-            if (members.length && members.length <= 60) {
-              state.hoveredEntities = members.slice(0, 40);
-              updateAllStageHighlights();
-            }
+          grp.addEventListener("mouseenter", function () {
+            dot.setAttribute("r", isAct ? "4.7" : "4.2");
+            setHoveredTreeClade(crys, nd);
           });
-          dot.addEventListener("mouseleave", function () {
-            dot.setAttribute("r", isAct ? "4.6" : "3.2");
-            hideHoverHud();
-            state.hoveredEntities = [];
-            updateAllStageHighlights();
+          grp.addEventListener("mouseleave", function () {
+            dot.setAttribute("r", isAct ? "4.3" : (tr.kind === "phylogeny" ? "2.8" : "2.6"));
+            clearHoveredTreeClade();
           });
-          dot.addEventListener("mousedown", function (ev) { ev.stopPropagation(); });
-          dot.addEventListener("click", function (ev) {
+          grp.addEventListener("mousedown", function (ev) { ev.stopPropagation(); });
+          grp.addEventListener("click", function (ev) {
             ev.stopPropagation();
-            state.activeFigId = crys.figure_id;
-            state.activeClade = {
-              figId: crys.figure_id,
-              treeId: tr.tree_id || "tree",
-              nodeId: String(nd.node_id || ""),
-              nodeKey: nKey,
-              members: members,
-              nMembers: nMem,
-            };
-            setSelection(members.slice(0, 60), { openInspect: true });
-            showToast("已选中分支 " + (nd.node_id || "") + "（共 " + nMem + " 个成员）");
+            selectTreeClade(crys, nd);
           });
 
-          layerG.appendChild(dot);
+          layerG.appendChild(grp);
         });
       });
+    },
+  });
+
+  /* Transient L1 hover halo for hovered tree clade (never tears down interactive #gloss-grammar-overlay!) */
+  GlossPluginHost.registerStageOverlay({
+    id: "pack-dendro-clade:hover-ring",
+    layer: "hover",
+    match: function (crys) {
+      return Boolean(state.hoveredClade && state.hoveredClade.figId === crys.figure_id && isFinite(state.hoveredClade.cx) && isFinite(state.hoveredClade.cy));
+    },
+    render: function (crys, svg, layerG, ctx) {
+      var hc = state.hoveredClade;
+      if (!hc || hc.figId !== crys.figure_id || !isFinite(hc.cx) || !isFinite(hc.cy)) return;
+      var ns = ctx.ns;
+      var ring = document.createElementNS(ns, "circle");
+      ring.setAttribute("cx", Number(hc.cx).toFixed(2));
+      ring.setAttribute("cy", Number(hc.cy).toFixed(2));
+      ring.setAttribute("r", "7.4");
+      ring.setAttribute("fill", "rgba(2, 132, 199, 0.14)");
+      ring.setAttribute("stroke", "#0284c7");
+      ring.setAttribute("stroke-width", "1.4");
+      ring.setAttribute("stroke-dasharray", "2.6,1.8");
+      ring.setAttribute("pointer-events", "none");
+      layerG.appendChild(ring);
     },
   });
 
@@ -229,8 +343,9 @@
           var pct = gkPercentileRank(entry.sorted, val);
           var svgStr = gkRenderQuantileSparkSvg(entry.sorted, val, { width: 58, height: 14, bins: 9 });
           if (svgStr) {
-            return '<span class="hh-sep"></span><span class="hh-spark" title="' + escHtml(entry.field + " 在全队列中位于第 " + pct + " 百分位") + '">' +
-              '<span class="hh-k">' + escHtml(entry.field) + "</span>" + svgStr +
+            var dispFld = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeColumn(entry.field, crys) : entry.field;
+            return '<span class="hh-sep"></span><span class="hh-spark" title="' + escHtml(dispFld + " (" + entry.field + ") 在全队列中位于第 " + pct + " 百分位") + '">' +
+              '<span class="hh-k">' + escHtml(dispFld) + "</span>" + svgStr +
               '<span class="hh-spark-pct">P' + pct + "</span></span>";
           }
         }
@@ -468,24 +583,29 @@
       var statusBadge = "";
       if (cv && cv.convergence_status) {
         var ccol = cv.convergence_status === "CONVERGED" ? "var(--green)" : (cv.convergence_status === "DISCLOSURE_VIOLATION" || cv.convergence_status === "STALLED" ? "var(--rose)" : "var(--accent)");
-        statusBadge = '<span class="gk-badge" style="color:' + ccol + ';border-color:' + ccol + ';">' + escHtml(cv.convergence_status) + "</span>";
+        var stLbl = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeStatus(cv.convergence_status) : cv.convergence_status;
+        statusBadge = '<span class="gk-badge" style="color:' + ccol + ';border-color:' + ccol + ';" title="' + escHtml(cv.convergence_status) + '">' + escHtml(stLbl) + "</span>";
       } else if (fb && fb.overall_loop_action) {
         var fcol = fb.overall_loop_action === "CONVERGED_READY" ? "var(--green)" : "var(--amber)";
-        statusBadge = '<span class="gk-badge" style="color:' + fcol + ';border-color:' + fcol + ';">' + escHtml(fb.overall_loop_action) + "</span>";
+        var actLbl = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeStatus(fb.overall_loop_action) : fb.overall_loop_action;
+        statusBadge = '<span class="gk-badge" style="color:' + fcol + ';border-color:' + fcol + ';" title="' + escHtml(fb.overall_loop_action) + '">' + escHtml(actLbl) + "</span>";
       }
 
+      var _hCode = function (code) {
+        return (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeFindingCode(code) : code;
+      };
       var bodyParts = [];
       if (cv) {
-        var resCodes = (cv.resolved_codes || []);
-        var remCodes = (cv.remaining_codes || []);
-        var newCodes = (cv.new_codes || []);
+        var resCodes = (cv.resolved_codes || []).map(_hCode);
+        var remCodes = (cv.remaining_codes || []).map(_hCode);
+        var newCodes = (cv.new_codes || []).map(_hCode);
         bodyParts.push(
           '<div style="font-size:11.2px;margin-bottom:6px;padding:6px 8px;border-radius:6px;background:var(--bg-subtle);border:1px solid var(--border);">' +
-            '<div style="font-weight:600;margin-bottom:3px;">跨代收敛对账（v<sub>k-1</sub> → v<sub>k</sub>）</div>' +
+            '<div style="font-weight:600;margin-bottom:3px;">跨代收敛对账（上一版 → 当前版）</div>' +
             (resCodes.length ? '<div style="color:var(--green);">✓ 已解决：' + escHtml(resCodes.join(" · ")) + "</div>" : "") +
             (remCodes.length ? '<div style="color:var(--amber);">• 待继续：' + escHtml(remCodes.join(" · ")) + "</div>" : "") +
             (newCodes.length ? '<div style="color:var(--accent);">★ 新发现张力：' + escHtml(newCodes.join(" · ")) + "</div>" : "") +
-            (!resCodes.length && !remCodes.length && !newCodes.length ? '<div style="color:var(--green);">✓ 全部领域门禁收敛通过</div>' : "") +
+            (!resCodes.length && !remCodes.length && !newCodes.length ? '<div style="color:var(--green);">✓ 全部质量核验通过</div>' : "") +
           "</div>"
         );
         var deltas = cv.metric_deltas || {};
@@ -494,8 +614,9 @@
           var dRows = dKeys.map(function (k) {
             var d = deltas[k];
             var shortK = k.indexOf(".") >= 0 ? k.split(".").slice(1).join(".") : k;
+            var dispK = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeColumn(shortK, crys) : shortK;
             return '<div style="display:flex;justify-content:space-between;font-size:11px;gap:8px;padding:2px 0;border-bottom:1px dashed var(--border);">' +
-              '<span style="color:var(--text-sec);">' + escHtml(shortK) + "</span>" +
+              '<span style="color:var(--text-sec);" title="' + escHtml(k) + '">' + escHtml(dispK) + "</span>" +
               '<span style="font-family:var(--font-mono);">' + escHtml(String(d.parent)) + " → <b>" + escHtml(String(d.child)) + "</b></span>" +
             "</div>";
           }).join("");
@@ -508,9 +629,10 @@
           var sevColor = fd.severity === "FAIL" ? "var(--rose)" : (fd.severity === "WARN" ? "var(--amber)" : "var(--accent)");
           var ovTag = fd.human_priority_override ? ' <span style="font-size:10px;padding:1px 4px;border-radius:3px;background:#fef3c7;color:#92400e;">人类优先纠偏</span>' : "";
           var hasEnts = fd.affected_entities && fd.affected_entities.length > 0;
+          var dispCode = _hCode(fd.code || "FINDING");
           return '<div style="padding:5px 7px;margin-bottom:5px;border-left:3px solid ' + sevColor + ';background:var(--bg-subtle);border-radius:4px;">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
-              '<span style="font-size:11px;font-weight:600;color:' + sevColor + ';">' + escHtml(fd.code || "FINDING") + ovTag + "</span>" +
+              '<span style="font-size:11px;font-weight:600;color:' + sevColor + ';" title="' + escHtml(fd.code || "") + '">' + escHtml(dispCode) + ovTag + "</span>" +
               (hasEnts ? '<button class="btn sm" data-gk-fb-spot="' + idx + '" type="button">聚光 (' + fd.affected_entities.length + ")</button>" : "") +
             "</div>" +
             '<div style="font-size:11px;color:var(--text-sec);margin-top:2px;">' + escHtml(fd.summary || "") + "</div>" +
@@ -532,9 +654,7 @@
             var idx = parseInt(btn.getAttribute("data-gk-fb-spot"), 10);
             var fd = fb.findings[idx];
             if (fd && fd.affected_entities && fd.affected_entities.length) {
-              state.selectedEntities = fd.affected_entities.slice(0, 60);
-              updateAllStageHighlights();
-              renderDock();
+              setSelection(fd.affected_entities.slice(0, 200), {});
             }
           });
         });
@@ -730,6 +850,7 @@
       if (isOpen) {
         var body = card.querySelector("#unentangle-body");
         var baseSvgMarkup = getActiveSvgMarkup(crys);
+        var hasDenseFacet = typeof GlossDenseScatter !== "undefined" && Boolean(GlossDenseScatter.getCachedLayersForCrystal(crys));
         var grid = document.createElement("div");
         grid.className = "pov-unentangle-grid";
 
@@ -742,42 +863,54 @@
               '<span class="pov-swatch" style="background:' + escHtml(lv.color) + ';"></span>' +
               '<span>' + escHtml(lv.label) + "</span>" +
             "</div>" +
-            '<div class="pov-unentangle-svg">' + (baseSvgMarkup || "") + "</div>";
+            '<div class="pov-unentangle-svg"></div>';
 
-          var miniSvg = cell.querySelector("svg");
-          if (miniSvg) {
-            miniSvg.removeAttribute("width");
-            miniSvg.removeAttribute("height");
-            miniSvg.setAttribute("preserveAspectRatio", "xMidYMid meet");
-            miniSvg.querySelectorAll("[data-gloss-el]").forEach(function (el) {
-              var eid = el.getAttribute("data-gloss-el");
-              var em = crys.elMeta && crys.elMeta[eid];
-              if (!em || em.semantic_role !== "data_mark") return;
-              var tokC = em.color_token || "";
-              var tokF = em.fill_token || "";
-              var belongs = (tokC === tokMatch) || (tokF === tokMatch);
-              if (!belongs) {
-                el.style.opacity = "0.18";
-                el.style.filter = "grayscale(1)";
-              } else {
-                el.style.opacity = "1";
-              }
-            });
+          var svgBox = cell.querySelector(".pov-unentangle-svg");
+          var facetCanvas = hasDenseFacet ? GlossDenseScatter.renderUnentangleFacetCanvas(crys, lv, scaleId, 176, 122) : null;
+          if (facetCanvas && svgBox) {
+            svgBox.appendChild(facetCanvas);
+          } else if (svgBox) {
+            svgBox.innerHTML = baseSvgMarkup || "";
+            var miniSvg = svgBox.querySelector("svg");
+            if (miniSvg) {
+              miniSvg.removeAttribute("width");
+              miniSvg.removeAttribute("height");
+              miniSvg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+              miniSvg.querySelectorAll("[data-gloss-el]").forEach(function (el) {
+                var eid = el.getAttribute("data-gloss-el");
+                var em = crys.elMeta && crys.elMeta[eid];
+                if (!em || em.semantic_role !== "data_mark") return;
+                var tokC = em.color_token || "";
+                var tokF = em.fill_token || "";
+                var belongs = (tokC === tokMatch) || (tokF === tokMatch) || (em.tokens && em.tokens.indexOf(lv.domain) >= 0);
+                if (!belongs) {
+                  el.style.opacity = "0.18";
+                  el.style.filter = "grayscale(1)";
+                } else {
+                  el.style.opacity = "1";
+                }
+              });
+            }
           }
 
           cell.addEventListener("click", function () {
+            // Prefer selecting the group entity directly (highlights ALL cells in the cluster in O(1), no 200-cell truncation!)
+            if (lv.domain && crys.entityToMarks && crys.entityToMarks[lv.domain] && crys.entityToMarks[lv.domain].length) {
+              setSelection([lv.domain], {});
+              return;
+            }
             var ents = [];
+            var seenEnt = {};
             Object.keys(crys.elMeta || {}).forEach(function (eid) {
               var em = crys.elMeta[eid];
               if (!em || em.semantic_role !== "data_mark") return;
               if (em.color_token === tokMatch || em.fill_token === tokMatch) {
-                if (em.entity_id && ents.indexOf(em.entity_id) < 0) ents.push(em.entity_id);
+                var pEnt = em.primary_token || em.row_label || (em.tokens && em.tokens[0]);
+                if (pEnt && !seenEnt[pEnt]) { seenEnt[pEnt] = true; ents.push(pEnt); }
               }
             });
             if (ents.length) {
-              state.selectedEntities = ents.slice(0, 80);
-              updateAllStageHighlights();
-              renderDock();
+              setSelection(ents.slice(0, 200), {});
             }
           });
           grid.appendChild(cell);

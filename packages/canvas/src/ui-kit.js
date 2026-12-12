@@ -29,13 +29,16 @@
     return sorted[lo] + (h - lo) * (sorted[hi] - sorted[lo]);
   }
 
+  /* O(log N) upper-bound binary search percentile rank (safe for 50k+ cell hover HUD) */
   function gkPercentileRank(sorted, val) {
-    if (!sorted || !sorted.length || val === null) return null;
-    var cnt = 0;
-    for (var i = 0; i < sorted.length; i++) {
-      if (sorted[i] <= val) cnt++;
+    if (!sorted || !sorted.length || val === null || val === undefined || !isFinite(val)) return null;
+    var lo = 0, hi = sorted.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >>> 1;
+      if (sorted[mid] <= val) lo = mid + 1;
+      else hi = mid;
     }
-    return Math.round((cnt / sorted.length) * 100);
+    return Math.round((lo / sorted.length) * 100);
   }
 
   function gkFmtNum(v) {
@@ -48,30 +51,39 @@
     return v.toFixed(3).replace(/0+$/, "").replace(/\.$/, "");
   }
 
-  /* Inline SVG Quantile Sparkline Histogram (works in <1ms inside Hover HUD & Cards) */
+  /* Inline SVG Quantile Sparkline Histogram (static bins cached per sorted cohort -> <0.02ms per hover!) */
   function gkRenderQuantileSparkSvg(sorted, curVal, opts) {
     if (!sorted || sorted.length < 4) return "";
     var o = opts || {};
     var w = o.width || 66, h = o.height || 16, bins = o.bins || 10;
     var lo = sorted[0], hi = sorted[sorted.length - 1];
     if (hi <= lo) return "";
-    var counts = new Array(bins).fill(0);
-    sorted.forEach(function (v) {
-      var idx = Math.min(bins - 1, Math.max(0, Math.floor(((v - lo) / (hi - lo)) * bins)));
-      counts[idx]++;
-    });
-    var maxC = Math.max.apply(null, counts) || 1;
-    var bw = (w - 2) / bins;
-    var rects = counts.map(function (c, i) {
-      var bh = Math.max(1.2, (c / maxC) * (h - 3));
-      var x = 1 + i * bw;
-      var y = h - 1 - bh;
-      return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(1, bw - 1).toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="1" fill="currentColor" opacity="0.26"/>';
-    }).join("");
-
-    var med = gkQuantile(sorted, 0.5);
-    var medX = 1 + ((med - lo) / (hi - lo)) * (w - 2);
-    var medLine = '<line x1="' + medX.toFixed(1) + '" y1="1" x2="' + medX.toFixed(1) + '" y2="' + (h - 1) + '" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5,1.5" opacity="0.5"/>';
+    var cacheKey = w + "x" + h + ":" + bins;
+    var baseMarkup = sorted.__gkSparkCache && sorted.__gkSparkCache[cacheKey];
+    if (!baseMarkup) {
+      var counts = new Array(bins).fill(0);
+      var invSpan = bins / (hi - lo);
+      for (var s = 0; s < sorted.length; s++) {
+        var idx = Math.floor((sorted[s] - lo) * invSpan);
+        if (idx < 0) idx = 0;
+        else if (idx >= bins) idx = bins - 1;
+        counts[idx]++;
+      }
+      var maxC = Math.max.apply(null, counts) || 1;
+      var bw = (w - 2) / bins;
+      var rects = counts.map(function (c, i) {
+        var bh = Math.max(1.2, (c / maxC) * (h - 3));
+        var x = 1 + i * bw;
+        var y = h - 1 - bh;
+        return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(1, bw - 1).toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="1" fill="currentColor" opacity="0.26"/>';
+      }).join("");
+      var med = gkQuantile(sorted, 0.5);
+      var medX = 1 + ((med - lo) / (hi - lo)) * (w - 2);
+      var medLine = '<line x1="' + medX.toFixed(1) + '" y1="1" x2="' + medX.toFixed(1) + '" y2="' + (h - 1) + '" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5,1.5" opacity="0.5"/>';
+      baseMarkup = rects + medLine;
+      if (!sorted.__gkSparkCache) sorted.__gkSparkCache = {};
+      sorted.__gkSparkCache[cacheKey] = baseMarkup;
+    }
 
     var pin = "";
     if (curVal !== null && curVal !== undefined && isFinite(curVal)) {
@@ -80,7 +92,7 @@
       pin = '<line x1="' + cx.toFixed(1) + '" y1="0.5" x2="' + cx.toFixed(1) + '" y2="' + (h - 0.5) + '" stroke="var(--accent)" stroke-width="1.8"/>' +
             '<circle cx="' + cx.toFixed(1) + '" cy="3" r="2.2" fill="var(--accent)"/>';
     }
-    return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + " " + h + '" aria-hidden="true">' + rects + medLine + pin + "</svg>";
+    return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + " " + h + '" aria-hidden="true">' + baseMarkup + pin + "</svg>";
   }
 
   /* GroupContrastCard with strict Sample-Size Gate: n >= 3 -> Group Contrast; n < 3 -> Individual Quantile Pin */
@@ -102,6 +114,7 @@
       var selS = gkSortedNums(selectedRows, fld);
       if (!selS.length) return "";
 
+      var dispFld = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeColumn(fld, crys) : fld;
       if (!isGroup) {
         // Sample-size gate downgrade: n < 3 -> exact individual quantile pin (no fake group mean!)
         var v0 = selS[0];
@@ -109,7 +122,7 @@
         return (
           '<div class="gk-metric-row">' +
             '<div class="gk-metric-top">' +
-              '<span class="gk-metric-name">' + escHtml(fld) + "</span>" +
+              '<span class="gk-metric-name" title="' + escHtml(fld) + '">' + escHtml(dispFld) + "</span>" +
               '<span class="gk-metric-delta">' + escHtml(gkFmtNum(v0)) + " · P" + pct + "</span>" +
             "</div>" +
             '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
@@ -130,7 +143,7 @@
       return (
         '<div class="gk-metric-row">' +
           '<div class="gk-metric-top">' +
-            '<span class="gk-metric-name">' + escHtml(fld) + "</span>" +
+            '<span class="gk-metric-name" title="' + escHtml(fld) + '">' + escHtml(dispFld) + "</span>" +
             '<span class="gk-metric-delta">Δ中位 ' + escHtml(deltaStr) + "</span>" +
           "</div>" +
           '<div class="gk-dual-bar">' +
@@ -214,32 +227,57 @@
     return card;
   }
 
-  /* Phylogeny / Dendrogram Clade Composition Card */
+  /* Phylogeny / Dendrogram Clade Composition & Hierarchy Navigation Card */
   function gkBuildCladeCard(crys, cladeCtx) {
     if (!crys || !cladeCtx || !cladeCtx.members || !cladeCtx.members.length) return null;
     var members = cladeCtx.members;
     var memberSet = {};
     members.forEach(function (m) { memberSet[cleanToken(m)] = true; });
 
-    // Find rows matching clade members in primary business table
-    var tbl = crys.primaryTableId ? crys.tables[crys.primaryTableId] : null;
+    // Resolve matching rows: prefer tree's own table_id (aplot/patchwork), then primaryTableId, then fallback anno_* / business tables (heatmap column dendrograms!)
+    var candidateTids = [];
+    if (cladeCtx.tableId && crys.tables[cladeCtx.tableId]) candidateTids.push(cladeCtx.tableId);
+    if (crys.primaryTableId && crys.tables[crys.primaryTableId] && candidateTids.indexOf(crys.primaryTableId) < 0) {
+      candidateTids.push(crys.primaryTableId);
+    }
+    Object.keys(crys.tables || {}).forEach(function (tid) {
+      if (!isInternalBuiltTable(tid) && candidateTids.indexOf(tid) < 0) candidateTids.push(tid);
+    });
+
+    var tbl = null;
     var matchedRows = [];
-    if (tbl && tbl.rows) {
-      tbl.rows.forEach(function (r) {
+    for (var ti = 0; ti < candidateTids.length; ti++) {
+      var candTbl = crys.tables[candidateTids[ti]];
+      if (!candTbl || !candTbl.rows || !candTbl.rows.length) continue;
+      var hits = [];
+      candTbl.rows.forEach(function (r) {
         var hit = false;
         Object.keys(r).forEach(function (k) {
           if (hit || isInternalGeomCol(k)) return;
           if (memberSet[cleanToken(r[k])]) hit = true;
         });
-        if (hit) matchedRows.push(r);
+        if (hit) hits.push(r);
       });
+      if (hits.length > matchedRows.length) {
+        tbl = candTbl;
+        matchedRows = hits;
+        if (hits.length >= Math.min(members.length, 2)) break;
+      }
     }
+
+    // Identify declared unique/ID columns so 2-tip clades don't show label/ID as a fake "phenotype" bar
+    var idCols = { label: true, id: true, row_label: true, sample_id: true, tip_label: true };
+    ((crys.assetMap && crys.assetMap.entities) || []).forEach(function (ent) {
+      if (ent && (ent.entity_role === "primary_key" || ent.entity_role === "sample" || ent.entity_role === "subject" || ent.entity_role === "gene")) {
+        (ent.bindings || []).forEach(function (b) { if (b && b.column && b.unique) idCols[b.column] = true; });
+      }
+    });
 
     // Pick up to 2 informative categorical columns to summarize clade phenotype
     var compHtml = "";
     if (tbl && matchedRows.length >= 2) {
       var catCols = (tbl.cols || []).filter(function (c) {
-        if (isInternalGeomCol(c)) return false;
+        if (isInternalGeomCol(c) || idCols[c]) return false;
         var uniq = {};
         var numCnt = 0, nonEmpty = 0;
         matchedRows.forEach(function (r) {
@@ -250,7 +288,8 @@
           uniq[v] = (uniq[v] || 0) + 1;
         });
         var nUniq = Object.keys(uniq).length;
-        return nonEmpty >= 2 && numCnt < nonEmpty * 0.8 && nUniq >= 1 && nUniq <= Math.min(8, matchedRows.length - 1);
+        var maxAllowedUniq = matchedRows.length === 2 ? 2 : Math.min(8, matchedRows.length - 1);
+        return nonEmpty >= 2 && numCnt < nonEmpty * 0.8 && nUniq >= 1 && nUniq <= maxAllowedUniq;
       }).slice(0, 2);
 
       compHtml = catCols.map(function (col) {
@@ -261,9 +300,10 @@
         });
         var entries = Object.keys(counts).map(function (k) { return [k, counts[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
         var tot = entries.reduce(function (s, e) { return s + e[1]; }, 0) || 1;
+        var dispCol = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeColumn(col, crys) : col;
         return (
           '<div style="display:flex;flex-direction:column;gap:4px;">' +
-            '<div style="font-size:11px;font-weight:600;color:var(--text-sec);">' + escHtml(col) + " 亚簇构成</div>" +
+            '<div style="font-size:11px;font-weight:600;color:var(--text-sec);" title="' + escHtml(col) + '">' + escHtml(dispCol) + " 亚簇构成</div>" +
             '<div class="gk-stack-bar">' +
               entries.map(function (e, i) {
                 return '<div class="gk-stack-seg" style="width:' + ((e[1] / tot) * 100).toFixed(1) + '%;background:' + GK_CAT_PALETTE[i % GK_CAT_PALETTE.length] + ';" title="' + escHtml(e[0] + ": " + e[1]) + '"></div>';
@@ -279,6 +319,39 @@
       }).join("");
     }
 
+    // Hierarchy navigation (jump UP to parent clade or DOWN into child sub-clades)
+    var treeIdx = crys.treeIndex || null;
+    var nodeRec = treeIdx && treeIdx.byNodeKey && treeIdx.byNodeKey[cladeCtx.nodeKey];
+    var navBtns = [];
+    if (nodeRec && nodeRec.parentKey && treeIdx.byNodeKey[nodeRec.parentKey]) {
+      var pRec = treeIdx.byNodeKey[nodeRec.parentKey];
+      navBtns.push(
+        '<button class="gk-clade-nav-btn" data-gk-clade-jump="' + escHtml(pRec.nodeKey) + '" type="button" title="向上扩展至父分支">↑ 上级 · 节点 ' +
+          escHtml(pRec.nodeId) + " (" + pRec.nMembers + ")</button>"
+      );
+    }
+    if (nodeRec && nodeRec.internalChildKeys && nodeRec.internalChildKeys.length) {
+      nodeRec.internalChildKeys.slice(0, 4).forEach(function (ck) {
+        var cRec = treeIdx.byNodeKey[ck];
+        if (!cRec) return;
+        navBtns.push(
+          '<button class="gk-clade-nav-btn" data-gk-clade-jump="' + escHtml(cRec.nodeKey) + '" type="button" title="下钻至子分支">↓ 子支 · 节点 ' +
+            escHtml(cRec.nodeId) + " (" + cRec.nMembers + ")</button>"
+        );
+      });
+    }
+    var navHtml = navBtns.length ? ('<div class="gk-clade-nav">' + navBtns.join("") + "</div>") : "";
+
+    // Concise structural metadata (height / branch length)
+    var metaBits = [];
+    if (cladeCtx.height !== null && cladeCtx.height !== undefined && isFinite(Number(cladeCtx.height))) {
+      metaBits.push((cladeCtx.treeKind === "phylogeny" ? "高度 " : "聚类距 ") + gkFmtNum(Number(cladeCtx.height)));
+    }
+    if (cladeCtx.branchLength !== null && cladeCtx.branchLength !== undefined && isFinite(Number(cladeCtx.branchLength)) && Number(cladeCtx.branchLength) > 0) {
+      metaBits.push("枝长 " + gkFmtNum(Number(cladeCtx.branchLength)));
+    }
+    var metaHtml = metaBits.length ? ('<div class="gk-clade-meta-row">' + metaBits.map(function (b) { return "<span>" + escHtml(b) + "</span>"; }).join("<span>·</span>") + "</div>") : "";
+
     var card = document.createElement("div");
     card.className = "gk-card";
     card.setAttribute("data-gk-mark", "CladeHotspots");
@@ -288,15 +361,31 @@
         '<button class="btn sm" data-gk-clr-clade="1" type="button">清除分支</button>' +
       "</div>" +
       '<div class="gk-card-body">' +
+        metaHtml +
+        navHtml +
         compHtml +
         '<div class="chip-row">' +
-          members.slice(0, 14).map(function (m) { return '<button class="chip" data-gk-ent="' + escHtml(m) + '" type="button">' + escHtml(m) + "</button>"; }).join("") +
+          members.slice(0, 14).map(function (m) { return '<button class="chip" data-gk-ent="' + escHtml(m) + '" type="button" title="点击单独聚焦此成员">' + escHtml(m) + "</button>"; }).join("") +
           (members.length > 14 ? '<span class="chip">+' + (members.length - 14) + " 项</span>" : "") +
         "</div>" +
       "</div>";
 
     var clr = card.querySelector("[data-gk-clr-clade]");
-    if (clr) clr.addEventListener("click", function () { state.activeClade = null; clearSelection(); });
+    if (clr) clr.addEventListener("click", function () { clearSelection(); });
+    card.querySelectorAll("[data-gk-clade-jump]").forEach(function (b) {
+      var targetKey = b.getAttribute("data-gk-clade-jump");
+      var targetRec = treeIdx && treeIdx.byNodeKey && treeIdx.byNodeKey[targetKey];
+      if (!targetRec) return;
+      b.addEventListener("mouseenter", function () {
+        if (typeof setHoveredTreeClade === "function") setHoveredTreeClade(crys, targetRec);
+      });
+      b.addEventListener("mouseleave", function () {
+        if (typeof clearHoveredTreeClade === "function") clearHoveredTreeClade();
+      });
+      b.addEventListener("click", function () {
+        if (typeof selectTreeClade === "function") selectTreeClade(crys, targetRec);
+      });
+    });
     card.querySelectorAll("[data-gk-ent]").forEach(function (b) {
       b.addEventListener("click", function () { setSelection([b.getAttribute("data-gk-ent")], { openInspect: true }); });
     });

@@ -199,13 +199,13 @@
 }
 .stage-artifact-frame { border: 0; width: 100%; flex: 1; background: var(--bg-surface); }
 
-/* Hover HUD */
+/* Hover HUD (Fixed global pill so it renders cleanly over Workspace, Workbench, Plate & Story) */
 .hover-hud {
-  position: absolute; top: 12px; left: 50%; transform: translateX(-50%) translateY(-4px);
+  position: fixed; top: 56px; left: 50%; transform: translateX(-50%) translateY(-4px);
   display: flex; align-items: center; gap: 8px; padding: 5px 11px; border-radius: var(--r-pill);
   background: var(--bg-hud); border: 1px solid var(--border); box-shadow: var(--shadow-float);
-  font-size: var(--text-xs); color: var(--text); pointer-events: none; opacity: 0; transition: opacity 120ms, transform 120ms; z-index: 25;
-  max-width: min(90%, 640px); white-space: nowrap; overflow: hidden;
+  font-size: var(--text-xs); color: var(--text); pointer-events: none; opacity: 0; transition: opacity 120ms, transform 120ms; z-index: 65;
+  max-width: min(90vw, 680px); white-space: nowrap; overflow: hidden;
 }
 .hover-hud.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
 .hh-dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }

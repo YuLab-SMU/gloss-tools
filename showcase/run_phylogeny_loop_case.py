@@ -73,7 +73,7 @@ tr_raw <- ape::unroot(fit_ml$tree)
 # Parse sampling year and host/lineage annotations from real FASTA headers
 tips <- tr_raw$tip.label
 years <- as.numeric(sub(".*_((?:19|20)[0-9]{2}).*", "\\1", tips))
-host <- ifelse(grepl("duck|goose|mallard|BrantGoose", tips, ignore.case = TRUE), "Avian",
+host <- ifelse(grepl("duck|goose|mallard|BrantGoose|teal|pintail", tips, ignore.case = TRUE), "Avian",
         ifelse(grepl("swine", tips, ignore.case = TRUE), "Swine", "Human"))
 era <- ifelse(host != "Human", paste0("Non-Human (", host, ")"),
        ifelse(years >= 1977, "Human 1977+ (Re-emerged)", "Human 1918-1957"))
@@ -143,7 +143,7 @@ if (length(out_idx) == 1) {
 
 tips <- tr_root$tip.label
 years <- as.numeric(sub(".*_((?:19|20)[0-9]{2}).*", "\\1", tips))
-host <- ifelse(grepl("duck|goose|mallard|BrantGoose", tips, ignore.case = TRUE), "Avian",
+host <- ifelse(grepl("duck|goose|mallard|BrantGoose|teal|pintail", tips, ignore.case = TRUE), "Avian",
         ifelse(grepl("swine", tips, ignore.case = TRUE), "Swine", "Human"))
 era <- ifelse(host != "Human", paste0("Non-Human (", host, ")"),
        ifelse(years >= 1977, "Human 1977+ (Frozen Clade Preserved)", "Human 1918-1957"))
@@ -205,7 +205,7 @@ tr_root <- ape::root(fit_ml$tree, outgroup = fit_ml$tree$tip.label[out_idx[1]], 
 tips <- tr_root$tip.label
 years <- as.numeric(sub(".*_((?:19|20)[0-9]{2}).*", "\\1", tips))
 rtts <- ape::node.depth.edgelength(tr_root)[seq_along(tips)]
-host <- ifelse(grepl("duck|goose|mallard|BrantGoose", tips, ignore.case = TRUE), "Avian",
+host <- ifelse(grepl("duck|goose|mallard|BrantGoose|teal|pintail", tips, ignore.case = TRUE), "Avian",
         ifelse(grepl("swine", tips, ignore.case = TRUE), "Swine", "Human"))
 # Focus human H1N1 clock regimes: 1918-1957 baseline vs 1977+ frozen re-emerged clade
 regime <- ifelse(host != "Human", "Non-Human",

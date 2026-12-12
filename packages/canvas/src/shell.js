@@ -58,7 +58,8 @@
       if (pLbl) pLbl.textContent = curP ? curP.label : "Space";
       if (pMenu) {
         pMenu.innerHTML = state.availableProjects.map(function (p) {
-          return '<button class="pop-item' + (p.active ? " active" : "") + '" data-sw-proj="' + escHtml(p.id) + '" type="button"><div class="pop-item-main"><div class="pop-item-title">' + escHtml(p.label) + '</div><div class="pop-item-sub">' + escHtml(p.id) + '</div></div><span class="pop-item-meta">' + p.n_figures + " 图</span></button>";
+          var subHtml = state.showTechFields ? ('<div class="pop-item-sub">' + escHtml(p.id) + "</div>") : "";
+          return '<button class="pop-item' + (p.active ? " active" : "") + '" data-sw-proj="' + escHtml(p.id) + '" type="button"><div class="pop-item-main"><div class="pop-item-title">' + escHtml(p.label) + "</div>" + subHtml + '</div><span class="pop-item-meta">' + p.n_figures + " 图</span></button>";
         }).join("");
         pMenu.querySelectorAll("[data-sw-proj]").forEach(function (b) {
           b.addEventListener("click", function () { closeAllMenus(); switchLiveProject(b.getAttribute("data-sw-proj")); });
@@ -82,9 +83,13 @@
     }
 
     if (fMenu) {
-      var items = state.figureOrder.map(function (fid) {
+      var items = state.figureOrder.map(function (fid, idx) {
         var fc = state.crystals[fid];
-        return '<button class="pop-item' + (fid === state.activeFigId ? " active" : "") + '" data-pick-fig="' + escHtml(fid) + '" type="button"><div class="pop-item-main"><div class="pop-item-title">' + escHtml(getLiveDisplayName(fc)) + '</div><div class="pop-item-sub mono">' + escHtml(fid) + '</div></div><span class="pop-item-meta">' + escHtml(fc.engine) + "</span></button>";
+        var engLbl = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeEngine(fc.engine) : fc.engine;
+        var subLine = state.showTechFields
+          ? ('<div class="pop-item-sub mono">' + escHtml(fid) + "</div>")
+          : ('<div class="pop-item-sub">图 ' + (idx + 1) + " · " + escHtml(engLbl) + "</div>");
+        return '<button class="pop-item' + (fid === state.activeFigId ? " active" : "") + '" data-pick-fig="' + escHtml(fid) + '" type="button"><div class="pop-item-main"><div class="pop-item-title">' + escHtml(getLiveDisplayName(fc)) + "</div>" + subLine + "</div></button>";
       }).join("");
       items += '<div class="pop-divider"></div><button class="pop-item" data-pick-import="1" type="button"><div class="pop-item-main"><div class="pop-item-title" style="display:flex;align-items:center;gap:6px;">' + ico("folderPlus", "sm") + "<span>导入本地 .gloss 目录…</span></div></div></button>";
       fMenu.innerHTML = items;
@@ -363,9 +368,21 @@
     var crys = getActiveCrystal();
     if (!crys) return "";
     var svg = _svgMountCache[crys.figure_id];
-    if (!svg) return getActiveSvgMarkup(crys);
-    var clone = svg.cloneNode(true);
-    ["#gloss-ui-overlay", "#gloss-comments-overlay", "#gloss-snap-guides"].forEach(function (sel) {
+    var clone = null;
+    if (svg && !svg.__glossDense) {
+      clone = svg.cloneNode(true);
+    } else {
+      // For dense Canvas2D-accelerated figures (or unmounted surfaces), rebuild cleanly from canonical full-vector SVG + user editDoc!
+      var rawMarkup = getActiveSvgMarkup(crys);
+      if (!rawMarkup) return "";
+      var tmpHost = document.createElement("div");
+      tmpHost.innerHTML = rawMarkup;
+      clone = tmpHost.querySelector("svg");
+      if (!clone) return rawMarkup;
+      prepareSafeSvgViewport(crys, clone);
+      applyEditDocToSvg(crys, clone);
+    }
+    ["#gloss-ui-overlay", "#gloss-comments-overlay", "#gloss-snap-guides", "#gloss-grammar-overlay", "#gloss-grammar-hover-layer", "#gloss-coach-beacon"].forEach(function (sel) {
       var n = clone.querySelector(sel);
       if (n) n.remove();
     });
@@ -911,12 +928,18 @@
         ev.returnValue = "您有尚未导出回传的离线审阅批注，确定离开吗？";
       }
     });
+    var tourBtn = document.getElementById("btn-start-tour");
+    if (tourBtn) tourBtn.addEventListener("click", function () {
+      if (typeof GlossOnboarding !== "undefined") GlossOnboarding.startTour();
+    });
     td.addEventListener("click", function () { state.dockOpen = !state.dockOpen; renderDock(); renderTopbar(); renderStage(); });
     tdr.addEventListener("click", function () { state.drawerOpen = !state.drawerOpen; state._drawerUserToggled = true; renderDrawerSlot(); renderStage(); });
     th.addEventListener("click", function () {
       state.theme = state.theme === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", state.theme);
       th.innerHTML = ico(state.theme === "dark" ? "sun" : "moon");
+      if (state.activeSurface === "workspace") renderActiveSurface();
+      else if (state.dockOpen && state.dockTab === "inspect" && state.inspectSubTab === "table") renderDock();
       broadcastRuntimeState();
     });
 
@@ -954,10 +977,26 @@
       if (ev.button !== 0) return;
       if ((state.spacePressed || state.zoom > 1.01) && !state.brushTool && !state.commentTool) {
         if (state.spacePressed) ev.preventDefault();
-        var sx = ev.clientX, sy = ev.clientY, ox = state.panX, oy = state.panY;
+        var sx = ev.clientX, sy = ev.clientY, ox = state.panX, oy = state.panY, panRaf = 0;
         vp.classList.add("panning");
-        function onM(mv) { state.panX = ox + (mv.clientX - sx); state.panY = oy + (mv.clientY - sy); applyViewportTransform(); }
-        function onU() { vp.classList.remove("panning"); window.removeEventListener("mousemove", onM); window.removeEventListener("mouseup", onU); }
+        hideCanvasActionPill();
+        closeCommentPopover();
+        function onM(mv) {
+          state.panX = ox + (mv.clientX - sx);
+          state.panY = oy + (mv.clientY - sy);
+          if (!panRaf && typeof requestAnimationFrame === "function") {
+            panRaf = requestAnimationFrame(function () { panRaf = 0; applyViewportTransform({ panning: true }); });
+          } else if (typeof requestAnimationFrame !== "function") {
+            applyViewportTransform({ panning: true });
+          }
+        }
+        function onU() {
+          vp.classList.remove("panning");
+          if (panRaf && typeof cancelAnimationFrame === "function") { cancelAnimationFrame(panRaf); panRaf = 0; }
+          applyViewportTransform({ panning: true });
+          window.removeEventListener("mousemove", onM);
+          window.removeEventListener("mouseup", onU);
+        }
         window.addEventListener("mousemove", onM); window.addEventListener("mouseup", onU);
       } else if (ev.target === vp || ev.target.id === "board-deck") {
         clearSelection();
@@ -1116,6 +1155,22 @@
       var comp = GlossLayout.compileAlgebra(parsed.ast, { primaryFigureId: state.activeFigId || state.figureOrder[0], figureOrder: state.figureOrder });
       if (comp) { _commitWorkspaceLayout(comp); if (state.activeSurface !== "workspace") setActiveSurface("workspace"); }
       return { ok: Boolean(comp), algebra: comp ? GlossLayout.serializeAlgebra(comp) : "" };
+    },
+    setTechFields: function (flag) {
+      state.showTechFields = Boolean(flag);
+      renderAll();
+      return state.showTechFields;
+    },
+    startTour: function () {
+      return typeof GlossOnboarding !== "undefined" ? GlossOnboarding.startTour() : false;
+    },
+    openFullscreenTable: function (tid, opts) {
+      var crys = getActiveCrystal();
+      if (crys && typeof GlossDataGrid !== "undefined") {
+        GlossDataGrid.openFullscreenTableModal(crys, tid || crys.primaryTableId, opts || {});
+        return true;
+      }
+      return false;
     },
   };
 

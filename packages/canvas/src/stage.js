@@ -2,6 +2,9 @@
 
   var _svgMountCache = {}; // { figId: svgEl }
   var _inlineEditCtx = null;
+  var _lastZoomLabelStr = "";
+  var _cachedDeckRect = null;
+  var _cachedDeckRectTs = 0;
 
   function getActiveSvgMarkup(crys) {
     var vid = crys.editDoc.activeViewId;
@@ -11,26 +14,43 @@
     return crys.origSvg;
   }
 
-  function applyViewportTransform() {
+  function applyViewportTransform(opts) {
+    var o = opts || {};
     var deck = document.getElementById("board-deck");
     var vp = document.getElementById("stage-viewport");
     var lbl = document.getElementById("lbl-zoom-pct");
     if (deck) {
       deck.style.transform = "translate3d(" + state.panX.toFixed(1) + "px, " + state.panY.toFixed(1) + "px, 0) scale(" + state.zoom + ")";
+      Object.keys(_svgMountCache).forEach(function (fid) {
+        if (_svgMountCache[fid]) _svgMountCache[fid].__glossInvCtmTs = 0;
+      });
     }
-    if (vp) {
-      vp.classList.toggle("can-pan", (state.spacePressed || state.zoom > 1.01) && !state.brushTool && !state.commentTool);
+    if (!o.panning && vp) {
+      var canPan = (state.spacePressed || state.zoom > 1.01) && !state.brushTool && !state.commentTool;
+      vp.classList.toggle("can-pan", canPan);
       vp.classList.toggle("brush-active", state.brushTool);
       vp.classList.toggle("comment-active", state.commentTool);
     }
-    if (lbl) GlossMotion.renderOdometer(lbl, Math.round(state.zoom * 100) + "%");
-    hideCanvasActionPill();
-    closeCommentPopover();
+    var zoomStr = Math.round(state.zoom * 100) + "%";
+    if (lbl && zoomStr !== _lastZoomLabelStr) {
+      _lastZoomLabelStr = zoomStr;
+      if (o.wheel) {
+        lbl.setAttribute("data-odo-prev", zoomStr);
+        lbl.textContent = zoomStr;
+      } else {
+        GlossMotion.renderOdometer(lbl, zoomStr);
+      }
+    }
+    if (!o.panning) {
+      hideCanvasActionPill();
+      closeCommentPopover();
+    }
   }
 
   function setZoom(next) {
     state.zoom = Math.max(0.4, Math.min(4.0, Math.round(next * 100) / 100));
     if (state.zoom <= 1.01) { state.panX = 0; state.panY = 0; }
+    _cachedDeckRect = null;
     applyViewportTransform();
   }
 
@@ -40,16 +60,20 @@
     if (Math.abs(nextZoom - oldZoom) < 1e-4) return;
     var deck = document.getElementById("board-deck");
     if (deck && isFinite(clientX) && isFinite(clientY)) {
-      var rect = deck.getBoundingClientRect();
+      var now = Date.now();
+      var rect = (_cachedDeckRect && (now - _cachedDeckRectTs) < 80) ? _cachedDeckRect : deck.getBoundingClientRect();
+      _cachedDeckRect = rect;
+      _cachedDeckRectTs = now;
       var curCx = rect.left + rect.width / 2;
       var curCy = rect.top + rect.height / 2;
       var ratio = nextZoom / oldZoom;
       state.panX = state.panX + (clientX - curCx) * (1 - ratio);
       state.panY = state.panY + (clientY - curCy) * (1 - ratio);
+      _cachedDeckRect = null;
     }
     state.zoom = nextZoom;
     if (nextZoom <= 1.01 && nextZoom < oldZoom) { state.panX = 0; state.panY = 0; }
-    applyViewportTransform();
+    applyViewportTransform({ wheel: true });
   }
 
   function showHoverHud(payload) {
@@ -615,8 +639,20 @@
     svg.appendChild(g);
   }
 
-  /* Semantic highlighting, Data-Rail lock overlay, and OOB X-Ray */
-  function renderSvgOverlays(crys, svg) {
+  /* Semantic highlighting, Data-Rail lock overlay, connected subtree emphasis, and OOB X-Ray */
+  function _collectCladeBranchSet(crys, cladeObj) {
+    var set = {};
+    if (!crys || !cladeObj || cladeObj.figId !== crys.figure_id) return set;
+    var ti = crys.treeIndex;
+    var nd = ti && ti.byNodeKey && ti.byNodeKey[cladeObj.nodeKey];
+    if (nd && Array.isArray(nd.subtreeBranchEids)) {
+      nd.subtreeBranchEids.forEach(function (eid) { set[eid] = true; });
+    }
+    return set;
+  }
+
+  function renderSvgOverlays(crys, svg, opts) {
+    var hoverOnly = Boolean(opts && opts.hoverOnly);
     var ns = "http://www.w3.org/2000/svg";
     var prev = svg.querySelector("#gloss-ui-overlay");
     if (prev) prev.remove();
@@ -625,78 +661,197 @@
     uiG.setAttribute("id", "gloss-ui-overlay");
     uiG.setAttribute("pointer-events", "none");
 
-    var activeEnts = state.hoveredEntities.length ? state.hoveredEntities : state.selectedEntities;
-    var hits = activeEnts.length > 0 ? findEntityHitsInCrystal(crys, activeEnts) : { marks: {}, labels: {}, count: 0 };
+    var selClade = (state.activeClade && state.activeClade.figId === crys.figure_id) ? state.activeClade : null;
+    var hovClade = (state.hoveredClade && state.hoveredClade.figId === crys.figure_id) ? state.hoveredClade : null;
+    var selEnts = state.selectedEntities || [];
+    var hovEnts = state.hoveredEntities || [];
+
+    var selHits = selEnts.length > 0 ? findEntityHitsInCrystal(crys, selEnts) : { marks: {}, labels: {}, count: 0 };
+    var hovHits = hovEnts.length > 0 ? findEntityHitsInCrystal(crys, hovEnts) : { marks: {}, labels: {}, count: 0 };
+    var selBranches = _collectCladeBranchSet(crys, selClade);
+    var hovBranches = _collectCladeBranchSet(crys, hovClade);
     var cutoffFilter = getActiveCutoffFilterForCrystal(crys);
 
-    // Also include directly selected or brushed element IDs on this crystal
-    if (!state.hoveredEntities.length) {
-      if (state.selectedMark && state.selectedMark.figId === crys.figure_id && state.selectedMark.elementId) {
-        hits.marks[state.selectedMark.elementId] = true;
-      }
-      if (state.brushedMarks.length) {
-        state.brushedMarks.forEach(function (bm) {
-          if (bm.figId === crys.figure_id) hits.marks[bm.elementId] = true;
-        });
+    // Include directly selected or brushed element IDs on this crystal in selection hits
+    if (state.selectedMark && state.selectedMark.figId === crys.figure_id && state.selectedMark.elementId) {
+      selHits.marks[state.selectedMark.elementId] = true;
+    }
+    if (state.brushedMarks.length) {
+      state.brushedMarks.forEach(function (bm) {
+        if (bm.figId === crys.figure_id) selHits.marks[bm.elementId] = true;
+      });
+    }
+    Object.keys(selBranches).forEach(function (eid) { selHits.marks[eid] = true; });
+    Object.keys(hovBranches).forEach(function (eid) { hovHits.marks[eid] = true; });
+
+    var hasSelMarks = Object.keys(selHits.marks).length > 0;
+    var hasSelLabels = Object.keys(selHits.labels).length > 0;
+    var hasHovMarks = Object.keys(hovHits.marks).length > 0;
+    var hasHovLabels = Object.keys(hovHits.labels).length > 0;
+    var hasSelFocus = selEnts.length > 0 || hasSelMarks || Boolean(selClade);
+    var hasHovFocus = hovEnts.length > 0 || hasHovMarks || Boolean(hovClade);
+    var hasAnyFocus = hasSelFocus || hasHovFocus;
+    var hasAnyHitMarks = hasSelMarks || hasHovMarks;
+    var hasAnyHitLabels = hasSelLabels || hasHovLabels;
+    var hasAnyDendroBranches = Boolean(
+      (selClade && selClade.treeKind !== "phylogeny" && Object.keys(selBranches).length > 0) ||
+      (hovClade && hovClade.treeKind !== "phylogeny" && Object.keys(hovBranches).length > 0)
+    );
+    var isDistinctHoverOverSelection = hasSelFocus && hasHovFocus &&
+      !(selClade && hovClade && selClade.nodeKey === hovClade.nodeKey) &&
+      !(selEnts.length === 1 && hovEnts.length === 1 && selEnts[0] === hovEnts[0] && !selClade && !hovClade);
+    var hasCutoffMarks = Boolean(cutoffFilter && cutoffFilter.active && Object.keys(cutoffFilter.marks).length > 0);
+    var curtainActive = Boolean(state.curtainCompare && (crys.editDoc.activeViewId || "__original__") !== "__original__");
+
+    // 1. Dense Canvas2D accelerated point leaves: O(K) highlights + single-element GPU dim!
+    var hasDenseLeaves = Boolean(svg.__glossDense && typeof GlossDenseScatter !== "undefined");
+    if (hasDenseLeaves) {
+      GlossDenseScatter.renderHighlights(crys, svg, uiG, {
+        selMarks: selHits.marks,
+        hovMarks: hovHits.marks,
+        cutoffMarks: cutoffFilter ? cutoffFilter.marks : null,
+        hasCutoffMarks: hasCutoffMarks,
+        hasSelFocus: hasSelFocus,
+        hasHovFocus: hasHovFocus,
+        isDistinctHoverOverSelection: isDistinctHoverOverSelection,
+        curtainActive: curtainActive,
+        hovClade: hovClade,
+        forceDimOnHover: Boolean(hovClade),
+      });
+    }
+
+    function saveOrigStroke(node) {
+      if (node.getAttribute("data-orig-stroke") === null) {
+        node.setAttribute("data-orig-stroke", node.style.stroke || node.getAttribute("stroke") || "");
+        node.setAttribute("data-orig-sw", node.style.strokeWidth || node.getAttribute("stroke-width") || "");
       }
     }
-    var hasHitMarks = Object.keys(hits.marks).length > 0;
-    var hasHitLabels = Object.keys(hits.labels).length > 0;
-    var hasFocus = activeEnts.length > 0 || hasHitMarks;
-    var hasCutoffMarks = Boolean(cutoffFilter && cutoffFilter.active && Object.keys(cutoffFilter.marks).length > 0);
 
-    svg.querySelectorAll("[data-gloss-el]").forEach(function (node) {
-      var eid = node.getAttribute("data-gloss-el");
-      var em = crys.elMeta[eid];
-      if (!em) return;
+    function emphasizeBranch(node, color, widthBoost) {
+      saveOrigStroke(node);
+      var origSw = parseFloat(node.getAttribute("data-orig-sw") || "0.8");
+      if (!isFinite(origSw) || origSw <= 0) origSw = 0.8;
+      node.setAttribute("data-hl-stroked", "1");
+      node.style.stroke = color;
+      node.style.strokeWidth = Math.max(1.45, origSw + widthBoost).toFixed(2) + "px";
+    }
 
-      // Reset previous highlight state
-      if (node.getAttribute("data-hl-stroked")) {
-        node.style.stroke = node.getAttribute("data-orig-stroke") || "";
-        node.style.strokeWidth = node.getAttribute("data-orig-sw") || "";
-        node.style.filter = "";
-        node.removeAttribute("data-hl-stroked");
-      }
-      node.style.opacity = "";
-      if (em.tag === "text" && !isWhiteHaloText(node)) {
-        var uSty = (crys.editDoc && crys.editDoc.textStyles && crys.editDoc.textStyles[eid]) || null;
-        node.style.fontWeight = (uSty && uSty.fontWeight) ? uSty.fontWeight : (node.getAttribute("data-orig-fw") || "");
-        node.style.fill = (uSty && uSty.fill) ? uSty.fill : (node.getAttribute("data-orig-fill") || "");
-      }
+    function setStyleIfChanged(stObj, prop, val) {
+      if (stObj[prop] !== val) stObj[prop] = val;
+    }
 
-      if (hasFocus && em.semantic_role === "data_mark") {
-        if (hits.marks[eid]) {
-          node.style.opacity = "1";
-          if (em.tag === "circle" || em.tag === "rect" || em.tag === "polygon" || em.tag === "path") {
-            if (node.getAttribute("data-orig-stroke") === null) {
-              node.setAttribute("data-orig-stroke", node.style.stroke || node.getAttribute("stroke") || "");
-              node.setAttribute("data-orig-sw", node.style.strokeWidth || node.getAttribute("stroke-width") || "");
+    // Cache live vector [data-gloss-el] list (excludes #gloss-ui-overlay; on accelerated UMAPs this is only ~55 nodes!)
+    if (!svg.__glossElNodes) {
+      svg.__glossElNodes = Array.prototype.slice.call(svg.querySelectorAll("[data-gloss-el]"));
+    }
+    var vecNodes = svg.__glossElNodes;
+    var needVectorWork = Boolean(hasAnyFocus || hasCutoffMarks || svg.__glossVecDirty);
+    if (needVectorWork) {
+      var anyModified = false;
+      for (var vi = 0; vi < vecNodes.length; vi++) {
+        var node = vecNodes[vi];
+        var eid = node.getAttribute("data-gloss-el");
+        var em = crys.elMeta[eid];
+        if (!em) continue;
+
+        // Reset previous highlight state only if previously mutated
+        if (node.getAttribute("data-hl-stroked")) {
+          node.style.stroke = node.getAttribute("data-orig-stroke") || "";
+          node.style.strokeWidth = node.getAttribute("data-orig-sw") || "";
+          node.style.filter = "";
+          node.removeAttribute("data-hl-stroked");
+        }
+        setStyleIfChanged(node.style, "opacity", "");
+        if (em.tag === "text" && !isWhiteHaloText(node)) {
+          var uSty = (crys.editDoc && crys.editDoc.textStyles && crys.editDoc.textStyles[eid]) || null;
+          setStyleIfChanged(node.style, "fontWeight", (uSty && uSty.fontWeight) ? uSty.fontWeight : (node.getAttribute("data-orig-fw") || ""));
+          setStyleIfChanged(node.style, "fill", (uSty && uSty.fill) ? uSty.fill : (node.getAttribute("data-orig-fill") || ""));
+        }
+
+        if (hasAnyFocus && em.semantic_role === "dendrogram") {
+          if (hasAnyDendroBranches) {
+            var isHovD = Boolean(hovBranches[eid]);
+            var isSelD = Boolean(selBranches[eid]);
+            if (isHovD) {
+              setStyleIfChanged(node.style, "opacity", "1");
+              emphasizeBranch(node, isDistinctHoverOverSelection || !isSelD ? "#0284c7" : "#1d4e89", 0.75);
+              anyModified = true;
+            } else if (isSelD) {
+              setStyleIfChanged(node.style, "opacity", isDistinctHoverOverSelection ? "0.72" : "1");
+              emphasizeBranch(node, "#1d4e89", 0.65);
+              anyModified = true;
+            } else if (!curtainActive) {
+              setStyleIfChanged(node.style, "opacity", "0.22");
+              anyModified = true;
             }
-            node.setAttribute("data-hl-stroked", "1");
-            node.style.stroke = "#111827";
-            node.style.strokeWidth = "1.6px";
-            node.style.filter = "drop-shadow(0 1.5px 3px rgba(15, 23, 42, 0.30))";
           }
-        } else if (hasHitMarks && !(state.curtainCompare && (crys.editDoc.activeViewId || "__original__") !== "__original__")) {
-          node.style.opacity = "0.18";
+          continue;
         }
-      } else if (!hasFocus && hasCutoffMarks && em.semantic_role === "data_mark") {
-        // Context-preserving `dim_unmatched` projection (never deletes marks!)
-        if (cutoffFilter.marks[eid]) {
-          node.style.opacity = "1";
-        } else if (!(state.curtainCompare && (crys.editDoc.activeViewId || "__original__") !== "__original__")) {
-          node.style.opacity = "0.16";
-        }
-      } else if (hasFocus && em.tag === "text" && !isWhiteHaloText(node)) {
-        if (hits.labels[eid]) {
-          node.style.fontWeight = "700";
-          node.style.fill = "#1d4e89";
-          node.style.opacity = "1";
-        } else if (hasHitLabels && em.semantic_role === "data_label") {
-          node.style.opacity = "0.28";
+
+        if (hasAnyFocus && em.semantic_role === "data_mark") {
+          var isHovM = Boolean(hovHits.marks[eid]);
+          var isSelM = Boolean(selHits.marks[eid]);
+          var isLineLike = em.tag === "line" || em.tag === "polyline";
+          if (isHovM) {
+            setStyleIfChanged(node.style, "opacity", "1");
+            if (isLineLike && (hovBranches[eid] || selBranches[eid])) {
+              emphasizeBranch(node, (hovBranches[eid] && (!isSelM || isDistinctHoverOverSelection)) ? "#0284c7" : "#1d4e89", 0.7);
+            } else if (em.tag === "circle" || em.tag === "rect" || em.tag === "polygon" || em.tag === "path") {
+              saveOrigStroke(node);
+              node.setAttribute("data-hl-stroked", "1");
+              node.style.stroke = (hovClade && isDistinctHoverOverSelection) ? "#0284c7" : "#111827";
+              node.style.strokeWidth = "1.6px";
+              node.style.filter = "drop-shadow(0 1.5px 3px rgba(15, 23, 42, 0.30))";
+            }
+            anyModified = true;
+          } else if (isSelM) {
+            // Keep active selection visibly anchored even while previewing a different hovered clade!
+            setStyleIfChanged(node.style, "opacity", isDistinctHoverOverSelection ? "0.72" : "1");
+            if (isLineLike && selBranches[eid]) {
+              emphasizeBranch(node, "#1d4e89", 0.65);
+            } else if (em.tag === "circle" || em.tag === "rect" || em.tag === "polygon" || em.tag === "path") {
+              saveOrigStroke(node);
+              node.setAttribute("data-hl-stroked", "1");
+              node.style.stroke = "#111827";
+              node.style.strokeWidth = isDistinctHoverOverSelection ? "1.3px" : "1.6px";
+              if (!isDistinctHoverOverSelection) {
+                node.style.filter = "drop-shadow(0 1.5px 3px rgba(15, 23, 42, 0.30))";
+              }
+            }
+            anyModified = true;
+          } else if (hasAnyHitMarks && !curtainActive) {
+            setStyleIfChanged(node.style, "opacity", isDistinctHoverOverSelection ? "0.15" : "0.18");
+            anyModified = true;
+          }
+        } else if (!hasAnyFocus && hasCutoffMarks && em.semantic_role === "data_mark") {
+          // Context-preserving `dim_unmatched` projection (never deletes marks!)
+          if (cutoffFilter.marks[eid]) {
+            setStyleIfChanged(node.style, "opacity", "1");
+          } else if (!curtainActive) {
+            setStyleIfChanged(node.style, "opacity", "0.16");
+          }
+          anyModified = true;
+        } else if (hasAnyFocus && em.tag === "text" && !isWhiteHaloText(node)) {
+          var isHovL = Boolean(hovHits.labels[eid]);
+          var isSelL = Boolean(selHits.labels[eid]);
+          if (isHovL) {
+            setStyleIfChanged(node.style, "fontWeight", "700");
+            setStyleIfChanged(node.style, "fill", (isDistinctHoverOverSelection || (hovClade && !isSelL)) ? "#0284c7" : "#1d4e89");
+            setStyleIfChanged(node.style, "opacity", "1");
+            anyModified = true;
+          } else if (isSelL) {
+            setStyleIfChanged(node.style, "fontWeight", "700");
+            setStyleIfChanged(node.style, "fill", "#1d4e89");
+            setStyleIfChanged(node.style, "opacity", isDistinctHoverOverSelection ? "0.76" : "1");
+            anyModified = true;
+          } else if (hasAnyHitLabels && em.semantic_role === "data_label") {
+            setStyleIfChanged(node.style, "opacity", isDistinctHoverOverSelection ? "0.24" : "0.28");
+            anyModified = true;
+          }
         }
       }
-    });
+      svg.__glossVecDirty = anyModified;
+    }
 
     // Selection frames for all currently selected editable texts (supports single & Shift+Click multi-select!)
     if (state.selectedTextEl && state.selectedTextEl.figId === crys.figure_id) {
@@ -743,7 +898,12 @@
 
     svg.appendChild(uiG);
     renderGrammarStageOverlays(crys, svg);
-    renderCommentOverlays(crys, svg);
+    if (!hoverOnly) {
+      renderCommentOverlays(crys, svg);
+    } else {
+      var existCmt = svg.querySelector("#gloss-comments-overlay");
+      if (existCmt && existCmt.parentNode === svg) svg.appendChild(existCmt);
+    }
   }
 
   /* Spatial Comments SVG Overlay: Dashed Region Boxes & Numbered Interactive Pins (#1, #2, ...) */
@@ -1140,16 +1300,34 @@
     if (clientPos) openCommentThreadPopover(figId, commentId, clientPos);
   }
 
-  function updateAllStageHighlights() {
-    Object.keys(_svgMountCache).forEach(function (fid) {
-      if (state.crystals[fid]) renderSvgOverlays(state.crystals[fid], _svgMountCache[fid]);
-    });
-    if (state.activeSurface === "workspace" && typeof refreshWorkspaceViewsOnSelection === "function") {
-      refreshWorkspaceViewsOnSelection();
-    } else if (state.activeSurface !== "workbench") {
-      renderPlateSurfaceHighlights();
+  function updateAllStageHighlights(opts) {
+    var hoverOnly = Boolean(opts && opts.hoverOnly);
+    if (state.activeSurface === "workbench") {
+      Object.keys(_svgMountCache).forEach(function (fid) {
+        var s = _svgMountCache[fid];
+        if (state.crystals[fid] && s && s.isConnected) renderSvgOverlays(state.crystals[fid], s, opts);
+      });
+    } else if (state.activeSurface === "workspace" && typeof refreshWorkspaceViewsOnSelection === "function") {
+      refreshWorkspaceViewsOnSelection(opts);
+    } else {
+      renderPlateSurfaceHighlights(opts);
     }
-    renderObjectStrip();
+    if (!hoverOnly) renderObjectStrip();
+  }
+
+  function _resolveDataLabelEntity(crys, em) {
+    if (!crys || !em || em.tag !== "text" || em.semantic_role !== "data_label") return null;
+    var cand = [];
+    if (em.primary_token) cand.push(em.primary_token);
+    var txtTok = cleanToken(em.text);
+    if (txtTok && cand.indexOf(txtTok) < 0) cand.push(txtTok);
+    for (var i = 0; i < cand.length; i++) {
+      var t = cand[i];
+      if ((crys.entityToMarks && crys.entityToMarks[t] && crys.entityToMarks[t].length) || em.row) {
+        return t;
+      }
+    }
+    return null;
   }
 
   function buildHoverPayload(crys, em) {
@@ -1157,20 +1335,57 @@
     if (state.calloutTool && em.semantic_role === "data_mark") {
       return { dotColor: "#1d4e89", title: em.tokens[0] || em.element_id, kvs: [["操作", "物理锚定引线"]], badge: "点击添加标注" };
     }
+    var ROLE_CN = {
+      plot_title: "图表主标题",
+      plot_subtitle: "图表副标题",
+      plot_caption: "图表脚注",
+      axis_title: "坐标轴标题",
+      axis_text: "坐标轴刻度",
+      axis_tick: "坐标轴刻度",
+      legend_title: "图例标题",
+      legend_text: "图例分组",
+      legend_label: "图例分组",
+      data_label: "数据标签",
+      panel_strip: "分面标题",
+      data_mark: "数据图元",
+    };
+    function roleLbl(r) {
+      if (typeof state !== "undefined" && state && state.showTechFields) return r;
+      return ROLE_CN[r] || "图表文字";
+    }
     if (em.tag === "text") {
       var locked = em.edit_policy === "geometry_locked";
+      var linkedEnt = _resolveDataLabelEntity(crys, em);
+      if (linkedEnt && em.row) {
+        var lKvs = [];
+        Object.keys(em.row).forEach(function (k) {
+          if (lKvs.length >= 3) return;
+          if (em.row[k] === "" || isHiddenGeomField(k, em.row[k])) return;
+          var sv = String(em.row[k]);
+          if (cleanToken(sv) === linkedEnt) return;
+          var hk = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeColumn(k, crys) : k;
+          var fv = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.formatCellValue(sv, k) : sv.slice(0, 22);
+          lKvs.push([hk, fv.slice(0, 24)]);
+        });
+        return {
+          dotColor: "#1d4e89",
+          title: linkedEnt.slice(0, 44),
+          kvs: lKvs.length ? lKvs : [["类型", roleLbl(em.semantic_role)]],
+          badge: state.uiMode === "review" ? "点击查原始数值" : "拖拽微调 · 双击改字",
+        };
+      }
       return {
         dotColor: locked ? "#924c08" : "#1d4e89",
         title: cleanToken(em.text).slice(0, 44) || em.element_id,
-        kvs: [["角色", em.semantic_role]],
-        badge: locked ? "Data-Rail 锁定" : "拖拽移动 · 双击改字",
+        kvs: [["类型", roleLbl(em.semantic_role)]],
+        badge: locked ? "数据刻度锁定" : "拖拽移动 · 双击改字",
       };
     }
     if (em.semantic_role !== "data_mark") return null;
     var kvs = [];
     if (em.row_label && em.col_label) {
       kvs.push(["行", em.row_label], ["列", em.col_label]);
-      if (em.cell_val !== null && em.cell_val !== undefined) kvs.push(["值", String(em.cell_val)]);
+      if (em.cell_val !== null && em.cell_val !== undefined) kvs.push(["数值", String(em.cell_val)]);
     } else if (em.row) {
       var hKeys = Object.keys(em.row).filter(function (k) {
         return em.row[k] !== "" && !isHiddenGeomField(k, em.row[k]);
@@ -1181,7 +1396,9 @@
         });
       }
       hKeys.slice(0, 3).forEach(function (k) {
-        kvs.push([k, String(em.row[k]).slice(0, 22)]);
+        var hk2 = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeColumn(k, crys) : k;
+        var fv2 = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.formatCellValue(em.row[k], k) : String(em.row[k]).slice(0, 22);
+        kvs.push([hk2, fv2.slice(0, 24)]);
       });
     }
     return {
@@ -1274,37 +1491,123 @@
     showToast("已添加物理锚定标注（拖动文字自动重连引线）");
   }
 
+  function _clientToSvgPt(svg, clientX, clientY, forceFresh) {
+    if (!svg || !svg.getScreenCTM || !svg.createSVGPoint) return null;
+    var now = Date.now();
+    var inv = (!forceFresh && svg.__glossInvCtm && svg.__glossInvCtmTs && (now - svg.__glossInvCtmTs) < 120)
+      ? svg.__glossInvCtm
+      : null;
+    if (!inv) {
+      var ctm = svg.getScreenCTM();
+      if (!ctm) return null;
+      try {
+        inv = ctm.inverse();
+        svg.__glossInvCtm = inv;
+        svg.__glossInvCtmTs = now;
+      } catch (e) {
+        return null;
+      }
+    }
+    try {
+      var pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      return pt.matrixTransform(inv);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function _resolvePointerTarget(crys, svg, ev) {
+    var node = ev && ev.target && ev.target.closest ? ev.target.closest("[data-gloss-el]") : null;
+    if (node) {
+      var eid = node.getAttribute("data-gloss-el");
+      return { node: node, eid: eid, em: crys.elMeta[eid] || null, isDense: false };
+    }
+    if (svg && svg.__glossDense && typeof GlossDenseScatter !== "undefined" && ev && isFinite(ev.clientX) && isFinite(ev.clientY)) {
+      var svgPt = _clientToSvgPt(svg, ev.clientX, ev.clientY);
+      if (svgPt) {
+        var hit = GlossDenseScatter.hitTestSvg(svg, svgPt.x, svgPt.y);
+        if (hit && hit.eid && crys.elMeta[hit.eid]) {
+          return { node: null, eid: hit.eid, em: crys.elMeta[hit.eid], isDense: true, hit: hit };
+        }
+      }
+    }
+    return null;
+  }
+
   function wireBoardInteractions(crys, boardEl, svg) {
-    svg.querySelectorAll("[data-gloss-el]").forEach(function (node) {
+    var ti = crys.treeIndex || null;
+    var wireNodes = svg.__glossElNodes || Array.prototype.slice.call(svg.querySelectorAll("[data-gloss-el]"));
+    svg.__glossElNodes = wireNodes;
+    for (var wi = 0; wi < wireNodes.length; wi++) {
+      var node = wireNodes[wi];
       var eid = node.getAttribute("data-gloss-el");
       var em = crys.elMeta[eid];
-      if (!em) return;
+      if (!em) continue;
       node.setAttribute("data-gloss-role", em.semantic_role || "other");
       if (em.semantic_role === "panel_grid" || em.semantic_role === "panel_background" || em.semantic_role === "panel_border" || em.semantic_role === "panel_frame" || em.is_halo_clone) {
         node.style.pointerEvents = "none";
+      } else if (ti && ti.elToNodeKey && ti.elToNodeKey[eid]) {
+        node.style.cursor = "pointer";
       } else if (em.semantic_role === "data_mark") {
         node.style.cursor = "pointer";
       } else if (em.tag === "text" && em.edit_policy !== "geometry_locked") {
-        node.style.cursor = "grab";
+        node.style.cursor = (state.uiMode === "review" && _resolveDataLabelEntity(crys, em)) ? "pointer" : "grab";
       }
-    });
+    }
 
     var lastHoverKey = "";
+    var hoverRafId = 0;
+    var pendingMoveEv = null;
+    var lastDenseCursorHit = false;
 
-    svg.addEventListener("mousemove", function (ev) {
-      var node = ev.target && ev.target.closest ? ev.target.closest("[data-gloss-el]") : null;
-      if (!node) {
+    function processMouseMove(ev) {
+      // Never clobber Hover HUD or clade preview when pointer is over an interactive tree node hotspot or legend item!
+      if (ev.target && ev.target.closest && (ev.target.closest("[data-gk-tree-node]") || ev.target.closest("[data-gloss-legend-group]"))) {
+        lastHoverKey = "";
+        return;
+      }
+
+      var target = _resolvePointerTarget(crys, svg, ev);
+      if (svg.__glossDense && ev.target && ev.target.getAttribute && ev.target.getAttribute("data-gloss-dense-leaf")) {
+        var wantPtr = Boolean(target && target.isDense);
+        if (wantPtr !== lastDenseCursorHit) {
+          lastDenseCursorHit = wantPtr;
+          ev.target.style.cursor = wantPtr ? "pointer" : "default";
+        }
+      }
+      if (!target) {
         hideHoverHud();
-        if (lastHoverKey) {
+        if (lastHoverKey || state.hoveredClade || state.hoveredEntities.length) {
           lastHoverKey = "";
           state.hoveredEntities = [];
-          updateAllStageHighlights();
+          state.hoveredClade = null;
+          state.matrixHoverPt = null;
+          updateAllStageHighlights({ hoverOnly: true });
           broadcastRuntimeState();
         }
         return;
       }
-      var eid = node.getAttribute("data-gloss-el");
-      var em = crys.elMeta[eid];
+      var eid = target.eid;
+
+      // Internal phylogeny branch or heatmap dendrogram segment -> seamless clade preview!
+      var branchNodeKey = ti && ti.elToNodeKey && ti.elToNodeKey[eid];
+      if (branchNodeKey && ti.byNodeKey && ti.byNodeKey[branchNodeKey]) {
+        var bEntry = ti.byNodeKey[branchNodeKey];
+        var bk = "clade:" + branchNodeKey;
+        if (bk !== lastHoverKey) {
+          lastHoverKey = bk;
+          state.matrixHoverPt = null;
+          setHoveredTreeClade(crys, bEntry);
+          broadcastRuntimeState();
+        } else {
+          _showTreeNodeHoverHud(crys, bEntry);
+        }
+        return;
+      }
+
+      var em = target.em;
       var payload = buildHoverPayload(crys, em);
       if (payload) {
         payload.extraHtml = collectHudDecorations(crys, em, payload);
@@ -1320,23 +1623,69 @@
         }
         var primaryH = em.primary_token || em.row_label || em.tokens[0];
         var hEnts = primaryH ? [primaryH] : [];
-        var hk = hEnts.join("|") + (state.matrixHoverPt ? (":" + Math.round(state.matrixHoverPt.x) + "," + Math.round(state.matrixHoverPt.y)) : "");
-        if (hk !== lastHoverKey) {
+        var hk = (target.isDense ? ("d:" + eid + "|") : "") + hEnts.join("|") + (state.matrixHoverPt ? (":" + Math.round(state.matrixHoverPt.x) + "," + Math.round(state.matrixHoverPt.y)) : "");
+        if (hk !== lastHoverKey || state.hoveredClade) {
           lastHoverKey = hk;
+          state.hoveredClade = null;
           state.hoveredEntities = hEnts;
-          updateAllStageHighlights();
+          updateAllStageHighlights({ hoverOnly: true });
           broadcastRuntimeState();
         }
+      } else if (em && em.tag === "text" && em.semantic_role === "data_label") {
+        var lblEnt = _resolveDataLabelEntity(crys, em);
+        var lhk = lblEnt ? ("lbl:" + lblEnt) : "";
+        if (lhk !== lastHoverKey || state.hoveredClade) {
+          lastHoverKey = lhk;
+          state.hoveredClade = null;
+          state.hoveredEntities = lblEnt ? [lblEnt] : [];
+          updateAllStageHighlights({ hoverOnly: true });
+          broadcastRuntimeState();
+        }
+      } else if (lastHoverKey || state.hoveredClade || state.hoveredEntities.length) {
+        lastHoverKey = "";
+        state.hoveredClade = null;
+        state.hoveredEntities = [];
+        updateAllStageHighlights({ hoverOnly: true });
+        broadcastRuntimeState();
+      }
+    }
+
+    svg.addEventListener("mousemove", function (ev) {
+      // Skip hover hit-testing while dragging (pan, brush marquee, label drag) -> zero drag jank!
+      if (ev && ev.buttons && ev.buttons !== 0) return;
+      // Guard tree node hotspots immediately before any frame coalescing
+      if (ev.target && ev.target.closest && ev.target.closest("[data-gk-tree-node]")) {
+        lastHoverKey = "";
+        return;
+      }
+      if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+        pendingMoveEv = ev;
+        if (!hoverRafId) {
+          hoverRafId = window.requestAnimationFrame(function () {
+            hoverRafId = 0;
+            var latest = pendingMoveEv;
+            pendingMoveEv = null;
+            if (latest && svg.isConnected !== false) processMouseMove(latest);
+          });
+        }
+      } else {
+        processMouseMove(ev);
       }
     });
 
     svg.addEventListener("mouseleave", function () {
+      if (hoverRafId && typeof window !== "undefined" && typeof window.cancelAnimationFrame === "function") {
+        window.cancelAnimationFrame(hoverRafId);
+        hoverRafId = 0;
+      }
+      pendingMoveEv = null;
       hideHoverHud();
       state.matrixHoverPt = null;
-      if (lastHoverKey) {
+      if (lastHoverKey || state.hoveredClade || state.hoveredEntities.length) {
         lastHoverKey = "";
+        state.hoveredClade = null;
         state.hoveredEntities = [];
-        updateAllStageHighlights();
+        updateAllStageHighlights({ hoverOnly: true });
         broadcastRuntimeState();
       }
     });
@@ -1348,14 +1697,11 @@
       if (state.commentTool && !ev.shiftKey) {
         ev.stopPropagation();
         ev.preventDefault();
-        var ctmC = svg.getScreenCTM();
-        if (!ctmC) return;
-        var ptC = svg.createSVGPoint();
-        ptC.x = ev.clientX; ptC.y = ev.clientY;
-        var svgPt = ptC.matrixTransform(ctmC.inverse());
-        var hitNode = ev.target && ev.target.closest ? ev.target.closest("[data-gloss-el]") : null;
-        var hitEid = hitNode ? hitNode.getAttribute("data-gloss-el") : null;
-        var hitEm = hitEid ? crys.elMeta[hitEid] : null;
+        var svgPt = _clientToSvgPt(svg, ev.clientX, ev.clientY, true);
+        if (!svgPt) return;
+        var hitTgt = _resolvePointerTarget(crys, svg, ev);
+        var hitEid = hitTgt ? hitTgt.eid : null;
+        var hitEm = hitTgt ? hitTgt.em : null;
         var hitEnts = [];
         if (hitEm) {
           var pTok = hitEm.primary_token || hitEm.row_label || (hitEm.tokens && hitEm.tokens[0]);
@@ -1411,22 +1757,57 @@
           var p1 = svg.createSVGPoint(); p1.x = hostRect.left + Math.max(sx, curX); p1.y = hostRect.top + Math.max(sy, curY);
           var s0 = p0.matrixTransform(inv), s1 = p1.matrixTransform(inv);
 
-          var hitMarks = [], entSet = {}, entList = [], hitEids = [];
-          Object.keys(crys.elMeta).forEach(function (eid) {
-            var em = crys.elMeta[eid];
-            if (em.semantic_role !== "data_mark" || !em.center) return;
-            if (em.center[0] >= s0.x && em.center[0] <= s1.x && em.center[1] >= s0.y && em.center[1] <= s1.y) {
-              hitMarks.push({ figId: crys.figure_id, elementId: eid, entities: em.tokens, row: em.row });
-              hitEids.push(eid);
-              var pTok = em.primary_token || em.row_label || em.tokens[0];
-              if (pTok && !entSet[pTok]) { entSet[pTok] = true; entList.push(pTok); }
+          var hitMarks = [], entSet = {}, entList = [], hitEids = [], seenBrushTok = {};
+          var candidateEids = null;
+          if (svg.__glossDense && typeof GlossDenseScatter !== "undefined") {
+            // Fast O(box) spatial grid query for dense point leaves + remaining vector marks
+            candidateEids = GlossDenseScatter.queryBoxSvg(svg, s0.x, s0.y, s1.x, s1.y);
+            var seenCand = {};
+            for (var ci = 0; ci < candidateEids.length; ci++) seenCand[candidateEids[ci]] = true;
+            var vecList = svg.__glossElNodes || [];
+            for (var vi = 0; vi < vecList.length; vi++) {
+              var veid = vecList[vi].getAttribute("data-gloss-el");
+              if (veid && !seenCand[veid]) candidateEids.push(veid);
             }
-          });
+          } else {
+            candidateEids = Object.keys(crys.elMeta);
+          }
+
+          for (var bi = 0; bi < candidateEids.length; bi++) {
+            var eid = candidateEids[bi];
+            var em = crys.elMeta[eid];
+            if (!em || em.semantic_role !== "data_mark" || !em.center) continue;
+            // Skip internal tree branch lines during marquee brush so tip rows aren't diluted with empty internal rows
+            if (ti && ti.elToNodeKey && ti.elToNodeKey[eid]) continue;
+            if (em.center[0] >= s0.x && em.center[0] <= s1.x && em.center[1] >= s0.y && em.center[1] <= s1.y) {
+              var pTok = em.primary_token || em.row_label || em.tokens[0];
+              var isLineBranch = em.tag === "line" || em.tag === "polyline";
+              if (pTok && seenBrushTok[pTok]) {
+                // Upgrade earlier branch-line match to the actual point/circle mark if both fall inside brush
+                if (!isLineBranch && seenBrushTok[pTok].isLine) {
+                  seenBrushTok[pTok].mark.elementId = eid;
+                  seenBrushTok[pTok].isLine = false;
+                }
+                hitEids.push(eid);
+                continue;
+              }
+              var rec = { figId: crys.figure_id, elementId: eid, entities: em.tokens, row: em.row };
+              hitMarks.push(rec);
+              hitEids.push(eid);
+              if (pTok && !entSet[pTok]) {
+                entSet[pTok] = true;
+                entList.push(pTok);
+                seenBrushTok[pTok] = { mark: rec, isLine: isLineBranch };
+              }
+            }
+          }
           var boxPt = [Number(s0.x.toFixed(2)), Number(s0.y.toFixed(2)), Number(s1.x.toFixed(2)), Number(s1.y.toFixed(2))];
           state.activeFigId = crys.figure_id;
+          state.activeClade = null;
+          state.hoveredClade = null;
           state.brushedMarks = hitMarks;
           state.brushedBoxPt = boxPt;
-          state.selectedEntities = entList.slice(0, 60);
+          state.selectedEntities = entList.slice(0, 200);
           state.selectedMark = null;
           state.selectedTextEl = null;
           state.brushTool = false;
@@ -1463,16 +1844,89 @@
         return;
       }
 
-      var node = ev.target && ev.target.closest ? ev.target.closest("[data-gloss-el]") : null;
-      if (!node) return;
-      var eid = node.getAttribute("data-gloss-el");
-      var em = crys.elMeta[eid];
+      if (ev.target && ev.target.closest && ev.target.closest("[data-gk-tree-node],[data-comment-pin],#gloss-user-callouts")) {
+        return;
+      }
+
+      var clickTarget = _resolvePointerTarget(crys, svg, ev);
+      if (!clickTarget) {
+        // Clicking blank white space inside SVG (without dragging to pan) cleanly deselects active clade/selection
+        var bx0 = ev.clientX, by0 = ev.clientY;
+        function onBlankUp(upEv) {
+          window.removeEventListener("mouseup", onBlankUp);
+          if (Math.hypot(upEv.clientX - bx0, upEv.clientY - by0) < 4) {
+            if (state.selectedEntities.length || state.activeClade || state.selectedMark || state.selectedTextEl || state.selectedCalloutId || state.brushedMarks.length) {
+              clearSelection();
+            }
+          }
+        }
+        window.addEventListener("mouseup", onBlankUp);
+        return;
+      }
+      var node = clickTarget.node;
+      var eid = clickTarget.eid;
+
+      // Internal phylogeny branch or heatmap dendrogram line -> select its owning clade cleanly!
+      var clickBranchKey = ti && ti.elToNodeKey && ti.elToNodeKey[eid];
+      if (clickBranchKey && ti.byNodeKey && ti.byNodeKey[clickBranchKey] && !state.calloutTool) {
+        ev.stopPropagation();
+        selectTreeClade(crys, ti.byNodeKey[clickBranchKey]);
+        return;
+      }
+
+      var em = clickTarget.em;
       if (!em) return;
       ev.stopPropagation();
 
       if (state.calloutTool && em.semantic_role === "data_mark") {
         addLockedCallout(crys, svg, em);
         return;
+      }
+
+      // In Review Mode, clicking an entity-linked data_label (e.g. phylogeny tip name) selects & inspects that entity directly!
+      if (em.tag === "text" && em.semantic_role === "data_label" && state.uiMode === "review") {
+        var lblEntClick = _resolveDataLabelEntity(crys, em);
+        if (lblEntClick) {
+          var markEidsL = (crys.entityToMarks && crys.entityToMarks[lblEntClick]) || [];
+          var bestMarkEid = markEidsL.find(function (me) {
+            var m = crys.elMeta[me];
+            return m && m.tag !== "line" && m.tag !== "polyline";
+          }) || markEidsL[0] || eid;
+          var bestEm = crys.elMeta[bestMarkEid] || em;
+          var hasDockWidgetL = getAllVisibleArtifacts().some(function (a) {
+            return a.slot === "dock" && !state.disabledArtifactIds[a.artifact_id];
+          });
+          state.brushedBoxPt = null;
+          setSelection([lblEntClick], {
+            openInspect: !hasDockWidgetL,
+            mark: {
+              figId: crys.figure_id,
+              elementId: bestMarkEid,
+              role: bestEm.semantic_role,
+              editPolicy: bestEm.edit_policy,
+              row: em.row || bestEm.row,
+              rowLabel: bestEm.row_label,
+              colLabel: bestEm.col_label,
+              cellVal: bestEm.cell_val,
+              entities: em.tokens,
+            },
+          });
+          showCanvasActionPill(ev.clientX, ev.clientY, lblEntClick, function () {
+            openCommentComposer(
+              crys.figure_id,
+              {
+                kind: "element",
+                point_pt: em.center ? [Number(em.center[0].toFixed(2)), Number(em.center[1].toFixed(2))] : null,
+                box_pt: em.bbox ? em.bbox.map(function (n) { return Number(n.toFixed(2)); }) : null,
+                element_ids: [bestMarkEid, eid],
+                entities: [lblEntClick],
+                view_id: crys.editDoc.activeViewId || "original",
+              },
+              { x: ev.clientX, y: ev.clientY }
+            );
+          });
+          return;
+        }
       }
 
       // Editable text -> single or Shift/⌘ multi-select + group drag with Figma-style Snap Alignment Guides!
@@ -1570,6 +2024,36 @@
             var isItal = curSty.fontStyle === "italic";
             var quickActs = [];
             if (!isMulti) {
+              var editLblEnt = _resolveDataLabelEntity(crys, em);
+              if (editLblEnt) {
+                quickActs.push({
+                  html: "查数据",
+                  title: "在检视栏查看该样本/基因的原始数值",
+                  onClick: function () {
+                    hideCanvasActionPill();
+                    var mIds = (crys.entityToMarks && crys.entityToMarks[editLblEnt]) || [];
+                    var bEid = mIds.find(function (me) {
+                      var m = crys.elMeta[me];
+                      return m && m.tag !== "line" && m.tag !== "polyline";
+                    }) || mIds[0] || eid;
+                    var bEm = crys.elMeta[bEid] || em;
+                    setSelection([editLblEnt], {
+                      openInspect: true,
+                      mark: {
+                        figId: crys.figure_id,
+                        elementId: bEid,
+                        role: bEm.semantic_role,
+                        editPolicy: bEm.edit_policy,
+                        row: em.row || bEm.row,
+                        rowLabel: bEm.row_label,
+                        colLabel: bEm.col_label,
+                        cellVal: bEm.cell_val,
+                        entities: em.tokens,
+                      },
+                    });
+                  },
+                });
+              }
               quickActs.push({
                 html: "改字",
                 title: "双击或点击原位改字",
@@ -1719,6 +2203,8 @@
     var o = opts || {};
     state.selectedEntities = (entities || []).filter(Boolean);
     state.hoveredEntities = [];
+    state.hoveredClade = null;
+    state.activeClade = o.clade !== undefined ? o.clade : null;
     state.selectedMark = o.mark !== undefined ? o.mark : null;
     state.brushedMarks = o.brushedMarks || [];
     state.selectedTextEl = null;
@@ -1726,6 +2212,9 @@
     state.selectedCalloutId = null;
     if (o.mark && o.mark.figId) state.activeFigId = o.mark.figId;
     if (o.openInspect && state.dockOpen) state.dockTab = "inspect";
+    if (typeof GlossOnboarding !== "undefined" && (state.selectedEntities.length || state.selectedMark || state.activeClade)) {
+      GlossOnboarding.markCoached();
+    }
     updateAllStageHighlights();
     renderDock();
     broadcastRuntimeState();
@@ -1742,6 +2231,7 @@
     state.selectedCalloutId = null;
     state.activeCommentId = null;
     state.activeClade = null;
+    state.hoveredClade = null;
     state.matrixHoverPt = null;
     hideCanvasActionPill();
     closeCommentPopover();
@@ -1989,8 +2479,15 @@
         svg.removeAttribute("height");
         _svgMountCache[fid] = svg;
         applyEditDocToSvg(crys, svg);
+        if (typeof GlossDenseScatter !== "undefined") GlossDenseScatter.accelerateSvg(crys, svg);
         renderSvgOverlays(crys, svg);
         wireBoardInteractions(crys, board, svg);
+        if (typeof GlossOnboarding !== "undefined") {
+          GlossOnboarding.wireInteractiveLegend(crys, svg);
+          if (fid === state.activeFigId || state.stageFigIds.length === 1) {
+            GlossOnboarding.renderCoachBeacon(crys, svg);
+          }
+        }
       }
 
       // Interactive Curtain Diff overlay (Original left vs Derived View right)
@@ -2004,6 +2501,12 @@
           prepareSafeSvgViewport(crys, origSvgEl);
           origSvgEl.removeAttribute("width");
           origSvgEl.removeAttribute("height");
+          if (typeof GlossDenseScatter !== "undefined") {
+            var prevVid = crys.editDoc.activeViewId;
+            crys.editDoc.activeViewId = "__original__";
+            GlossDenseScatter.accelerateSvg(crys, origSvgEl, { interactive: false });
+            crys.editDoc.activeViewId = prevVid;
+          }
         }
         var divider = document.createElement("div");
         divider.className = "curtain-divider";
@@ -2060,4 +2563,13 @@
     renderObjectStrip();
     updateStageToolButtons();
     updateUndoRedoButtons();
+    var stageArea = document.getElementById("stage-area");
+    if (stageArea && typeof GlossOnboarding !== "undefined") {
+      var actC = getActiveCrystal();
+      GlossOnboarding.renderCanvasHintBar(stageArea, actC, {
+        svg: actC ? _svgMountCache[actC.figure_id] : null,
+        prepend: true,
+        surface: "workbench",
+      });
+    }
   }

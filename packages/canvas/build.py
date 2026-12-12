@@ -18,6 +18,7 @@ CANVAS_DIR = Path(__file__).resolve().parent
 SRC_DIR = CANVAS_DIR / "src"
 DIST_DIR = CANVAS_DIR / "dist"
 VENDOR_BUNDLE = DIST_DIR / "vendor.bundle.js"
+DRIVER_CSS_BUNDLE = DIST_DIR / "driver.bundle.css"
 OUT_HTML = CANVAS_DIR / "index.html"
 
 CSS_ORDER = [
@@ -26,12 +27,17 @@ CSS_ORDER = [
     "ui-kit.css",
     "workspace.css",
     "motion.css",
+    "ux-polish.css",
 ]
 
 JS_ORDER = [
     "icons.js",
     "motion.js",
     "kernel.js",
+    "dense-scatter.js",
+    "humanizer.js",
+    "data-grid.js",
+    "onboarding.js",
     "layout-engine.js",
     "ui-kit.js",
     "plugin-host.js",
@@ -113,12 +119,31 @@ def _minify_with_bun(content: str, ext: str) -> str:
     return content
 
 
+def _ensure_driver_css() -> str:
+    """Copy or load offline driver.js CSS when installed in node_modules."""
+    src_css = CANVAS_DIR / "node_modules" / "driver.js" / "dist" / "driver.css"
+    if src_css.is_file():
+        need_copy = (
+            not DRIVER_CSS_BUNDLE.is_file()
+            or src_css.stat().st_mtime > DRIVER_CSS_BUNDLE.stat().st_mtime
+        )
+        if need_copy:
+            DIST_DIR.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_css, DRIVER_CSS_BUNDLE)
+    if DRIVER_CSS_BUNDLE.is_file():
+        return DRIVER_CSS_BUNDLE.read_text(encoding="utf-8").strip()
+    return ""
+
+
 def build_canvas(write: bool = True, *, minify: bool = True) -> str:
     template = (SRC_DIR / "template.html").read_text(encoding="utf-8")
-    css_raw = "\n\n".join(
-        f"/* === {name} === */\n" + (SRC_DIR / name).read_text(encoding="utf-8").strip()
-        for name in CSS_ORDER
-    )
+    css_chunks = []
+    driver_css = _ensure_driver_css()
+    if driver_css:
+        css_chunks.append("/* === driver.bundle.css === */\n" + driver_css)
+    for name in CSS_ORDER:
+        css_chunks.append(f"/* === {name} === */\n" + (SRC_DIR / name).read_text(encoding="utf-8").strip())
+    css_raw = "\n\n".join(css_chunks)
     css_bundle = _minify_with_bun(css_raw, ".css") if minify else css_raw
 
     vendor_js = _ensure_vendor_bundle()

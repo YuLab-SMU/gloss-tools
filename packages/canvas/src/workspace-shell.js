@@ -5,6 +5,8 @@
 
   var _wsSvgMounts = {};       // { viewId: { figId, svg, boardEl } }
   var _wsPaneRefreshers = [];  // [{ viewId, type, refreshSelection }]
+  var _wsResizeObservers = []; // disconnected on workspace re-render to avoid observer leaks
+  var _wsTableControllers = []; // destroyed on workspace re-render to avoid AG Grid / observer leaks
   var _wsDragState = null;     // { kind: "view", viewId, sourceGroupId }
   var _wsFloatingMenuEl = null;
   var _wsClosedToastTimer = null;
@@ -100,7 +102,10 @@
       var tc = _resolveViewCrystal(view);
       var tblPart = p.tableId ? humanizeTableName(p.tableId) : "数据表";
       if (tc && state.figureOrder.length > 1) {
-        return tblPart + " · " + tc.figure_id;
+        var figShort = (typeof GlossHumanizer !== "undefined")
+          ? GlossHumanizer.humanizeFigureRef(tc.figure_id, { short: true })
+          : tc.figure_id;
+        return tblPart + " · " + figShort;
       }
       return tblPart;
     }
@@ -285,6 +290,7 @@
     }
     function applyLocalTransform() {
       board.style.transform = "translate(" + localPanX.toFixed(1) + "px," + localPanY.toFixed(1) + "px) scale(" + localZoom.toFixed(3) + ")";
+      if (svg) svg.__glossInvCtmTs = 0;
       var lbl = toolbarEl.querySelector("[data-ws-zoom-lbl]");
       if (lbl) lbl.textContent = Math.round(localZoom * 100) + "%";
     }
@@ -296,12 +302,19 @@
       svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
       _wsSvgMounts[view.id] = { figId: crys.figure_id, svg: svg, boardEl: board };
       applyEditDocToSvg(crys, svg);
+      if (typeof GlossDenseScatter !== "undefined") GlossDenseScatter.accelerateSvg(crys, svg);
       renderSvgOverlays(crys, svg);
       wireBoardInteractions(crys, board, svg);
+      if (typeof GlossOnboarding !== "undefined") {
+        GlossOnboarding.wireInteractiveLegend(crys, svg);
+        GlossOnboarding.renderCoachBeacon(crys, svg);
+        GlossOnboarding.renderCanvasHintBar(bodyEl, crys, { svg: svg, compact: true, prepend: true, surface: "workspace" });
+      }
       requestAnimationFrame(function () { fitSvgToPane(); applyLocalTransform(); });
       if (typeof ResizeObserver !== "undefined") {
         var ro = new ResizeObserver(function () { fitSvgToPane(); });
         ro.observe(stage);
+        _wsResizeObservers.push(ro);
       }
     }
 
@@ -316,9 +329,22 @@
       if (ev.button !== 0) return;
       state.activeFigId = crys.figure_id;
       if ((state.spacePressed || localZoom > 1.02) && !state.brushTool && !state.commentTool) {
-        var sx = ev.clientX, sy = ev.clientY, ox = localPanX, oy = localPanY;
-        function onM(mv) { localPanX = ox + (mv.clientX - sx); localPanY = oy + (mv.clientY - sy); applyLocalTransform(); }
-        function onU() { window.removeEventListener("mousemove", onM); window.removeEventListener("mouseup", onU); }
+        var sx = ev.clientX, sy = ev.clientY, ox = localPanX, oy = localPanY, panRaf = 0;
+        function onM(mv) {
+          localPanX = ox + (mv.clientX - sx);
+          localPanY = oy + (mv.clientY - sy);
+          if (!panRaf && typeof requestAnimationFrame === "function") {
+            panRaf = requestAnimationFrame(function () { panRaf = 0; applyLocalTransform(); });
+          } else if (typeof requestAnimationFrame !== "function") {
+            applyLocalTransform();
+          }
+        }
+        function onU() {
+          if (panRaf && typeof cancelAnimationFrame === "function") { cancelAnimationFrame(panRaf); panRaf = 0; }
+          applyLocalTransform();
+          window.removeEventListener("mousemove", onM);
+          window.removeEventListener("mouseup", onU);
+        }
         window.addEventListener("mousemove", onM);
         window.addEventListener("mouseup", onU);
       } else if (ev.target === stage) {
@@ -376,8 +402,8 @@
     _wsPaneRefreshers.push({
       viewId: view.id,
       type: "figure",
-      refreshSelection: function () {
-        if (svg && svg.isConnected) renderSvgOverlays(crys, svg);
+      refreshSelection: function (opts) {
+        if (svg && svg.isConnected) renderSvgOverlays(crys, svg, opts);
       },
     });
   }
@@ -418,96 +444,49 @@
         "</div>" +
       "</div>" +
       '<div class="ws-tb-trail">' +
-        '<input class="input" data-ws-tbl-q="1" placeholder="筛选样本、基因或数值…" value="' + escHtml(localQuery) + '" style="width:165px;height:24px;font-size:11.5px;" />' +
-        '<button class="btn sm" data-ws-tbl-cols="1" type="button">' + (showIntCols ? "精简列" : "全部列") + "</button>" +
-        '<span class="mono" data-ws-tbl-cnt="1" style="font-size:10.5px;color:var(--text-muted);"></span>' +
+        '<button class="btn sm" data-ws-tbl-cols="1" type="button" title="显示或隐藏坐标等绘图内部列">' + (showIntCols ? "隐藏坐标列" : "含坐标列") + "</button>" +
       "</div>";
 
     var wrap = document.createElement("div");
     wrap.className = "ws-table-wrap";
+    wrap.style.padding = "6px";
+    wrap.style.display = "flex";
+    wrap.style.flexDirection = "column";
     bodyEl.appendChild(wrap);
 
-    function renderRows() {
-      var res = queryCrystalTable(crys, curTid, { search: localQuery, limit: 150 });
-      var cntEl = toolbarEl.querySelector("[data-ws-tbl-cnt]");
-      if (cntEl) cntEl.textContent = res.matched_rows + " / " + res.total_rows;
-      var sampleRow = res.rows[0] || {};
-      var cols = res.columns.filter(function (c) { return showIntCols || !isHiddenGeomField(c, sampleRow[c]); });
-      if (!cols.length) cols = res.columns;
-      cols = cols.slice(0, 18);
-
-      var selSet = {};
-      (state.selectedEntities || []).forEach(function (e) { selSet[String(e)] = true; });
-      if (state.selectedMark && state.selectedMark.row) {
-        Object.keys(state.selectedMark.row).forEach(function (k) {
-          var v = cleanToken(state.selectedMark.row[k]);
-          if (v && (crys.entityToMarks[v] || crys.entityToLabels[v])) selSet[v] = true;
-        });
+    var tableCtrl = null;
+    function mountGrid() {
+      if (tableCtrl && typeof tableCtrl.destroy === "function") {
+        try { tableCtrl.destroy(); } catch (e) {}
+        tableCtrl = null;
       }
-
-      wrap.innerHTML =
-        '<table class="ws-data-table"><thead><tr>' +
-          cols.map(function (c) { return "<th>" + escHtml(c) + "</th>"; }).join("") +
-        "</tr></thead><tbody>" +
-          res.rows.map(function (r, idx) {
-            var isHit = false;
-            for (var ci = 0; ci < cols.length; ci++) {
-              var tok = cleanToken(r[cols[ci]]);
-              if (tok && selSet[tok]) { isHit = true; break; }
+      if (typeof GlossDataGrid !== "undefined") {
+        tableCtrl = GlossDataGrid.mountTableView(wrap, crys, curTid, {
+          query: localQuery,
+          showInternalCols: showIntCols,
+          onQueryChange: function (q) {
+            localQuery = q;
+            if (state.workspaceLayout && state.workspaceLayout.views[view.id]) {
+              state.workspaceLayout.views[view.id].props.query = localQuery;
             }
-            return '<tr data-ws-row="' + idx + '"' + (isHit ? ' class="is-selected"' : "") + ">" +
-              cols.map(function (c) {
-                var raw = r[c] !== undefined ? String(r[c]) : "";
-                var txt = raw.length > 48 ? (raw.slice(0, 48) + "…") : raw;
-                return '<td title="' + escHtml(raw.slice(0, 180)) + '">' + escHtml(txt) + "</td>";
-              }).join("") +
-            "</tr>";
-          }).join("") +
-        "</tbody></table>";
-
-      wrap.querySelectorAll("[data-ws-row]").forEach(function (tr) {
-        tr.addEventListener("click", function () {
-          var rowObj = res.rows[Number(tr.getAttribute("data-ws-row"))];
-          if (!rowObj) return;
-          var hits = [];
-          Object.keys(rowObj).forEach(function (k) {
-            if (k === "_row_id" || k === "_raw_row_id") return;
-            var tok = cleanToken(rowObj[k]);
-            if (tok && (crys.entityToMarks[tok] || crys.entityToLabels[tok]) && hits.indexOf(tok) < 0) hits.push(tok);
-          });
-          if (hits.length) {
-            state.activeFigId = crys.figure_id;
-            setSelection([hits[0]], {});
-            showToast("已跨窗格同步定位：" + hits[0]);
-          }
+          },
         });
-      });
-      var selRow = wrap.querySelector("tr.is-selected");
-      if (selRow && selRow.scrollIntoView) {
-        try { selRow.scrollIntoView({ block: "nearest" }); } catch (e) {}
+        _wsTableControllers.push(tableCtrl);
+      } else {
+        wrap.innerHTML = '<div class="muted-empty" style="margin:auto;">数据表组件未加载</div>';
       }
     }
 
-    renderRows();
-    var qInp = toolbarEl.querySelector("[data-ws-tbl-q]");
-    if (qInp) {
-      qInp.addEventListener("input", function () {
-        localQuery = qInp.value;
-        if (state.workspaceLayout && state.workspaceLayout.views[view.id]) {
-          state.workspaceLayout.views[view.id].props.query = localQuery;
-        }
-        renderRows();
-      });
-    }
+    mountGrid();
     var colBtn = toolbarEl.querySelector("[data-ws-tbl-cols]");
     if (colBtn) {
       colBtn.addEventListener("click", function () {
         showIntCols = !showIntCols;
-        colBtn.textContent = showIntCols ? "精简列" : "全部列";
+        colBtn.textContent = showIntCols ? "隐藏坐标列" : "含坐标列";
         if (state.workspaceLayout && state.workspaceLayout.views[view.id]) {
           state.workspaceLayout.views[view.id].props.showInternalCols = showIntCols;
         }
-        renderRows();
+        mountGrid();
       });
     }
     toolbarEl.querySelectorAll("[data-ws-tid]").forEach(function (b) {
@@ -526,7 +505,9 @@
     _wsPaneRefreshers.push({
       viewId: view.id,
       type: "table",
-      refreshSelection: renderRows,
+      refreshSelection: function () {
+        if (tableCtrl && typeof tableCtrl.refreshSelection === "function") tableCtrl.refreshSelection();
+      },
     });
   }
 
@@ -691,6 +672,8 @@
         }
         state.selectedEntities = (st.highlight_entities || []).slice();
         state.hoveredEntities = [];
+        state.activeClade = null;
+        state.hoveredClade = null;
         renderActiveSurface();
       });
       scroll.appendChild(card);
@@ -772,11 +755,14 @@
     else if (view.type === "artifact") _renderArtifactPrimitive(view, groupId, toolbarEl, bodyEl);
   }
 
-  /* Incremental selection sync across all mounted composable workspace panes */
-  function refreshWorkspaceViewsOnSelection() {
+  /* Incremental selection sync across all mounted composable workspace panes
+   * When `opts.hoverOnly` is true, ONLY refreshes figure SVG overlays (never wipes/rebuilds Inspector/Table DOM on L1 hover!). */
+  function refreshWorkspaceViewsOnSelection(opts) {
     if (state.activeSurface !== "workspace") return;
+    var hoverOnly = Boolean(opts && opts.hoverOnly);
     _wsPaneRefreshers.forEach(function (r) {
-      try { if (r && r.refreshSelection) r.refreshSelection(); } catch (e) {}
+      if (hoverOnly && r && r.type !== "figure") return;
+      try { if (r && r.refreshSelection) r.refreshSelection(opts); } catch (e) {}
     });
   }
 
@@ -797,10 +783,11 @@
       html += '<div class="ws-menu-sep"></div><div class="ws-menu-sec">打开指定图表画布 (' + state.figureOrder.length + ")</div>";
       state.figureOrder.forEach(function (fid, idx) {
         var c = state.crystals[fid];
+        var engLbl = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeEngine(c && c.engine) : ((c && c.engine) || "gloss");
+        var subLine = state.showTechFields ? ('<span class="ws-menu-item-sub mono">' + escHtml(fid) + "</span>") : ('<span class="ws-menu-item-sub">' + escHtml(engLbl) + "</span>");
         html += '<button class="ws-menu-item" data-add-fig="' + escHtml(fid) + '" type="button">' +
           ico("prism", "sm") +
-          '<span class="ws-menu-item-main"><span class="ws-menu-item-title">' + escHtml(getShortObjectLabel(c, idx)) + '</span><span class="ws-menu-item-sub mono">' + escHtml(fid) + "</span></span>" +
-          '<span class="ws-menu-item-meta">' + escHtml((c && c.engine) || "gloss") + "</span>" +
+          '<span class="ws-menu-item-main"><span class="ws-menu-item-title">' + escHtml(getShortObjectLabel(c, idx)) + "</span>" + subLine + "</span>" +
         "</button>";
       });
     }
@@ -847,6 +834,10 @@
    * ------------------------------------------------------------------------- */
   function renderComposableWorkspace(hostEl) {
     _closeWsFloatingMenu();
+    _wsResizeObservers.forEach(function (ro) { try { ro.disconnect(); } catch (e) {} });
+    _wsResizeObservers = [];
+    _wsTableControllers.forEach(function (ctrl) { if (ctrl && ctrl.destroy) { try { ctrl.destroy(); } catch (e) {} } });
+    _wsTableControllers = [];
     _wsSvgMounts = {};
     _wsPaneRefreshers = [];
     hostEl.innerHTML = "";
@@ -867,25 +858,21 @@
     var wsRoot = document.createElement("div");
     wsRoot.className = "ws-root";
 
-    // 1. Top Composable Grammar & Starter-Recipe Bar
-    var grammarStr = GlossLayout.serializeAlgebra(layout);
+    // 1. Clean Natural-Language Workspace Bar (Raw layout DSL tucked into `高级语法 ▾` popover!)
     var gBar = document.createElement("div");
     gBar.className = "ws-grammar-bar";
     gBar.innerHTML =
       '<div class="ws-preset-wrap">' +
         '<button class="btn sm" id="btn-ws-recipes" type="button" title="从常见起点快速排布，仍可任意拖拽拆改">' + ico("layers", "sm") + "快捷排布 ▾</button>" +
-      "</div>" +
-      '<div class="ws-expr-wrap" title="实时布局语法（支持 | 水平分屏、/ 垂直分屏、[a,b] 页签组、@权重；修改后按回车立即重排）">' +
-        '<span class="ws-expr-tag">布局语法</span>' +
-        '<input class="ws-expr-input" id="inp-ws-algebra" value="' + escHtml(grammarStr) + '" spellcheck="false" autocomplete="off" />' +
-        '<button class="ws-expr-apply" id="btn-ws-apply-alg" type="button">应用</button>' +
-      "</div>" +
-      '<div class="ws-bar-right">' +
-        '<button class="btn sm" id="btn-ws-copy-alg" type="button" title="复制当前布局语法表达式（可直接发给 AI Agent 写入 living_spec）">' + ico("copy", "sm") + "复制语法</button>" +
-        '<button class="btn sm" id="btn-ws-add-global" type="button" title="向当前聚焦窗格添加任意基础元素">' + ico("plus", "sm") + "添加元素</button>" +
+        '<button class="btn sm" id="btn-ws-add-global" type="button" title="向当前聚焦窗格添加任意面板（图表、宽表、关系图、批注等）">' + ico("plus", "sm") + "添加面板</button>" +
         ((state.workspaceUndo && state.workspaceUndo.length)
           ? '<button class="btn sm" id="btn-ws-undo" type="button" title="撤销上一步布局变更">' + ico("undo", "sm") + "撤销排布</button>"
           : "") +
+      "</div>" +
+      '<div style="font-size:11.5px;color:var(--text-muted);flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">拖拽任意页签可自由分屏 · 窄栏数据表自动切换免横滚卡片流</div>' +
+      '<div class="ws-bar-right">' +
+        '<button class="btn sm' + (state.showTechFields ? " active" : "") + '" id="btn-ws-tech-fields" type="button" title="切换显示易读中文列名或原始代码变量名">' + (state.showTechFields ? "开发者字段: 开" : "显示原始字段") + "</button>" +
+        '<button class="btn sm" id="btn-ws-adv-grammar" type="button" title="高级用户 / AI 布局表达式设置">' + ico("code", "sm") + "高级语法 ▾</button>" +
       "</div>";
     wsRoot.appendChild(gBar);
 
@@ -1274,42 +1261,78 @@
     wsRoot.appendChild(stageEl);
     hostEl.appendChild(wsRoot);
 
-    // Wire top grammar bar actions
-    var algInp = gBar.querySelector("#inp-ws-algebra");
-    function applyAlgebraFromInput() {
-      if (!algInp) return;
-      var expr = algInp.value.trim();
-      var parsed = GlossLayout.parseAlgebra(expr);
-      if (!parsed.ok) {
-        showToast("布局语法有误：" + parsed.error);
-        return;
-      }
-      var compiled = GlossLayout.compileAlgebra(parsed.ast, {
-        primaryFigureId: state.activeFigId || state.figureOrder[0],
-        figureOrder: state.figureOrder,
-      });
-      if (compiled) {
-        _commitWorkspaceLayout(compiled);
-        showToast("已按布局语法重排工作台");
-      }
-    }
-    var btnApply = gBar.querySelector("#btn-ws-apply-alg");
-    if (btnApply) btnApply.addEventListener("click", applyAlgebraFromInput);
-    if (algInp) {
-      algInp.addEventListener("keydown", function (ev) {
-        if (ev.key === "Enter") { ev.preventDefault(); applyAlgebraFromInput(); }
+    // Wire top workspace bar actions
+    var btnTech = gBar.querySelector("#btn-ws-tech-fields");
+    if (btnTech) {
+      btnTech.addEventListener("click", function () {
+        state.showTechFields = !state.showTechFields;
+        renderAll();
+        showToast(state.showTechFields ? "已切换为开发者视角（显示原始代码字段名）" : "已切换为易读科学视角（中文指标名）");
       });
     }
 
-    var btnCopyAlg = gBar.querySelector("#btn-ws-copy-alg");
-    if (btnCopyAlg) {
-      btnCopyAlg.addEventListener("click", function () {
-        var expr = GlossLayout.serializeAlgebra(state.workspaceLayout);
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(expr).then(function () { showToast("已复制布局语法：" + expr); });
-        } else {
-          showToast(expr);
+    var btnAdv = gBar.querySelector("#btn-ws-adv-grammar");
+    if (btnAdv) {
+      btnAdv.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        var existing = document.getElementById("ws-adv-grammar-pop");
+        if (existing) { existing.remove(); return; }
+        var curExpr = GlossLayout.serializeAlgebra(state.workspaceLayout);
+        var pop = document.createElement("div");
+        pop.id = "ws-adv-grammar-pop";
+        pop.className = "ws-adv-popover";
+        pop.innerHTML =
+          '<div class="ws-adv-title"><span>高级布局语法（面向开发者 / AI 编排）</span><span style="font-weight:400;color:var(--text-muted);">| 左右分屏 · / 上下分屏 · [a,b] 页签</span></div>' +
+          '<div class="ws-adv-row">' +
+            '<input class="ws-expr-input" id="inp-ws-algebra" value="' + escHtml(curExpr) + '" spellcheck="false" autocomplete="off" />' +
+            '<button class="btn sm accent" id="btn-ws-apply-alg" type="button">应用</button>' +
+            '<button class="btn sm" id="btn-ws-copy-alg" type="button">' + ico("copy", "sm") + "复制</button>" +
+          "</div>";
+        document.body.appendChild(pop);
+        var rect = btnAdv.getBoundingClientRect();
+        var pw = Math.min(520, window.innerWidth - 16);
+        pop.style.left = Math.max(8, Math.min(window.innerWidth - pw - 8, rect.right - pw)) + "px";
+        pop.style.top = (rect.bottom + 6) + "px";
+
+        var algInp = pop.querySelector("#inp-ws-algebra");
+        function applyAlgebraFromInput() {
+          if (!algInp) return;
+          var expr = algInp.value.trim();
+          var parsed = GlossLayout.parseAlgebra(expr);
+          if (!parsed.ok) { showToast("布局语法有误：" + parsed.error); return; }
+          var compiled = GlossLayout.compileAlgebra(parsed.ast, {
+            primaryFigureId: state.activeFigId || state.figureOrder[0],
+            figureOrder: state.figureOrder,
+          });
+          if (compiled) {
+            pop.remove();
+            _commitWorkspaceLayout(compiled);
+            showToast("已按布局语法重排工作台");
+          }
         }
+        pop.querySelector("#btn-ws-apply-alg").addEventListener("click", applyAlgebraFromInput);
+        algInp.addEventListener("keydown", function (ke) {
+          if (ke.key === "Enter") { ke.preventDefault(); applyAlgebraFromInput(); }
+          else if (ke.key === "Escape") pop.remove();
+        });
+        pop.querySelector("#btn-ws-copy-alg").addEventListener("click", function () {
+          var expr = GlossLayout.serializeAlgebra(state.workspaceLayout);
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(expr).then(function () { showToast("已复制布局语法"); });
+          } else {
+            showToast(expr);
+          }
+        });
+        setTimeout(function () {
+          function onDocDown(de) {
+            if (!pop.isConnected) { document.removeEventListener("mousedown", onDocDown, true); return; }
+            if (!pop.contains(de.target) && de.target !== btnAdv && !btnAdv.contains(de.target)) {
+              pop.remove();
+              document.removeEventListener("mousedown", onDocDown, true);
+            }
+          }
+          document.addEventListener("mousedown", onDocDown, true);
+        }, 0);
       });
     }
 
@@ -1338,22 +1361,22 @@
           return (ws.hypotheses && ws.hypotheses.length) || (ws.evidence && ws.evidence.length);
         });
         var recipes = [
-          { id: "workbench",     title: "主图 + 右侧多标签检视",     sub: "figure | [inspector, table, comments, epistemic]" },
-          { id: "table-split",   title: "主图 + 底部原始数据表",     sub: "figure / [table, inspector, source]" },
+          { id: "workbench",     title: "主图 + 右侧多标签检视",     sub: "左看图、右查数/宽表/批注，适合日常探索" },
+          { id: "table-split",   title: "主图 + 底部全宽数据表",     sub: "上方看图、下方展开冻结列大宽表，窄屏也清晰" },
         ];
         if (hasMulti) {
-          recipes.push({ id: "graph-studio", title: "关系图 + 主图联动工作台", sub: "graph | [figure, inspector, table]" });
-          recipes.push({ id: "compare",      title: "双图并排对比 + 底部检视", sub: "(fig1 | fig2) / [inspector, table, graph]" });
-          recipes.push({ id: "plate-studio", title: "多图组版 + 活体图注侧栏", sub: "((f1 | f2) / (f3 | f4)) | [legend, epistemic]" });
+          recipes.push({ id: "graph-studio", title: "关系图 + 主图联动工作台", sub: "左看跨图演化脉络，右侧同步细看任意单图" });
+          recipes.push({ id: "compare",      title: "双图并排对比 + 底部检视", sub: "并排对照前后版本或两张图，底部联动指标" });
+          recipes.push({ id: "plate-studio", title: "多图组版 + 活体图注侧栏", sub: "论文组图排布 + 右侧可点击活体图注" });
         }
-        recipes.push({ id: "story-studio", title: "叙事导览 + 联动主图", sub: "story | figure" });
+        recipes.push({ id: "story-studio", title: "叙事导览 + 联动主图", sub: "左侧分步讲解、右侧互动图表，适合组会汇报" });
 
         _openWsFloatingMenu(btnRecipes, function (menuEl, closeFn) {
           menuEl.innerHTML = '<div class="ws-menu-sec">起始排布方案（加载后可任意拖拽分屏与增删）</div>' +
             recipes.map(function (r) {
               return '<button class="ws-menu-item" data-ws-recipe="' + r.id + '" type="button">' +
                 ico("layers", "sm") +
-                '<span class="ws-menu-item-main"><span class="ws-menu-item-title">' + escHtml(r.title) + '</span><span class="ws-menu-item-sub mono">' + escHtml(r.sub) + "</span></span>" +
+                '<span class="ws-menu-item-main"><span class="ws-menu-item-title">' + escHtml(r.title) + '</span><span class="ws-menu-item-sub">' + escHtml(r.sub) + "</span></span>" +
               "</button>";
             }).join("");
           menuEl.querySelectorAll("[data-ws-recipe]").forEach(function (b) {

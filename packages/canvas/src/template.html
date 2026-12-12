@@ -61,6 +61,7 @@
     </button>
     <button class="btn sm" id="btn-ui-mode" type="button" title="切换「审阅看图模式」与「文字排版编辑模式」">审阅模式</button>
     <button class="btn sm" id="btn-focus-fullscreen" type="button" title="一键收起/展开边栏，放大专注看图">专注看图</button>
+    <button class="btn sm" id="btn-start-tour" type="button" title="3 步快速了解如何点图查数、框选与看宽表">? 引导</button>
     <button class="icon-btn" id="btn-toggle-drawer" type="button" title="展开/收起底部跨图导航栏" style="display:none;"></button>
     <button class="icon-btn" id="btn-toggle-dock" type="button" title="展开/收起右侧栏 (])"></button>
     <button class="btn ink" id="btn-export-open" type="button"></button>
@@ -84,8 +85,6 @@
 <main class="container-shell" id="container-shell">
   <section class="main-column" id="main-column">
     <div class="stage-area" id="stage-area">
-      <div class="hover-hud" id="hover-hud" role="status" aria-live="polite"></div>
-
       <div class="stage-viewport" id="stage-viewport">
         <div class="stage-empty" id="stage-empty" style="display:none;">
           <div class="empty-card">
@@ -152,6 +151,9 @@
   <button id="inline-editor-ok" class="btn ink sm" type="button">确定</button>
   <button id="inline-editor-cancel" class="btn sm" type="button">取消</button>
 </div>
+
+<!-- GLOBAL L1 HOVER HUD (works across Workspace, Workbench, Manuscript Plate, and Scrolly Story) -->
+<div class="hover-hud" id="hover-hud" role="status" aria-live="polite"></div>
 
 <!-- FLOATING CANVAS SELECTION ACTION PILL (Click / Marquee -> + Comment) -->
 <div class="canvas-action-pill" id="canvas-action-pill" style="display:none;"></div>

@@ -80,8 +80,10 @@
       svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
       svgRegistry[crys.figure_id] = svg;
       applyEditDocToSvg(crys, svg);
+      if (typeof GlossDenseScatter !== "undefined") GlossDenseScatter.accelerateSvg(crys, svg);
       renderSvgOverlays(crys, svg);
       wireBoardInteractions(crys, panel, svg);
+      if (typeof GlossOnboarding !== "undefined") GlossOnboarding.wireInteractiveLegend(crys, svg);
     }
 
     panel.querySelectorAll("[data-pvid]").forEach(function (vb) {
@@ -110,14 +112,14 @@
   }
 
   /* Helper: refresh SVG dimming/highlighting across all panels mounted in Manuscript Plate or Scrolly Story */
-  function renderPlateSurfaceHighlights() {
+  function renderPlateSurfaceHighlights(opts) {
     Object.keys(_plateSvgMounts).forEach(function (fid) {
       var c = state.crystals[fid], svg = _plateSvgMounts[fid];
-      if (c && svg && svg.isConnected) renderSvgOverlays(c, svg);
+      if (c && svg && svg.isConnected) renderSvgOverlays(c, svg, opts);
     });
     Object.keys(_storySvgMounts).forEach(function (fid) {
       var c = state.crystals[fid], svg = _storySvgMounts[fid];
-      if (c && svg && svg.isConnected) renderSvgOverlays(c, svg);
+      if (c && svg && svg.isConnected) renderSvgOverlays(c, svg, opts);
     });
   }
 
@@ -152,7 +154,17 @@
       var paper = document.createElement("article");
       paper.className = "plate-paper";
 
-      var titleTxt = (spec && spec.title) || (getActiveCrystal() ? getLiveDisplayName(getActiveCrystal()) : "交互式科研组图");
+      var rawTitleTxt = (spec && spec.title) || (getActiveCrystal() ? getLiveDisplayName(getActiveCrystal()) : "交互式科研组图");
+      var titleTxt = rawTitleTxt;
+      if (!state.showTechFields && typeof GlossHumanizer !== "undefined" && titleTxt) {
+        state.figureOrder.forEach(function (fid) {
+          if (fid && titleTxt.indexOf(fid) >= 0) {
+            var cObj = state.crystals[fid];
+            var nice = (cObj && getLiveDisplayName(cObj)) || GlossHumanizer.humanizeFigureRef(fid);
+            if (nice && nice !== fid) titleTxt = titleTxt.split(fid).join(nice);
+          }
+        });
+      }
       var nFigs = state.figureOrder.length;
       paper.innerHTML =
         '<div class="plate-hdr">' +
@@ -228,6 +240,9 @@
       }
 
       wrap.appendChild(paper);
+      if (typeof GlossOnboarding !== "undefined") {
+        GlossOnboarding.renderCanvasHintBar(wrap, getActiveCrystal(), { prepend: true, surface: "manuscript-plate" });
+      }
       hostEl.appendChild(wrap);
       GlossMotion.staggerEnter(paper, ".plate-panel", { maxItems: 6, stepSec: 0.04 });
 
@@ -255,7 +270,11 @@
           var actC = getActiveCrystal();
           var sums = actC ? extractEntitySummaryFields(actC, state.selectedEntities.slice(0, 2)) : [];
           var detailStr = sums.length
-            ? sums[0].pairs.slice(0, 4).map(function (p) { return p[0] + "=" + p[1]; }).join(" · ")
+            ? sums[0].pairs.slice(0, 4).map(function (p) {
+                var pk = typeof GlossHumanizer !== "undefined" ? GlossHumanizer.humanizeColumn(p[0], actC) : p[0];
+                var pv = typeof GlossHumanizer !== "undefined" ? GlossHumanizer.formatCellValue(p[1], p[0]) : p[1];
+                return pk + "=" + pv;
+              }).join(" · ")
             : "已在全组图高亮定位";
           fb.style.display = "flex";
           fb.innerHTML =
@@ -345,7 +364,7 @@
         var card = document.createElement("div");
         card.className = "story-step" + (idx === state.activeStoryStepIdx ? " active" : "");
         card.innerHTML =
-          '<div class="story-step-num">STEP ' + (idx + 1) + "</div>" +
+          '<div class="story-step-num">第 ' + (idx + 1) + " 步</div>" +
           '<div class="story-step-title">' + escHtml(st.title || ("步骤 " + (idx + 1))) + "</div>" +
           '<div class="story-step-body">' + gkRenderLivingLegendHtml(st.summary || "") + "</div>" +
           ((st.highlight_entities && st.highlight_entities.length)
@@ -446,6 +465,8 @@
     }
     state.selectedEntities = (st.highlight_entities || []).slice();
     state.hoveredEntities = [];
+    state.activeClade = null;
+    state.hoveredClade = null;
     GlossMotion.runDirectionalTransition(dir, function () { renderAll(); }, function () {
       return document.querySelector(".story-stage-grid");
     });
@@ -469,12 +490,26 @@
     if (!wbShell || !surfHost) return;
     if (state.activeSurface === "workbench" || !GlossPluginHost.surfaces[state.activeSurface]) {
       document.body.setAttribute("data-surface", "workbench");
+      _plateSvgMounts = {};
+      _storySvgMounts = {};
+      if (typeof _wsResizeObservers !== "undefined" && _wsResizeObservers.length) {
+        _wsResizeObservers.forEach(function (ro) { try { ro.disconnect(); } catch (e) {} });
+        _wsResizeObservers = [];
+      }
+      if (typeof _wsSvgMounts !== "undefined") _wsSvgMounts = {};
+      if (typeof _wsPaneRefreshers !== "undefined") _wsPaneRefreshers = [];
       wbShell.style.display = "flex";
       surfHost.classList.remove("active");
       surfHost.innerHTML = "";
       return;
     }
     document.body.setAttribute("data-surface", state.activeSurface);
+    // Release hidden workbench SVG DOM & mount cache so inactive UMAPs never linger in memory or get traversed on hover!
+    _svgMountCache = {};
+    var wbDeck = document.getElementById("board-deck");
+    if (wbDeck) wbDeck.innerHTML = "";
+    if (state.activeSurface !== "manuscript-plate") _plateSvgMounts = {};
+    if (state.activeSurface !== "scrolly-story") _storySvgMounts = {};
     wbShell.style.display = "none";
     surfHost.classList.add("active");
     GlossPluginHost.surfaces[state.activeSurface].render(surfHost);
@@ -494,6 +529,8 @@
     state.stageFigIds = list;
     state.selectedEntities = (highlightEntities || []).filter(Boolean);
     state.hoveredEntities = [];
+    state.activeClade = null;
+    state.hoveredClade = null;
     state.dockOpen = true;
     state.dockTab = "inspect";
     setActiveSurface("workbench");
@@ -664,7 +701,7 @@
     var compactCards = Boolean(state.graphCompactCards);
     var lay = GlossGraphLayout.layout(state.figureOrder, sg, displayEdges, {
       cardW: 228,
-      cardH: compactCards ? 104 : 174,
+      cardH: compactCards ? 134 : 206,
       colGap: 100,
       rowGap: 48,
       padX: 68,
@@ -936,19 +973,24 @@
         return fl.from === fid || (!fl.directed && (fl.from === fid || fl.to === fid));
       });
 
+      var engLbl = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeEngine(c.engine) : (c.engine || "图表");
       card.innerHTML =
         (hasIn ? '<span class="rg-port in" aria-hidden="true"></span>' : "") +
         (hasOut ? '<span class="rg-port out" aria-hidden="true"></span>' : "") +
         '<div class="rg-node-inner">' +
           '<div class="rg-node-hdr">' +
             '<span class="rg-node-idx"><span class="rg-status-dot ' + statusCls + '"></span>图 ' + (idx + 1) + "</span>" +
-            '<span class="mono" style="color:var(--text-muted);font-size:10px;">' + escHtml(c.engine || "gloss") + "</span>" +
+            '<span style="color:var(--text-muted);font-size:10px;">' + escHtml(engLbl) + "</span>" +
           "</div>" +
           '<div class="rg-node-thumb"></div>' +
           '<div class="rg-node-ftr">' +
-            '<div class="rg-node-title" title="' + escHtml(getLiveDisplayName(c) + " (" + fid + ")") + '">' + escHtml(getLiveDisplayName(c)) + "</div>" +
-            '<div class="rg-node-meta"><span class="mono">' + (nRows ? (nRows + " 行") : escHtml(fid)) + " · " + nEnts + " 实体</span></div>" +
+            '<div class="rg-node-title" title="' + escHtml(getLiveDisplayName(c) + (state.showTechFields ? (" (" + fid + ")") : "")) + '">' + escHtml(getLiveDisplayName(c)) + "</div>" +
+            '<div class="rg-node-meta"><span class="mono">' + (nRows ? (nRows + " 条数据") : "矢量图表") + " · " + nEnts + " 实体</span></div>" +
             (badges.length ? '<div class="fgraph-node-badges">' + badges.join("") + "</div>" : "") +
+            '<div class="rg-node-actions">' +
+              '<button class="rg-node-act-btn" data-rg-card-detail="1" type="button" title="查看演化与关联详情">查看详情</button>' +
+              '<button class="rg-node-act-btn primary" data-rg-card-open="1" type="button" title="在交互视图中打开此图">打开大图</button>' +
+            "</div>" +
           "</div>" +
         "</div>";
 
@@ -961,6 +1003,9 @@
           tSvg.removeAttribute("width");
           tSvg.removeAttribute("height");
           tSvg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+          if (typeof GlossDenseScatter !== "undefined") {
+            GlossDenseScatter.accelerateSvg(c, tSvg, { interactive: false, maxPx: 640 });
+          }
         }
       }
 
@@ -968,12 +1013,27 @@
       var _didDrag = false;
       card.addEventListener("pointerdown", function (ev) {
         if (ev.button !== 0) return;
+        if (ev.target && ev.target.closest && ev.target.closest(".rg-node-actions")) return;
         ev.stopPropagation();
         ev.preventDefault();
         var startX = ev.clientX, startY = ev.clientY;
         var origX = p.x, origY = p.y;
         var ghost = null;
+        var dragRaf = 0;
+        var pendingX = origX, pendingY = origY;
         _didDrag = false;
+
+        function flushCardDrag() {
+          dragRaf = 0;
+          p.x = pendingX; p.y = pendingY;
+          p.cx = pendingX + p.w / 2;
+          p.cy = pendingY + p.h / 2;
+          card.style.left = pendingX + "px";
+          card.style.top = pendingY + "px";
+          renderGraphEdgesAndPills();
+          renderMinimap();
+          wakeMinimap();
+        }
 
         function onMove(mv) {
           var dx = (mv.clientX - startX) / Math.max(0.25, cam.k);
@@ -990,21 +1050,20 @@
             ghost.style.height = card.offsetHeight + "px";
             board.insertBefore(ghost, board.firstChild);
           }
-          var nx = Math.max(16, Math.round(origX + dx));
-          var ny = Math.max(16, Math.round(origY + dy));
-          p.x = nx; p.y = ny;
-          p.cx = nx + p.w / 2;
-          p.cy = ny + p.h / 2;
-          card.style.left = nx + "px";
-          card.style.top = ny + "px";
-          renderGraphEdgesAndPills();
-          renderMinimap();
-          wakeMinimap();
+          pendingX = Math.max(16, Math.round(origX + dx));
+          pendingY = Math.max(16, Math.round(origY + dy));
+          if (!dragRaf && typeof requestAnimationFrame === "function") {
+            dragRaf = requestAnimationFrame(flushCardDrag);
+          } else if (typeof requestAnimationFrame !== "function") {
+            flushCardDrag();
+          }
         }
         function onUp() {
           window.removeEventListener("pointermove", onMove);
           window.removeEventListener("pointerup", onUp);
+          if (dragRaf && typeof cancelAnimationFrame === "function") { cancelAnimationFrame(dragRaf); dragRaf = 0; }
           if (_didDrag) {
+            flushCardDrag();
             card.classList.remove("is-dragging");
             if (ghost) ghost.remove();
             state.graphNodeOffsets[fid] = { x: p.x, y: p.y };
@@ -1025,6 +1084,17 @@
         ev.stopPropagation();
         onOpenFigure(fid);
       });
+      var btnDet = card.querySelector("[data-rg-card-detail]");
+      if (btnDet) btnDet.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        state.graphSelected = { kind: "node", figId: fid };
+        rerenderSelf();
+      });
+      var btnOpn = card.querySelector("[data-rg-card-open]");
+      if (btnOpn) btnOpn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        onOpenFigure(fid);
+      });
       board.appendChild(card);
     });
 
@@ -1036,7 +1106,7 @@
     viewport.addEventListener("pointerdown", function (ev) {
       if (ev.button !== 0) return;
       if (ev.target.closest(".fgraph-node, .fgraph-edge-pill, .rg-hud-bar, .rg-minimap, .rg-legend-pop, .rg-inspector-drawer")) return;
-      var sx = ev.clientX, sy = ev.clientY, ox = cam.x, oy = cam.y;
+      var sx = ev.clientX, sy = ev.clientY, ox = cam.x, oy = cam.y, camRaf = 0;
       _panMoved = false;
       viewport.classList.add("is-panning");
       function onMove(mv) {
@@ -1044,11 +1114,16 @@
         if (!_panMoved && Math.hypot(dx, dy) > 4) _panMoved = true;
         cam.x = ox + dx;
         cam.y = oy + dy;
-        updateCameraDom();
-        wakeMinimap();
+        if (!camRaf && typeof requestAnimationFrame === "function") {
+          camRaf = requestAnimationFrame(function () { camRaf = 0; updateCameraDom(); wakeMinimap(); });
+        } else if (typeof requestAnimationFrame !== "function") {
+          updateCameraDom();
+          wakeMinimap();
+        }
       }
       function onUp() {
         viewport.classList.remove("is-panning");
+        if (camRaf && typeof cancelAnimationFrame === "function") { cancelAnimationFrame(camRaf); camRaf = 0; updateCameraDom(); }
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         if (!_panMoved && state.graphSelected) {
@@ -1105,13 +1180,14 @@
     var legendPop = document.createElement("div");
     legendPop.className = "rg-legend-pop";
     legendPop.style.display = state.graphLegendOpen ? "flex" : "none";
+    var showTech = Boolean(state.showTechFields);
     legendPop.innerHTML =
-      '<span class="fgraph-leg-sw"><span class="fgraph-leg-line" style="background:' + colLineage + ';"></span>版本演化 (derived_from，左→右)</span>' +
-      '<span class="fgraph-leg-sw"><span class="fgraph-leg-line" style="background:' + colExpand + ';"></span>宏微展开 (expands_to)</span>' +
-      '<span class="fgraph-leg-sw"><span class="fgraph-leg-line" style="background:' + colDomain + ';"></span>共享实体 (shares_domain)</span>' +
-      '<span class="fgraph-leg-sw"><span class="fgraph-leg-line" style="background:' + colBridge + ';border-top:2px dashed ' + colBridge + ';height:0;"></span>变量桥接 (Spearman ρ)</span>' +
+      '<span class="fgraph-leg-sw"><span class="fgraph-leg-line" style="background:' + colLineage + ';"></span>版本演化' + (showTech ? " (derived_from，左→右)" : "（左→右）") + "</span>" +
+      '<span class="fgraph-leg-sw"><span class="fgraph-leg-line" style="background:' + colExpand + ';"></span>宏微展开' + (showTech ? " (expands_to)" : "") + "</span>" +
+      '<span class="fgraph-leg-sw"><span class="fgraph-leg-line" style="background:' + colDomain + ';"></span>共享实体' + (showTech ? " (shares_domain)" : "") + "</span>" +
+      '<span class="fgraph-leg-sw"><span class="fgraph-leg-line" style="background:' + colBridge + ';border-top:2px dashed ' + colBridge + ';height:0;"></span>变量关联 (Spearman ρ)</span>' +
       '<span class="fgraph-leg-sw"><span class="fgraph-leg-line" style="background:' + colFlip + ';border-top:2px dashed ' + colFlip + ';height:0;"></span>符号反转告警</span>' +
-      '<div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">拖背景平移 · ⌘/Ctrl+滚轮缩放 · 双击节点打开</div>';
+      '<div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">拖背景平移 · ⌘/Ctrl+滚轮缩放 · 点卡片「打开大图」进入分析</div>';
     viewport.appendChild(legendPop);
 
     hudBar.querySelectorAll("[data-rg-act]").forEach(function (b) {
@@ -1218,11 +1294,12 @@
 
         var nCard = document.createElement("div");
         nCard.className = "gk-card";
+        var nfEng = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeEngine(nf.engine) : (nf.engine || "图表");
         nCard.innerHTML =
-          '<div class="gk-card-hdr"><span class="gk-card-title"><span class="gk-tier-dot truth"></span>图表晶核详情</span><button class="btn sm" id="btn-fg-back" type="button">关闭</button></div>' +
+          '<div class="gk-card-hdr"><span class="gk-card-title"><span class="gk-tier-dot truth"></span>图表详情</span><button class="btn sm" id="btn-fg-back" type="button">关闭</button></div>' +
           '<div class="gk-card-body">' +
             '<div style="font-weight:700;font-size:13px;">' + escHtml(getLiveDisplayName(nf)) + "</div>" +
-            '<div class="mono" style="font-size:10.5px;color:var(--text-muted);">' + escHtml(nf.figure_id + " · " + (nf.engine || "gloss")) + "</div>" +
+            '<div style="font-size:11px;color:var(--text-muted);">' + escHtml(state.showTechFields ? (nf.figure_id + " · " + (nf.engine || "gloss")) : nfEng) + "</div>" +
             '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
               '<button class="btn sm accent" id="btn-fg-open-node" type="button">' + (embedded ? "在右侧分屏打开" : "在工作台打开") + "</button>" +
               (!embedded ? '<button class="btn sm" id="btn-fg-open-ws" type="button">在自由画布打开</button>' : "") +
@@ -1230,9 +1307,10 @@
             (figClaims.length
               ? '<div><div style="font-size:11px;font-weight:600;color:var(--text-sec);margin-bottom:4px;">绑定假说与双哈希状态</div>' +
                   figClaims.map(function (cl) {
+                    var chgLbl = typeof GlossHumanizer !== "undefined" ? GlossHumanizer.humanizeFigureRef(cl.changed_by_figure || "新版") : (cl.changed_by_figure || "新版");
                     return '<div style="font-size:11px;padding:5px 7px;border-radius:6px;background:var(--bg-subtle);margin-bottom:4px;">' +
                       "<strong>" + escHtml(cl.hypothesis_id) + "</strong> " +
-                      (cl.is_stale ? '<span class="chip warn" style="font-size:9.5px;">因 ' + escHtml(cl.changed_by_figure || "新版") + " 待复核</span>" : '<span class="chip ok" style="font-size:9.5px;">哈希一致</span>') +
+                      (cl.is_stale ? '<span class="chip warn" style="font-size:9.5px;">因 ' + escHtml(chgLbl) + " 待复核</span>" : '<span class="chip ok" style="font-size:9.5px;">哈希一致</span>') +
                     "</div>";
                   }).join("") +
                 "</div>"
@@ -1275,9 +1353,11 @@
             '<div class="gk-card-hdr"><span class="gk-card-title"><span class="gk-tier-dot discourse"></span>跨版本假说过时预警 (' + staleClaims.length + ')</span><button class="btn sm" data-rg-dismiss-alerts="1" type="button" title="收起告警卡片">收起</button></div>' +
             '<div class="gk-card-body">' +
               staleClaims.map(function (cl) {
+                var fromLbl = typeof GlossHumanizer !== "undefined" ? GlossHumanizer.humanizeFigureRef(cl.figure_id) : cl.figure_id;
+                var toLbl = typeof GlossHumanizer !== "undefined" ? GlossHumanizer.humanizeFigureRef(cl.changed_by_figure || "新版") : (cl.changed_by_figure || "v2");
                 return '<div class="fgraph-flip-row" data-fg-stale-pair="' + escHtml(cl.figure_id + "||" + (cl.changed_by_figure || "")) + '">' +
                   '<div style="display:flex;justify-content:space-between;align-items:center;"><strong>' + escHtml(cl.hypothesis_id) + '</strong><span class="chip warn" style="font-size:9.5px;">待复核</span></div>' +
-                  '<div style="font-size:10.8px;color:var(--text-sec);">原绑定 ' + escHtml(cl.figure_id) + " → 新版 " + escHtml(cl.changed_by_figure || "v2") + " · 点击并排核验</div>" +
+                  '<div style="font-size:10.8px;color:var(--text-sec);">原绑定 ' + escHtml(fromLbl) + " → 新版 " + escHtml(toLbl) + " · 点击并排核验</div>" +
                 "</div>";
               }).join("") +
             "</div>";
@@ -1299,9 +1379,11 @@
             "</div>" +
             '<div class="gk-card-body">' +
               flips.slice(0, 6).map(function (sf, i) {
+                var figALbl = typeof GlossHumanizer !== "undefined" ? GlossHumanizer.humanizeFigureRef(sf.fig_a) : sf.fig_a;
+                var figBLbl = typeof GlossHumanizer !== "undefined" ? GlossHumanizer.humanizeFigureRef(sf.fig_b) : sf.fig_b;
                 return '<div class="fgraph-flip-row" data-fg-flip-idx="' + i + '">' +
                   '<div style="display:flex;justify-content:space-between;align-items:center;"><strong>' + escHtml(sf.entity_key || sf.entity || "") + '</strong><span class="mono" style="color:var(--rose);font-size:10.5px;">' + escHtml(gkFmtNum(sf.value_a)) + " → " + escHtml(gkFmtNum(sf.value_b)) + "</span></div>" +
-                  '<div style="font-size:10.5px;color:var(--text-muted);">' + escHtml(sf.fig_a) + " vs " + escHtml(sf.fig_b) + "</div>" +
+                  '<div style="font-size:10.5px;color:var(--text-muted);">' + escHtml(figALbl) + " 对比 " + escHtml(figBLbl) + "</div>" +
                 "</div>";
               }).join("") +
             "</div>";
@@ -1326,6 +1408,9 @@
     }
 
     canvasShell.appendChild(viewport);
+    if (!embedded && typeof GlossOnboarding !== "undefined") {
+      GlossOnboarding.renderCanvasHintBar(canvasShell, getActiveCrystal(), { prepend: true, compact: true, surface: "figure-graph" });
+    }
     wrap.appendChild(canvasShell);
     hostEl.appendChild(wrap);
 

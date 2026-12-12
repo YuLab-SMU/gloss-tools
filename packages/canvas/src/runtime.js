@@ -116,13 +116,16 @@
   }
 
   function broadcastRuntimeState() {
-    var snap = buildRuntimeStateSnapshot();
+    if (!_mountedRuntimeFrames.length) return;
     _mountedRuntimeFrames = _mountedRuntimeFrames.filter(function (ifr) {
-      if (!ifr || !ifr.isConnected || !ifr.contentWindow) return false;
+      return Boolean(ifr && ifr.isConnected && ifr.contentWindow);
+    });
+    if (!_mountedRuntimeFrames.length) return;
+    var snap = buildRuntimeStateSnapshot();
+    _mountedRuntimeFrames.forEach(function (ifr) {
       try {
         ifr.contentWindow.postMessage({ type: "gloss-sdk-state", state: snap }, "*");
       } catch (e) {}
-      return true;
     });
   }
 
@@ -285,8 +288,9 @@
       if (d.type === "gloss-ai-cmd") {
         if (d.cmd === "selectEntities") setSelection(d.entities || [], {});
         else if (d.cmd === "hoverEntity") {
+          state.hoveredClade = null;
           state.hoveredEntities = d.entity ? [cleanToken(d.entity)] : [];
-          updateAllStageHighlights();
+          updateAllStageHighlights({ hoverOnly: true });
         }
         return;
       }
@@ -303,11 +307,13 @@
       if (cmd === "selectEntities") {
         setSelection(p.entities || [], {});
       } else if (cmd === "hoverEntity") {
+        state.hoveredClade = null;
         state.hoveredEntities = p.entity ? [cleanToken(p.entity)] : [];
-        updateAllStageHighlights();
+        updateAllStageHighlights({ hoverOnly: true });
       } else if (cmd === "hoverFeature") {
+        state.hoveredClade = null;
         state.hoveredEntities = p.feature ? [cleanToken(p.feature)] : [];
-        updateAllStageHighlights();
+        updateAllStageHighlights({ hoverOnly: true });
       } else if (cmd === "clearSelection") {
         clearSelection();
       } else if (cmd === "focusFigure" && p.figureId && state.crystals[p.figureId]) {
