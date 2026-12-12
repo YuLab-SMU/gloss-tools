@@ -22,9 +22,11 @@ from . import (
     check_svg_visual,
     compile_feedback_packet,
     compile_view,
+    confirm_comment_migration,
     delete_artifact,
     delete_comment,
     detect_capabilities,
+    diff_figures,
     diff_lineage,
     drive_workbench,
     evaluate_convergence,
@@ -45,7 +47,9 @@ from . import (
     list_plugins,
     list_skills,
     lookup_project_entities,
+    migrate_comments,
     mount_ai_ui,
+    propose_investigation_plan,
     put_artifact,
     query_bundle,
     read_agent_inbox,
@@ -130,11 +134,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud.add_argument("--derived-svg", dest="derived_svg", help="Optional derived .gloss.view SVG path to evaluate with --perceptual")
     p_aud.add_argument("--out", help="Optional JSON output file")
 
-    # 3. diff-lineage
+    # 3. diff-lineage (preserved for backward compatibility)
     p_lin = sub.add_parser("diff-lineage", help="Compare parent and derived .gloss figure objects.")
     p_lin.add_argument("parent", help="Parent .gloss bundle")
     p_lin.add_argument("child", help="Child .gloss bundle")
     p_lin.add_argument("--out", help="Optional JSON output file")
+
+    # 3b. diff (Figure Diff & Manuscript Revision Checklist - T07)
+    p_dif = sub.add_parser("diff", help="Read-only Figure Diff comparing old vs new .gloss figures and generating a manuscript revision checklist.")
+    p_dif.add_argument("old_bundle", help="Previous version .gloss bundle")
+    p_dif.add_argument("new_bundle", help="Updated version .gloss bundle")
+    p_dif.add_argument("--claims", help="JSON string or file path of structured manuscript claims")
+    p_dif.add_argument("--manuscript", action="append", default=[], help="Optional Markdown/text manuscript file(s) for sentence anchoring (repeatable)")
+    p_dif.add_argument("--save", action="store_true", help="Persist diff receipt into <new>.gloss.work/revisions/ (default read-only stdout)")
+    p_dif.add_argument("--revision-id", help="Optional explicit revision ID when --save is used")
+    p_dif.add_argument("--work-dir", help="Optional custom .gloss.work directory for --save")
+    p_dif.add_argument("--markdown", action="store_true", help="Print author-readable Markdown revision checklist instead of JSON")
+    p_dif.add_argument("--out", help="Optional JSON output file")
 
     # 4. view
     p_view = sub.add_parser("view", help="Compile, replay, or verify constraint-safe .gloss.view variants.")
@@ -152,11 +168,14 @@ def build_parser() -> argparse.ArgumentParser:
     pv_comp.add_argument("--authorize-gate", action="append", default=[], help="Explicitly authorize a gated contract")
     pv_comp.add_argument("--out", help="Optional JSON output file")
 
-    pv_rep = vsub.add_parser("replay", help="Replay a .gloss.view spec JSON onto an updated .gloss bundle.")
+    pv_rep = vsub.add_parser("replay", help="Replay a .gloss.view spec JSON onto an updated .gloss bundle (requires fresh auth for gated ops).")
     pv_rep.add_argument("spec", help="Path to .gloss.view/specs/<view>.json")
     pv_rep.add_argument("--on", required=True, dest="target_bundle", help="Updated target .gloss bundle")
     pv_rep.add_argument("--view-id", help="Override view_id")
     pv_rep.add_argument("--out-dir", help="Custom .gloss.view output directory")
+    pv_rep.add_argument("--preview", action="store_true", help="Preview editable vs gated op matches without rendering")
+    pv_rep.add_argument("--authorize-gate", action="append", default=[], help="Freshly authorize a gated contract for the target bundle")
+    pv_rep.add_argument("--tol-pt", type=float, default=0.05, help="Max affine residual tolerance in pt")
     pv_rep.add_argument("--out", help="Optional JSON output file")
 
     pv_ver = vsub.add_parser("verify", help="Verify mathematical data fidelity & legend sync on any derived SVG.")
@@ -242,6 +261,18 @@ def build_parser() -> argparse.ArgumentParser:
     pw_rev.add_argument("--work-dir", help="Custom .gloss.work directory")
     pw_rev.add_argument("--out", help="Optional JSON output file")
 
+    pw_plan = wsub.add_parser("plan", help="Propose denominator-matched controls & one discriminating follow-up figure (read-only by default).")
+    pw_plan.add_argument("bundle", help="Path to .gloss bundle")
+    pw_plan.add_argument("--focus-id", help="Focus probe ID in focus.json")
+    pw_plan.add_argument("--focus-entities", help="Comma-separated focus entity IDs")
+    pw_plan.add_argument("--candidates", help="JSON array or file path of candidate explanations")
+    pw_plan.add_argument("--control-where", help="JSON dict of explicit matched-control inclusion criteria")
+    pw_plan.add_argument("--table", dest="table_id", help="Optional primary table_id")
+    pw_plan.add_argument("--layer-key", help="Optional layer semantic_key")
+    pw_plan.add_argument("--save", action="store_true", help="Persist investigation_plan.json into .gloss.work/")
+    pw_plan.add_argument("--work-dir", help="Custom .gloss.work directory")
+    pw_plan.add_argument("--out", help="Optional JSON output file")
+
     pw_dec = wsub.add_parser("decide", help="Record human commitment in decisions.json.")
     pw_dec.add_argument("bundle", help="Path to .gloss bundle")
     pw_dec.add_argument("--target-id", required=True)
@@ -312,7 +343,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("--view-dir", help="Custom .gloss.view directory")
     p_exp.add_argument("--work-dir", help="Custom .gloss.work directory")
     p_exp.add_argument("--project-dir", help="Project directory containing .gloss-project.json")
-    p_exp.add_argument("--single-figure", action="store_true", help="Export lightweight single-figure review HTML (omit sibling project deck)")
+    p_exp.add_argument("--claims", help="JSON string or file path of quantitative/methodological claims")
+    p_exp.add_argument("--single-figure", action="store_true", help="Isolate export to the single primary figure (strip sibling crystals, project index, semantic graph)")
+    p_exp.add_argument("--share-mode", choices=["archive", "review", "public"], help="Sharing policy: archive (full internal), review (allowlisted collaborator pack), public (confirmed showcase)")
+    p_exp.add_argument("--preview", action="store_true", help="Preview exact included figures, files, columns, comments, evidence & labels without writing HTML")
+    p_exp.add_argument("--allow-public", action="store_true", help="Explicitly confirm human label/image review before exporting --share-mode public")
+    p_exp.add_argument("--allowed-columns", help="JSON dict {table: [cols]} or comma-separated column allowlist for --share-mode review")
+    p_exp.add_argument("--include-comments", action="store_true", help="Include comments in --share-mode review")
+    p_exp.add_argument("--include-evidence", action="store_true", help="Include anchored evidence in --share-mode review")
+    p_exp.add_argument("--max-figures", type=int, default=10, help="Max project figures in multi-figure export (archive fails if exceeded)")
+    p_exp.add_argument("--block-on-claim-fail", action="store_true", help="Block HTML write if any claim fails (instead of writing local diagnostic HTML)")
     p_exp.add_argument("--surface", choices=["workbench", "manuscript-plate", "scrolly-story", "figure-graph"], help="Default presentation surface on open")
     p_exp.add_argument("--compress", action="store_true", help="Force gzip-base64 payload compression regardless of size")
     p_exp.add_argument("--no-compress", action="store_true", help="Force uncompressed JSON payload")
@@ -568,6 +608,18 @@ def build_parser() -> argparse.ArgumentParser:
     pc_imp.add_argument("--work-dir", help="Custom .gloss.work directory")
     pc_imp.add_argument("--out", help="Optional JSON output file")
 
+    pc_mig = csub.add_parser("migrate", help="Migrate spatial comments from an old .gloss figure onto an updated .gloss figure.")
+    pc_mig.add_argument("old_bundle", help="Previous version .gloss bundle")
+    pc_mig.add_argument("new_bundle", help="Updated version .gloss bundle")
+    pc_mig.add_argument("--out", help="Optional JSON output file")
+
+    pc_cnf = csub.add_parser("confirm", help="Confirm or re-bind a PENDING_CONFIRMATION comment thread.")
+    pc_cnf.add_argument("bundle", help="Path to .gloss bundle")
+    pc_cnf.add_argument("--id", required=True, dest="comment_id")
+    pc_cnf.add_argument("--anchor", help="Optional updated JSON anchor")
+    pc_cnf.add_argument("--work-dir", help="Custom .gloss.work directory")
+    pc_cnf.add_argument("--out", help="Optional JSON output file")
+
     # 20. plugins (List registered domain plugins or run deterministic plugin operators)
     p_plg = sub.add_parser("plugins", help="List registered domain plugins or invoke deterministic domain operators.")
     plsub = p_plg.add_subparsers(dest="plugins_cmd", required=True)
@@ -638,6 +690,28 @@ def main(argv: list[str] | None = None) -> int:
             res = diff_lineage(args.parent, args.child)
             return emit(res, args.out)
 
+        if args.cmd == "diff":
+            raw_cl = _parse_json_arg(args.claims) if args.claims else None
+            eff_claims = (raw_cl.get("claims") if isinstance(raw_cl, dict) else raw_cl) if raw_cl is not None else None
+            ms_list = list(args.manuscript or [])
+            res = diff_figures(
+                args.old_bundle,
+                args.new_bundle,
+                claims=eff_claims,
+                manuscript_files=ms_list if ms_list else None,
+                save=bool(args.save),
+                work_dir=args.work_dir,
+                revision_id=args.revision_id,
+            )
+            if args.markdown and res.get("summary_markdown"):
+                print(res["summary_markdown"])
+                if not res.get("ok", True) or res.get("gate_status") == "FAIL":
+                    return 1
+                if args.fail_on_warn and res.get("gate_status") == "WARN":
+                    return 2
+                return 0
+            return emit(res, args.out)
+
         if args.cmd == "view":
             if args.view_cmd == "profiles":
                 res = {
@@ -658,7 +732,15 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return emit(res, args.out)
             if args.view_cmd == "replay":
-                res = replay_view(args.spec, target_bundle=args.target_bundle, out_dir=args.out_dir, view_id=args.view_id)
+                res = replay_view(
+                    args.spec,
+                    target_bundle=args.target_bundle,
+                    out_dir=args.out_dir,
+                    view_id=args.view_id,
+                    authorize_gates=args.authorize_gate,
+                    preview_only=bool(args.preview),
+                    tol_pt=args.tol_pt,
+                )
                 return emit(res, args.out)
             if args.view_cmd == "verify":
                 res = verify_view(
@@ -743,6 +825,22 @@ def main(argv: list[str] | None = None) -> int:
                 chk = _parse_json_arg(args.check)
                 res = reverify_hypothesis(args.bundle, hypothesis_id=args.hypothesis_id, check_spec=chk, work_dir=args.work_dir)
                 return emit(res, args.out)
+            if args.work_cmd == "plan":
+                f_ents = [x.strip() for x in args.focus_entities.split(",") if x.strip()] if args.focus_entities else None
+                cands = _parse_json_arg(args.candidates) if args.candidates else None
+                cwhere = _parse_json_arg(args.control_where) if args.control_where else None
+                res = propose_investigation_plan(
+                    args.bundle,
+                    focus_id=args.focus_id,
+                    focus_entities=f_ents,
+                    candidate_explanations=cands,
+                    control_where=cwhere,
+                    table_id=args.table_id,
+                    layer_key=args.layer_key,
+                    work_dir=args.work_dir,
+                    save=bool(args.save),
+                )
+                return emit(res, args.out)
             if args.work_cmd == "decide":
                 spawned = [x.strip() for x in args.spawned.split(",") if x.strip()] if args.spawned else None
                 res = record_decision(
@@ -808,15 +906,33 @@ def main(argv: list[str] | None = None) -> int:
                 )
 
         if args.cmd == "export-living":
+            raw_cl = _parse_json_arg(args.claims) if args.claims else None
+            eff_claims = (raw_cl.get("claims") if isinstance(raw_cl, dict) else raw_cl) if raw_cl is not None else None
+            eff_cols = None
+            if args.allowed_columns:
+                raw_ac = args.allowed_columns.strip()
+                if raw_ac.startswith("{") or raw_ac.startswith("[") or Path(raw_ac).is_file():
+                    eff_cols = _parse_json_arg(raw_ac)
+                else:
+                    eff_cols = [c.strip() for c in raw_ac.split(",") if c.strip()]
             res = export_living_unit(
                 args.bundle,
                 out_html_path=args.out_html,
                 view_dir=args.view_dir,
                 work_dir=args.work_dir,
                 project_dir=args.project_dir,
+                claims=eff_claims,
                 include_project_crystals=not args.single_figure,
                 compress=(False if args.no_compress else (True if args.compress else "auto")),
                 surface=args.surface,
+                block_on_claim_fail=bool(args.block_on_claim_fail),
+                share_mode=args.share_mode,
+                preview_only=bool(args.preview),
+                allow_public=bool(args.allow_public),
+                max_project_figures=int(args.max_figures),
+                allowed_columns=eff_cols,
+                include_comments=bool(args.include_comments),
+                include_evidence=bool(args.include_evidence),
             )
             return emit(res, args.out)
 
@@ -1057,6 +1173,11 @@ def main(argv: list[str] | None = None) -> int:
                 return emit(delete_comment(args.bundle, args.comment_id, work_dir=args.work_dir), args.out)
             if args.comment_cmd == "import":
                 return emit(import_comments(args.target, args.receipt_file, work_dir=args.work_dir), args.out)
+            if args.comment_cmd == "migrate":
+                return emit(migrate_comments(args.old_bundle, args.new_bundle), args.out)
+            if args.comment_cmd == "confirm":
+                anc = _parse_json_arg(args.anchor) if args.anchor else None
+                return emit(confirm_comment_migration(args.bundle, args.comment_id, new_anchor=anc, work_dir=args.work_dir), args.out)
 
         if args.cmd == "grammar":
             if args.grammar_cmd == "inspect":

@@ -476,23 +476,295 @@
     });
   }
 
+  var _pristineDocClone = null;
+
+  function _capturePristineTemplate() {
+    if (_pristineDocClone) return;
+    try {
+      var cl = document.documentElement.cloneNode(true);
+      var pNode = cl.querySelector("#gloss-crystal-payload");
+      if (pNode) {
+        pNode.setAttribute("type", "application/gloss+json");
+        pNode.textContent = "";
+      }
+      cl.querySelectorAll('script[type="application/x-gloss-gzip"]').forEach(function (sn) { sn.remove(); });
+      _pristineDocClone = cl;
+    } catch (e) {}
+  }
+
+  function _sanitizeCsvTextColumns(csvText, allowedCols) {
+    if (!csvText || !allowedCols || !allowedCols.length) return "";
+    var lines = csvText.split(/\r?\n/);
+    if (!lines.length) return "";
+    function splitCsvRow(line) {
+      var out = [], cur = "", inQ = false;
+      for (var i = 0; i < line.length; i++) {
+        var ch = line[i];
+        if (ch === '"') {
+          if (inQ && line[i + 1] === '"') { cur += '"'; i++; } else { inQ = !inQ; }
+        } else if (ch === "," && !inQ) {
+          out.push(cur); cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur);
+      return out;
+    }
+    function escCsv(v) {
+      var s = v == null ? "" : String(v);
+      return /[",\n\r]/.test(s) ? ('"' + s.replace(/"/g, '""') + '"') : s;
+    }
+    var hdr = splitCsvRow(lines[0]);
+    var allowSet = {};
+    allowedCols.forEach(function (c) { allowSet[c] = true; });
+    var keepIdx = [], keepHdr = [];
+    hdr.forEach(function (col, idx) {
+      if (allowSet[col]) { keepIdx.push(idx); keepHdr.push(col); }
+    });
+    var outLines = [keepHdr.map(escCsv).join(",")];
+    for (var r = 1; r < lines.length; r++) {
+      if (!lines[r]) continue;
+      var cells = splitCsvRow(lines[r]);
+      outLines.push(keepIdx.map(function (ci) { return escCsv(ci < cells.length ? cells[ci] : ""); }).join(","));
+    }
+    return outLines.join("\n") + "\n";
+  }
+
+  function _defaultAllowedColsForCrystal(crys, tid) {
+    var allow = { _row_id: 1, _raw_row_id: 1, _group_key: 1, PANEL: 1, group: 1, x: 1, y: 1, xmin: 1, xmax: 1, ymin: 1, ymax: 1, colour: 1, fill: 1, shape: 1, size: 1, alpha: 1, label: 1 };
+    var am = (crys && crys.assetMap) || {};
+    ((am.ir && am.ir.layers) || []).forEach(function (lyr) {
+      if (lyr.raw_table === tid || lyr.built_table === tid) {
+        var aes = lyr.aes || {};
+        Object.keys(aes).forEach(function (k) { if (typeof aes[k] === "string" && aes[k].trim()) allow[aes[k].trim()] = 1; });
+      }
+    });
+    (am.entities || []).forEach(function (ent) {
+      (ent.bindings || []).forEach(function (b) { if (b.table_id === tid && b.column) allow[String(b.column)] = 1; });
+    });
+    return Object.keys(allow);
+  }
+
+  function buildShareEnvelope(mode, opts) {
+    opts = opts || {};
+    var crys = getActiveCrystal();
+    if (!crys || !state.envelope) return null;
+    syncEnvelopeFromState();
+    var targetMode = mode || state.shareMode || "archive";
+    // Monotonic sharing guard: never upgrade a derived review/public package to archive!
+    if (state.shareMode === "public" && targetMode !== "public") {
+      return { error: "当前打开的是公开展示包 (Public)，无法提升导出为审阅包或完整归档。" };
+    }
+    if (state.derivedPackage && targetMode === "archive") {
+      return { error: "当前打开的是派生审阅包 (Review)，不包含完整源文件，无法导出为完整归档 (Archive)。" };
+    }
+    var fid = crys.figure_id;
+    var singleFigure = opts.singleFigure !== undefined ? Boolean(opts.singleFigure) : (targetMode !== "archive");
+    var rawPcs = (state.envelope.project_crystals && state.envelope.project_crystals[fid]) || {};
+    var singleEntry = rawPcs.$ref_primary ? state.envelope : rawPcs;
+    var srcFiles = singleEntry.bundle_files || state.envelope.bundle_files || {};
+
+    if (targetMode === "archive") {
+      if (!singleFigure) {
+        var archEnv = cloneJson(state.envelope);
+        archEnv.share_mode = "archive";
+        archEnv.derived_package = false;
+        archEnv.exported_at = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+        return archEnv;
+      }
+      var singleArch = {
+        format: "gloss-living-crystal",
+        share_mode: "archive",
+        derived_package: false,
+        exported_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+        primary_figure_id: fid,
+        capture_id: crys.capture_id,
+        schema_version: crys.schema_version,
+        bundle_files: cloneJson(srcFiles),
+        views: cloneJson(singleEntry.views || {}),
+        artifacts: cloneJson(singleEntry.artifacts || { items: [], contents: {} }),
+        project_artifacts: { format: "gloss-object-artifacts", version: "1.0.0", count: 0, items: [], contents: {} },
+        workspace: cloneJson(crys.workspace || {}),
+        drop_xray: cloneJson(crys.dropXray || null),
+        capabilities: cloneJson(singleEntry.capabilities || state.envelope.capabilities || null),
+        perceptual_audit: cloneJson(singleEntry.perceptual_audit || state.envelope.perceptual_audit || null),
+        audit_summary: cloneJson(crys.auditSummary || {}),
+        project_slice: { trajectories: {}, lineage_edges: [], figures: [] },
+        project_crystals: {},
+        semantic_graph: null,
+      };
+      singleArch.project_crystals[fid] = { $ref_primary: true, figure_id: fid, title: crys.displayName };
+      return singleArch;
+    }
+
+    if (targetMode === "public") {
+      var pubFiles = {};
+      if (srcFiles["asset-map.json"] && srcFiles["asset-map.json"].text) {
+        try {
+          var amPub = JSON.parse(srcFiles["asset-map.json"].text);
+          delete amPub.sources;
+          amPub.entities = [];
+          amPub.tables = [];
+          if (amPub.ir) { delete amPub.ir.data_funnel; delete amPub.ir.entity_bridges; }
+          pubFiles["asset-map.json"] = { text: JSON.stringify(amPub) };
+        } catch (e) {}
+      }
+      if (srcFiles["scene/scene.svg"]) pubFiles["scene/scene.svg"] = cloneJson(srcFiles["scene/scene.svg"]);
+      if (srcFiles["scene/texts.json"]) pubFiles["scene/texts.json"] = cloneJson(srcFiles["scene/texts.json"]);
+      pubFiles["omitted.json"] = { text: JSON.stringify({ omitted: [{ kind: "derived_redaction", id: "public_share_policy" }] }) };
+      var pubEnv = {
+        format: "gloss-derived-public",
+        share_mode: "public",
+        derived_package: true,
+        derived_manifest: {
+          source_capture_id: crys.capture_id,
+          share_mode: "public",
+          can_reaudit_as_full_bundle: false,
+          omitted_categories: ["sources", "tables", "manifest_sha256", "elements", "workspace", "artifacts", "sibling_figures"],
+          unverifiable_checks: ["manifest_integrity", "raw_data_claims", "row_level_inspection"],
+        },
+        exported_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+        primary_figure_id: fid,
+        capture_id: crys.capture_id,
+        schema_version: crys.schema_version,
+        bundle_files: pubFiles,
+        views: {},
+        artifacts: { format: "gloss-object-artifacts", version: "1.0.0", count: 0, items: [], contents: {} },
+        project_artifacts: { format: "gloss-object-artifacts", version: "1.0.0", count: 0, items: [], contents: {} },
+        workspace: { active_focus_id: null, focus: [], evidence: [], hypotheses: [], decisions: [], accretions: { facets: [], entity_dossiers: {}, timeline: [] }, ai_ui: { layout: {}, controls: [], views: [] }, workbench_live: { seq: 0, agent_feed: [] }, agent_inbox: [], comments: [], canvas_edits: null },
+        drop_xray: null,
+        audit_summary: { ok: (crys.auditSummary || {}).ok, gate_status: (crys.auditSummary || {}).gate_status || "PASS", checks: (crys.auditSummary || {}).checks || {}, claim_results: [], findings: [] },
+        project_slice: { trajectories: {}, lineage_edges: [], figures: [] },
+        project_crystals: {},
+        semantic_graph: null,
+      };
+      pubEnv.project_crystals[fid] = { $ref_primary: true, figure_id: fid, title: crys.displayName };
+      return pubEnv;
+    }
+
+    // Default external derived mode: "review" (allowlist-from-empty!)
+    var revFiles = {};
+    if (srcFiles["asset-map.json"] && srcFiles["asset-map.json"].text) {
+      try {
+        var amRev = JSON.parse(srcFiles["asset-map.json"].text);
+        delete amRev.sources;
+        revFiles["asset-map.json"] = { text: JSON.stringify(amRev) };
+      } catch (e) {}
+    }
+    ["scene/scene.svg", "scene/leaves.json", "scene/elements.json", "scene/texts.json"].forEach(function (rel) {
+      if (srcFiles[rel]) revFiles[rel] = cloneJson(srcFiles[rel]);
+    });
+    Object.keys(srcFiles).forEach(function (rel) {
+      if (rel.indexOf("scene/polygons/") === 0) revFiles[rel] = cloneJson(srcFiles[rel]);
+      if (rel.indexOf("tables/") === 0 && /\.csv$/i.test(rel)) {
+        var tid = rel.slice("tables/".length, -4);
+        var allowCols = _defaultAllowedColsForCrystal(crys, tid);
+        var rawTxt = (srcFiles[rel] && srcFiles[rel].text) || (srcFiles[rel] && srcFiles[rel].preview_text) || "";
+        if (rawTxt) revFiles[rel] = { text: _sanitizeCsvTextColumns(rawTxt, allowCols) };
+      }
+      if (rel.indexOf("tables/groups_") === 0) revFiles[rel] = cloneJson(srcFiles[rel]);
+    });
+    revFiles["omitted.json"] = { text: JSON.stringify({ omitted: [{ kind: "derived_redaction", id: "review_share_policy" }] }) };
+
+    var incComments = opts.includeComments !== false ? cloneJson(getCommentsForCrystal(crys)) : [];
+    var incEvidence = opts.includeEvidence ? cloneJson((crys.workspace && crys.workspace.evidence) || []) : [];
+    var revEnv = {
+      format: "gloss-derived-review",
+      share_mode: "review",
+      derived_package: true,
+      derived_manifest: {
+        source_capture_id: crys.capture_id,
+        share_mode: "review",
+        can_reaudit_as_full_bundle: false,
+        omitted_categories: ["sources", "manifest_sha256", "raw_unmapped_columns", "agent_inbox", "private_workspace", "executable_artifacts", "sibling_figures"],
+        unverifiable_checks: ["manifest_integrity", "source_script_reproducibility", "unmapped_column_claims"],
+      },
+      exported_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+      primary_figure_id: fid,
+      capture_id: crys.capture_id,
+      schema_version: crys.schema_version,
+      bundle_files: revFiles,
+      views: cloneJson(singleEntry.views || {}),
+      artifacts: { format: "gloss-object-artifacts", version: "1.0.0", count: 0, items: [], contents: {} },
+      project_artifacts: { format: "gloss-object-artifacts", version: "1.0.0", count: 0, items: [], contents: {} },
+      workspace: {
+        active_focus_id: null,
+        focus: [],
+        evidence: incEvidence,
+        hypotheses: [],
+        decisions: [],
+        accretions: { facets: [], entity_dossiers: {}, timeline: [] },
+        ai_ui: { layout: { bottom_dock_open: false }, controls: [], views: [] },
+        workbench_live: { seq: 0, last_command: null, agent_feed: [] },
+        agent_inbox: [],
+        comments: incComments,
+        canvas_edits: null,
+      },
+      drop_xray: cloneJson(crys.dropXray || null),
+      audit_summary: cloneJson(crys.auditSummary || {}),
+      project_slice: { trajectories: {}, lineage_edges: [], figures: [] },
+      project_crystals: {},
+      semantic_graph: null,
+    };
+    revEnv.project_crystals[fid] = { $ref_primary: true, figure_id: fid, title: crys.displayName };
+    return revEnv;
+  }
+
+  function buildSharePreview(mode, opts) {
+    var envObj = buildShareEnvelope(mode, opts);
+    if (!envObj) return null;
+    if (envObj.error) return envObj;
+    var figs = Object.keys(envObj.project_crystals || {});
+    var bf = envObj.bundle_files || {};
+    var files = Object.keys(bf).sort();
+    var colsByTable = {};
+    files.forEach(function (rel) {
+      if (rel.indexOf("tables/") === 0 && /\.csv$/i.test(rel) && bf[rel] && bf[rel].text) {
+        var hdr = (bf[rel].text.split(/\r?\n/)[0] || "").split(",").map(function (s) { return s.replace(/^"|"$/g, ""); });
+        colsByTable[rel.slice(7, -4)] = hdr;
+      }
+    });
+    var ws = envObj.workspace || {};
+    var estBytes = JSON.stringify(envObj).length;
+    return {
+      share_mode: envObj.share_mode || "archive",
+      derived_package: Boolean(envObj.derived_package),
+      included_figures: figs,
+      included_files: files,
+      included_columns: colsByTable,
+      n_comments: (ws.comments || []).length,
+      n_evidence: (ws.evidence || []).length,
+      n_artifacts: ((envObj.artifacts && envObj.artifacts.items) || []).length,
+      omitted_categories: (envObj.derived_manifest && envObj.derived_manifest.omitted_categories) || [],
+      estimated_kb: Math.max(1, Math.round(estBytes / 1024)),
+    };
+  }
+
   function _encodeEnvelopeHtml(envObj, filename, toastMsg) {
     var jsonStr = JSON.stringify(envObj);
     function finishWithTag(tagAttr, payloadStr) {
-      var cloneRoot = document.documentElement.cloneNode(true);
+      // ALWAYS build exported HTML from the pristine pre-hydration template so live expanded DOM NEVER leaks!
+      var baseNode = _pristineDocClone || document.documentElement;
+      var cloneRoot = baseNode.cloneNode(true);
       var pNode = cloneRoot.querySelector("#gloss-crystal-payload");
       if (pNode) {
         pNode.setAttribute("type", tagAttr);
         pNode.textContent = payloadStr;
       }
-      // Drop lazy chunk tags whose files are already hydrated into envObj
+      // Strip ALL lazy chunk tags that do not belong to figures present in envObj (and never keep them in derived review/public!)
+      var allowedFigs = {};
+      Object.keys(envObj.project_crystals || {}).forEach(function (fid) { allowedFigs[fid] = true; });
+      if (envObj.primary_figure_id) allowedFigs[envObj.primary_figure_id] = true;
       cloneRoot.querySelectorAll('script[type="application/x-gloss-gzip"]').forEach(function (sn) {
+        if (envObj.derived_package) { sn.remove(); return; }
         var cId = sn.getAttribute("data-crystal") || "";
         var rel = sn.getAttribute("data-file") || "";
+        if (cId && !allowedFigs[cId]) { sn.remove(); return; }
         var bfTarget = (cId === envObj.primary_figure_id)
           ? envObj.bundle_files
           : (envObj.project_crystals && envObj.project_crystals[cId] && envObj.project_crystals[cId].bundle_files);
-        if (bfTarget && bfTarget[rel] && bfTarget[rel].text) sn.remove();
+        if (!bfTarget || !bfTarget[rel] || bfTarget[rel].text) sn.remove();
       });
       var docHtml = "<!DOCTYPE html>\n" + cloneRoot.outerHTML;
       triggerDownload(new Blob([docHtml], { type: "text/html;charset=utf-8" }), filename);
@@ -521,60 +793,63 @@
     finishWithTag("application/gloss+json", jsonStr.replace(/<\/script/gi, "<\\/script"));
   }
 
-  function downloadLivingHtml() {
+  function downloadShareHtml(mode, opts) {
     var crys = getActiveCrystal();
     if (!crys) return;
-    syncEnvelopeFromState();
+    var envObj = buildShareEnvelope(mode, opts);
+    if (!envObj) return;
+    if (envObj.error) { showToast(envObj.error); return; }
     state.hasUnsavedOfflineComments = false;
-    _encodeEnvelopeHtml(state.envelope, crys.figure_id + ".gloss.html", "已导出压缩版全课题离线交互包 (.gloss.html)");
+    var m = envObj.share_mode || "archive";
+    var suffix = m === "review" ? "_review.gloss.html" : (m === "public" ? "_public.gloss.html" : ".gloss.html");
+    var msg = m === "review"
+      ? ("已按白名单导出单图审阅派生包 (" + crys.figure_id + suffix + ")")
+      : (m === "public"
+        ? ("已导出公开展示包 (" + crys.figure_id + suffix + ")")
+        : ("已导出内部完整归档包 (" + crys.figure_id + suffix + ")"));
+    _encodeEnvelopeHtml(envObj, crys.figure_id + suffix, msg);
+  }
+
+  function downloadLivingHtml() {
+    if (state.derivedPackage) {
+      downloadShareHtml(state.shareMode, { singleFigure: true, includeComments: true });
+      return;
+    }
+    downloadShareHtml("archive", { singleFigure: false });
   }
 
   function downloadSingleFigureHtml() {
-    var crys = getActiveCrystal();
-    if (!crys || !state.envelope) return;
-    syncEnvelopeFromState();
-    var fid = crys.figure_id;
-    var rawPcs = (state.envelope.project_crystals && state.envelope.project_crystals[fid]) || {};
-    var singleEntry = rawPcs.$ref_primary ? state.envelope : rawPcs;
-    var slimEnv = {
-      format: "gloss-living-crystal",
-      exported_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
-      primary_figure_id: fid,
-      capture_id: crys.capture_id,
-      schema_version: crys.schema_version,
-      bundle_files: singleEntry.bundle_files || state.envelope.bundle_files || {},
-      views: singleEntry.views || {},
-      artifacts: singleEntry.artifacts || { items: [], contents: {} },
-      project_artifacts: { format: "gloss-object-artifacts", version: "1.0.0", count: 0, items: [], contents: {} },
-      workspace: crys.workspace || {},
-      drop_xray: crys.dropXray || null,
-      audit_summary: crys.auditSummary || {},
-      project_slice: { trajectories: {}, lineage_edges: [], figures: [] },
-      project_crystals: {},
-      semantic_graph: null,
-    };
-    slimEnv.project_crystals[fid] = { $ref_primary: true, figure_id: fid, title: crys.displayName };
-    state.hasUnsavedOfflineComments = false;
-    _encodeEnvelopeHtml(slimEnv, fid + "_review.gloss.html", "已导出单图轻量审阅网页 (" + fid + "_review.gloss.html)");
+    downloadShareHtml(state.shareMode === "public" ? "public" : "review", { singleFigure: true, includeComments: true });
   }
 
   function buildReviewReceiptPayload() {
     var figures = {};
+    var figureCaptureIds = {};
     var totalCount = 0;
     state.figureOrder.forEach(function (fid) {
       var c = state.crystals[fid];
       var cmts = getCommentsForCrystal(c);
       if (cmts.length) {
-        figures[fid] = cmts;
+        figureCaptureIds[fid] = (c && c.capture_id) || null;
+        figures[fid] = cmts.map(function (cm) {
+          var firstMsg = (cm.messages && cm.messages[0]) || {};
+          var thr = cm.thread_id || ("THR-" + fid + "-" + (cm.comment_id || cm.number || "1") + "-" + String(firstMsg.author || "u").slice(0, 8));
+          return Object.assign({}, cm, {
+            source_capture_id: cm.source_capture_id || (c && c.capture_id) || null,
+            thread_id: thr,
+          });
+        });
         totalCount += cmts.length;
       }
     });
     var act = getActiveCrystal();
     return {
       format: "gloss-review-receipt",
-      version: "1.0.0",
+      version: "1.1.0",
       exported_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
       primary_figure_id: act ? act.figure_id : null,
+      source_capture_id: act ? act.capture_id : null,
+      figure_capture_ids: figureCaptureIds,
       total_comments: totalCount,
       figures: figures,
     };
@@ -1118,6 +1393,7 @@
   }
 
   function bootstrap() {
+    _capturePristineTemplate();
     wireShellEvents();
     var pEl = document.getElementById("gloss-crystal-payload");
     if (pEl && pEl.textContent && pEl.textContent.trim()) {
@@ -1147,6 +1423,9 @@
     clearSelection: clearSelection,
     queryTable: function (tid, opts) { return queryCrystalTable(getActiveCrystal(), tid, opts); },
     getCleanSvg: getCleanActiveSvgString,
+    buildSharePreview: buildSharePreview,
+    buildShareEnvelope: buildShareEnvelope,
+    computeOfflineDiff: computeOfflineFigureDiff,
     setSurface: function (sid) { setActiveSurface(sid); },
     getLayoutAlgebra: function () { return GlossLayout.serializeAlgebra(ensureWorkspaceLayout()); },
     applyLayoutAlgebra: function (expr) {

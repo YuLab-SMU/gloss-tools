@@ -11,6 +11,7 @@ from typing import Any
 import xml.etree.ElementTree as ET
 
 from .bundle import GlossBundle, load_bundle, parse_float, quantile_r7
+from .counting import resolve_count_scope
 from .scene_graph import (
     SVG_NS,
     SemanticSceneGraph,
@@ -808,6 +809,56 @@ def focus_decode(
     for e_info in entities_hit.values():
         primary_ent_vals.extend(e_info["values"][:8])
 
+    # Unified denominator summary via counting.resolve_count_scope (T02 / §3.1 & §6), cached per bundle handle
+    den_cache = getattr(b, "_focus_den_cache", None)
+    if den_cache is None:
+        den_cache = {}
+        setattr(b, "_focus_den_cache", den_cache)
+    denominator_summary: list[dict[str, Any]] = []
+    seen_den_keys: set[tuple[str | None, int | None, str | None]] = set()
+    for t in targets:
+        eff_tid = t.get("table_id")
+        lid_num = t.get("layer_id")
+        pid = t.get("panel_id")
+        dkey = (eff_tid, lid_num, pid)
+        if not eff_tid or dkey in seen_den_keys:
+            continue
+        seen_den_keys.add(dkey)
+        cached_pair = den_cache.get(dkey)
+        if cached_pair is None:
+            raw_den = resolve_count_scope(b, table_id=eff_tid, scope="table", op="nrow")
+            ren_den = resolve_count_scope(
+                b,
+                table_id=eff_tid,
+                scope="rendered",
+                op="n_rendered",
+                layer_id=int(lid_num) if lid_num is not None else None,
+                panel_id=pid,
+            )
+            cached_pair = (raw_den, ren_den)
+            den_cache[dkey] = cached_pair
+        else:
+            raw_den, ren_den = cached_pair
+        sel_n = len(t.get("row_ids") or [])
+        den_n = ren_den.get("count") if ren_den.get("verifiable") else (raw_den.get("count") if raw_den.get("verifiable") else None)
+        denominator_summary.append(
+            {
+                "capture_id": b.capture_id,
+                "table": eff_tid,
+                "layer_id": ren_den.get("layer_id", lid_num),
+                "layer_key": ren_den.get("layer_key"),
+                "panel_id": ren_den.get("panel_id", pid or "all"),
+                "selected_count": sel_n,
+                "rendered_denominator": ren_den.get("count") if ren_den.get("verifiable") else None,
+                "raw_denominator": raw_den.get("count") if raw_den.get("verifiable") else None,
+                "distinct_entities_in_scope": ren_den.get("n_distinct_entities"),
+                "selected_fraction": round(sel_n / den_n, 4) if (den_n and den_n > 0) else None,
+                "unit": ren_den.get("unit") if ren_den.get("verifiable") else raw_den.get("unit"),
+                "excluded_reasons": ren_den.get("excluded_reasons") or {},
+                "evidence_paths": ren_den.get("evidence_paths") or raw_den.get("evidence_paths") or [],
+            }
+        )
+
     focus_id = save_focus_id or f"FOC-{datetime.now(timezone.utc).strftime('%H%M%S')}"
     probe: dict[str, Any] = {
         "ok": len(targets) > 0,
@@ -820,12 +871,14 @@ def focus_decode(
         "query": query_descriptor,
         "targets": targets,
         "entities": entities_hit,
+        "denominator_summary": denominator_summary,
         "context_summary": {
             "entities": entities_hit,
             "comparisons": comparisons,
             "covariate_clues": covariate_clues,
             "unrendered_peers": unrendered_peers,
             "spatial_bridge": spatial_bridge,
+            "denominator_summary": denominator_summary,
         },
         "suggested_queries": {
             "in_bundle": f"Check cross-figure trajectories for {', '.join(primary_ent_vals[:6]) or 'selected rows'} via gloss_project_graph.",

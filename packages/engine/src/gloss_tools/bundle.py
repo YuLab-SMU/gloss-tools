@@ -226,6 +226,32 @@ class GlossBundle:
     def living_envelope(self) -> dict[str, Any] | None:
         return self._living_envelope
 
+    @property
+    def is_derived_package(self) -> bool:
+        env = self._living_envelope
+        if not isinstance(env, dict):
+            return False
+        if env.get("derived_package") is True:
+            return True
+        return str(env.get("format") or "") in ("gloss-derived-review", "gloss-derived-public")
+
+    @property
+    def share_mode(self) -> str:
+        env = self._living_envelope
+        if isinstance(env, dict) and env.get("share_mode"):
+            return str(env["share_mode"])
+        if self.is_derived_package:
+            fmt = str((env or {}).get("format") or "")
+            return "public" if "public" in fmt else "review"
+        return "archive"
+
+    @property
+    def derived_manifest(self) -> dict[str, Any] | None:
+        env = self._living_envelope
+        if isinstance(env, dict) and isinstance(env.get("derived_manifest"), dict):
+            return env["derived_manifest"]
+        return None
+
     def stem_path(self) -> Path:
         """Base `<dir>/<fig>.gloss` path used to locate sibling `.gloss.view` and `.gloss.work` sidecars."""
         name = self.path.name

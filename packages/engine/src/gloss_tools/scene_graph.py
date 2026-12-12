@@ -458,7 +458,13 @@ class SemanticSceneGraph:
             role_contracts=dict(scene.get("role_contracts") or {}),
         )
 
-    def resolve_entity_anchors(self, entity_values: list[str], entity_role: str | None = None) -> list[dict[str, Any]]:
+    def resolve_entity_anchors(
+        self,
+        entity_values: list[str],
+        entity_role: str | None = None,
+        *,
+        allow_multiple: bool = False,
+    ) -> list[dict[str, Any]]:
         """Locate SVG pixel anchors `(px, py)` and element IDs for given entity identifiers."""
         wanted = {str(v).strip() for v in entity_values if str(v).strip()}
         if not wanted:
@@ -503,6 +509,7 @@ class SemanticSceneGraph:
 
         anchors: list[dict[str, Any]] = []
         seen_entities: set[str] = set()
+        seen_el_keys: set[tuple[str, str]] = set()
 
         # 1. Check standard ggplot/base layers via built_table -> _raw_row_id
         for lyr_id, lyr in self.layer_by_id.items():
@@ -538,11 +545,14 @@ class SemanticSceneGraph:
                         br_id = em.get("built_row_id")
                         if br_id is not None and int(br_id) in brow_to_ent:
                             ent_val, _ = brow_to_ent[int(br_id)]
-                            if ent_val in seen_entities:
+                            if not allow_multiple and ent_val in seen_entities:
+                                continue
+                            if (lid, eid) in seen_el_keys:
                                 continue
                             x0, y0, x1, y1 = em.get("bbox_x0"), em.get("bbox_y0"), em.get("bbox_x1"), em.get("bbox_y1")
                             if None not in (x0, y0, x1, y1):
                                 seen_entities.add(ent_val)
+                                seen_el_keys.add((lid, eid))
                                 anchors.append(
                                     {
                                         "entity": ent_val,

@@ -356,6 +356,21 @@
         );
       }).join("");
 
+      var migReasonCn = {
+        TARGET_ENTITY_DELETED: "原目标已删除",
+        AMBIGUOUS_ENTITY_MATCH: "存在同名/多面板歧义",
+        MISSING_SOURCE_VERSION: "旧回执缺少源版本",
+        PIXEL_COORD_ONLY_ANCHOR: "仅含像素坐标锚点",
+        UNCONFIRMED_LINEAGE: "版本谱系未确认",
+      };
+      var isPendingMig = cm.migration_status === "PENDING_CONFIRMATION";
+      var pendingBannerHtml = isPendingMig
+        ? '<div class="pending-mig-banner" style="margin-bottom:6px;padding:6px 8px;border-radius:6px;background:var(--warn-soft, rgba(217,119,6,0.12));border:1px solid var(--warn, #d97706);font-size:11px;display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
+            '<span><strong>待确认锚点：</strong>' + escHtml(migReasonCn[cm.migration_reason] || cm.migration_reason || "需人工确认") + '</span>' +
+            '<button class="btn sm" data-c-act="confirm-mig" type="button">确认挂接</button>' +
+          "</div>"
+        : "";
+
       var figChipLbl = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeFigureRef(targetFigId) : targetFigId;
       card.innerHTML =
         '<div class="comment-card-hdr">' +
@@ -364,6 +379,7 @@
             (state.showTechFields ? ('<span class="mono" style="font-size:11px;font-weight:600;">' + escHtml(cm.comment_id) + "</span>") : "") +
             (state.commentScope === "all" ? '<span class="chip" style="font-size:10px;padding:1px 6px;" title="' + escHtml(targetFigId) + '">' + escHtml(figChipLbl) + "</span>" : "") +
             '<span class="chip ' + (isRes ? "ok" : "warn") + '" style="font-size:10px;padding:1px 6px;">' + (isRes ? "已解决" : "待处理") + "</span>" +
+            (isPendingMig ? '<span class="chip warn" style="font-size:10px;padding:1px 6px;">待确认</span>' : "") +
           "</div>" +
           '<div class="hover-reveal" style="display:flex;gap:4px;">' +
             '<button class="btn sm" data-c-act="toggle" type="button">' + (isRes ? "重开" : "解决") + "</button>" +
@@ -371,6 +387,7 @@
           "</div>" +
         "</div>" +
         '<div class="comment-card-body">' +
+          pendingBannerHtml +
           ancHtml +
           msgsHtml +
           '<div style="display:flex;gap:5px;">' +
@@ -378,6 +395,24 @@
             '<button class="btn sm" data-c-act="reply" type="button">回复</button>' +
           "</div>" +
         "</div>";
+
+      var cnfMigBtn = card.querySelector('[data-c-act="confirm-mig"]');
+      if (cnfMigBtn) {
+        cnfMigBtn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var targetList = getCommentsForCrystal(targetCrys);
+          for (var ci = 0; ci < targetList.length; ci++) {
+            if (targetList[ci].comment_id === cm.comment_id) {
+              targetList[ci].migration_status = "ATTACHED";
+              targetList[ci].migration_reason = null;
+              break;
+            }
+          }
+          state.hasUnsavedOfflineComments = true;
+          renderDock();
+          showToast("已确认该批注在当前版本的挂接状态");
+        });
+      }
 
       card.querySelector(".comment-card-hdr").addEventListener("click", function () {
         focusSpatialComment(targetFigId, cm.comment_id, null);
@@ -1133,6 +1168,144 @@
     }
   }
 
+  /* ===== T09 OFFLINE FIGURE DIFF VIEW ===== */
+  function computeOfflineFigureDiff(oldCrys, newCrys) {
+    if (!oldCrys || !newCrys) return null;
+    var oldEnts = Object.keys(oldCrys.entityToMarks || {});
+    var newEnts = Object.keys(newCrys.entityToMarks || {});
+    var oldSet = {}, newSet = {};
+    oldEnts.forEach(function (e) { oldSet[e] = true; });
+    newEnts.forEach(function (e) { newSet[e] = true; });
+    var added = newEnts.filter(function (e) { return !oldSet[e]; }).sort();
+    var removed = oldEnts.filter(function (e) { return !newSet[e]; }).sort();
+    var retained = newEnts.filter(function (e) { return Boolean(oldSet[e]); }).sort();
+    var lineageConfirmed = Boolean(newCrys.parent_capture_id && newCrys.parent_capture_id === oldCrys.capture_id);
+
+    // Compare numeric values on primary raw table when available
+    var valueChanges = [];
+    var oTbl = (oldCrys.tables && oldCrys.primaryTableId && oldCrys.tables[oldCrys.primaryTableId]) || null;
+    var nTbl = (newCrys.tables && newCrys.primaryTableId && newCrys.tables[newCrys.primaryTableId]) || null;
+    if (oTbl && nTbl && oTbl.rows && nTbl.rows) {
+      var keyCol = null;
+      var entsDef = (oldCrys.assetMap && oldCrys.assetMap.entities) || [];
+      for (var i = 0; i < entsDef.length; i++) {
+        var b0 = (entsDef[i].bindings || [])[0];
+        if (b0 && b0.column && oTbl.columns.indexOf(b0.column) >= 0 && nTbl.columns.indexOf(b0.column) >= 0) {
+          keyCol = b0.column;
+          break;
+        }
+      }
+      if (keyCol) {
+        var oByK = {}, nByK = {};
+        oTbl.rows.forEach(function (r) { var k = String(r[keyCol] || "").trim(); if (k) oByK[k] = r; });
+        nTbl.rows.forEach(function (r) { var k = String(r[keyCol] || "").trim(); if (k) nByK[k] = r; });
+        var sharedCols = oTbl.columns.filter(function (c) { return c !== "_row_id" && c !== keyCol && nTbl.columns.indexOf(c) >= 0; });
+        Object.keys(oByK).forEach(function (k) {
+          if (!nByK[k]) return;
+          sharedCols.forEach(function (col) {
+            var ov = String(oByK[k][col] == null ? "" : oByK[k][col]).trim();
+            var nv = String(nByK[k][col] == null ? "" : nByK[k][col]).trim();
+            if (ov !== nv) valueChanges.push({ entity: k, column: col, old_value: ov, new_value: nv });
+          });
+        });
+      }
+    }
+
+    var oDrops = ((oldCrys.dropXray && oldCrys.dropXray.dropped_records) || []).map(function (d) { return d.entity; });
+    var nDrops = ((newCrys.dropXray && newCrys.dropXray.dropped_records) || []).map(function (d) { return d.entity; });
+    var persistingDrops = nDrops.filter(function (e) { return oDrops.indexOf(e) >= 0; });
+
+    return {
+      old_figure_id: oldCrys.figure_id,
+      new_figure_id: newCrys.figure_id,
+      lineage_confirmed: lineageConfirmed,
+      old_entity_count: oldEnts.length,
+      new_entity_count: newEnts.length,
+      retained_count: retained.length,
+      added_entities: added,
+      removed_entities: removed,
+      value_changes: valueChanges,
+      persisting_drops: persistingDrops,
+    };
+  }
+
+  function renderDiffTab(container) {
+    var figs = state.figureOrder || [];
+    if (figs.length < 2) {
+      container.innerHTML =
+        '<div class="k-section"><div class="k-hdr"><span class="k-title">版本差异对照 (Figure Diff)</span></div>' +
+        '<div class="k-body"><div class="muted-empty" style="text-align:left;padding:4px 2px;">' +
+          "当前仅载入了 1 张图。载入新旧两版 <code>.gloss</code> 图后，即可离线对照新增/删除实体、数值变化与持续越界项。" +
+        "</div></div></div>";
+      return;
+    }
+    var newFid = state.diffNewFigId && state.crystals[state.diffNewFigId] ? state.diffNewFigId : (state.activeFigId || figs[figs.length - 1]);
+    var oldFid = state.diffOldFigId && state.crystals[state.diffOldFigId] && state.diffOldFigId !== newFid ? state.diffOldFigId : null;
+    if (!oldFid) {
+      var newC = state.crystals[newFid];
+      if (newC && newC.parent_capture_id) {
+        oldFid = figs.find(function (f) { return f !== newFid && state.crystals[f].capture_id === newC.parent_capture_id; }) || null;
+      }
+      if (!oldFid) oldFid = figs.find(function (f) { return f !== newFid; }) || figs[0];
+    }
+    state.diffOldFigId = oldFid;
+    state.diffNewFigId = newFid;
+
+    var diff = computeOfflineFigureDiff(state.crystals[oldFid], state.crystals[newFid]);
+    var sec = document.createElement("div");
+    sec.className = "k-section";
+    sec.innerHTML =
+      '<div class="k-hdr"><span class="k-title">版本差异对照 (Figure Diff)</span>' +
+        '<span class="chip ' + (diff.lineage_confirmed ? "ok" : "warn") + '">' + (diff.lineage_confirmed ? "已确认父子版本" : "并排对照（未确认谱系）") + "</span>" +
+      "</div>" +
+      '<div class="k-body" style="display:flex;flex-direction:column;gap:8px;">' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
+          '<label style="font-size:11px;color:var(--text-muted);">旧图<select id="sel-diff-old" class="input" style="margin-top:2px;">' +
+            figs.map(function (f) { return '<option value="' + escHtml(f) + '"' + (f === oldFid ? " selected" : "") + ">" + escHtml(f) + "</option>"; }).join("") +
+          "</select></label>" +
+          '<label style="font-size:11px;color:var(--text-muted);">新图<select id="sel-diff-new" class="input" style="margin-top:2px;">' +
+            figs.map(function (f) { return '<option value="' + escHtml(f) + '"' + (f === newFid ? " selected" : "") + ">" + escHtml(f) + "</option>"; }).join("") +
+          "</select></label>" +
+        "</div>" +
+        '<div class="kv-grid">' +
+          '<span class="kv-k">实体数量</span><span class="kv-v">' + diff.old_entity_count + " → " + diff.new_entity_count + "（保留 " + diff.retained_count + "）</span>" +
+          '<span class="kv-k">新增 / 删除</span><span class="kv-v">+' + diff.added_entities.length + " / −" + diff.removed_entities.length + "</span>" +
+          '<span class="kv-k">数值变化</span><span class="kv-v">' + diff.value_changes.length + " 项</span>" +
+          '<span class="kv-k">持续越界</span><span class="kv-v">' + (diff.persisting_drops.length ? diff.persisting_drops.join(", ") : "无") + "</span>" +
+        "</div>" +
+        (diff.added_entities.length
+          ? '<div><div style="font-size:11px;font-weight:600;margin-bottom:4px;">新增实体（点击定位）</div><div class="chip-row">' +
+              diff.added_entities.slice(0, 16).map(function (e) { return '<button class="chip ok" data-diff-ent="' + escHtml(e) + '" type="button">+' + escHtml(e) + "</button>"; }).join("") +
+            "</div></div>"
+          : "") +
+        (diff.removed_entities.length
+          ? '<div><div style="font-size:11px;font-weight:600;margin-bottom:4px;">减少实体</div><div class="chip-row">' +
+              diff.removed_entities.slice(0, 16).map(function (e) { return '<span class="chip bad">−' + escHtml(e) + "</span>"; }).join("") +
+            "</div></div>"
+          : "") +
+        (diff.value_changes.length
+          ? '<div><div style="font-size:11px;font-weight:600;margin-bottom:4px;">数值变动明细</div>' +
+              diff.value_changes.slice(0, 12).map(function (vc) {
+                return '<div style="font-size:11.5px;padding:3px 0;border-bottom:1px solid var(--border-subtle);cursor:pointer;" data-diff-ent="' + escHtml(vc.entity) + '">' +
+                  "<strong>" + escHtml(vc.entity) + "</strong> · <code>" + escHtml(vc.column) + "</code>: " + escHtml(vc.old_value) + " → <strong>" + escHtml(vc.new_value) + "</strong>" +
+                "</div>";
+              }).join("") +
+            "</div>"
+          : "") +
+      "</div>";
+    container.appendChild(sec);
+
+    sec.querySelector("#sel-diff-old").addEventListener("change", function (ev) { state.diffOldFigId = ev.target.value; renderDock(); });
+    sec.querySelector("#sel-diff-new").addEventListener("change", function (ev) { state.diffNewFigId = ev.target.value; renderDock(); });
+    sec.querySelectorAll("[data-diff-ent]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var ent = el.getAttribute("data-diff-ent");
+        if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
+        setSelection([ent], { openInspect: false });
+      });
+    });
+  }
+
   function renderDock() {
     var pane = document.getElementById("dock-pane");
     var resizer = document.getElementById("dock-resizer");
@@ -1150,11 +1323,17 @@
     var activeOpenCmt = getCommentsForCrystal(crysAct).filter(function (c) { return (c.status || "open") === "open"; }).length;
     var totalOpenCmt = getOpenCommentsSummary().length;
     var openCmtCount = activeOpenCmt || totalOpenCmt;
-    tabsEl.innerHTML = [
+    var tabDefs = [
       { id: "inspect", label: "数据检视", badge: state.selectedEntities.length || null, amber: false },
       { id: "comments", label: "批注", badge: openCmtCount || null, amber: openCmtCount > 0 },
-      { id: "artifacts", label: "辅助工具", badge: artCount || null, amber: false },
-    ].map(function (t) {
+    ];
+    if (state.figureOrder.length > 1) {
+      tabDefs.push({ id: "diff", label: "版本对比", badge: null, amber: false });
+    }
+    if (artCount > 0 || state.liveServer) {
+      tabDefs.push({ id: "artifacts", label: "辅助工具", badge: artCount || null, amber: false });
+    }
+    tabsEl.innerHTML = tabDefs.map(function (t) {
       return (
         '<button class="dock-tab' + (state.dockTab === t.id ? " active" : "") + '" data-dock-tab="' + t.id + '" role="tab" type="button">' +
           "<span>" + t.label + "</span>" +
@@ -1183,6 +1362,7 @@
     }
     scrollEl.setAttribute("data-rendered-tab", state.dockTab);
     if (state.dockTab === "comments") renderCommentsTab(scrollEl);
+    else if (state.dockTab === "diff") renderDiffTab(scrollEl);
     else if (state.dockTab === "artifacts") renderArtifactsTab(scrollEl);
     else renderInspectTab(scrollEl);
     if (!preserveArtifactsDom) {
@@ -1251,14 +1431,44 @@
         "</div>"
       );
     }).join("") || '<div class="muted-empty">成图几何坐标与输入数据表核对一致，未检出静默越界丢点。</div>';
+    var checksObj = aud.checks || (state.deliveryReceipt && state.deliveryReceipt.checks) || null;
+    var checksHtml = "";
+    if (checksObj) {
+      var labels = {
+        bundle_integrity: "源包完整性",
+        data_completeness: "数据完整与丢行",
+        claims: "图注/定量声明",
+        view_fidelity: "视图几何保真",
+        share_scope: "分享范围边界",
+      };
+      checksHtml = '<div style="margin:8px 0 10px;">' + Object.keys(labels).map(function (ck) {
+        var item = checksObj[ck];
+        if (!item) return "";
+        var st = item.status || "NOT_RUN";
+        var cls = st === "FAIL" ? "bad" : (st === "WARN" ? "warn" : (st === "PASS" ? "ok" : ""));
+        return '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--border);font-size:12px;">' +
+          '<span><strong>' + escHtml(labels[ck]) + '</strong> · <span style="color:var(--text-muted);">' + escHtml(item.summary || "") + '</span></span>' +
+          '<span class="chip ' + cls + '">' + escHtml(st) + '</span>' +
+        '</div>';
+      }).join("") + "</div>";
+    }
+    var derivedNotice = state.derivedPackage
+      ? '<div style="margin:6px 0;padding:7px 10px;border-radius:8px;background:var(--warn-soft, rgba(217,119,6,0.1));border:1px solid var(--warn, #d97706);font-size:11.5px;">' +
+          '<strong>派生分享包 (' + escHtml(state.shareMode) + ')：</strong>当前离线包仅展示导出时核验结果，部分源表/脚本已按分享策略裁去，不可当作完整 <code>.gloss/</code> 重新审计。' +
+          (state.offlineEditedAfterVerify ? " <em>（当前已做离线编辑，结果待复核）</em>" : "") +
+        "</div>"
+      : (state.offlineEditedAfterVerify ? '<div style="margin:6px 0;font-size:11.5px;color:var(--warn, #d97706);">当前已做离线编辑，待重新核验。</div>' : "");
     openModal(
       "绘图几何校验与核验边界说明",
       '<div class="kv-grid">' +
         '<span class="kv-k">当前图表</span><span class="kv-v">' + escHtml(getLiveDisplayName(crys)) + "</span>" +
+        '<span class="kv-k">包类型</span><span class="kv-v">' + escHtml(state.shareMode === "review" ? "外部审阅派生包 (Review)" : (state.shareMode === "public" ? "公开展示包 (Public)" : "内部完整归档 (Archive)")) + "</span>" +
         '<span class="kv-k">渲染层结论</span><span class="kv-v">' + escHtml(gateCn) + "</span>" +
         '<span class="kv-k">几何偏移量</span><span class="kv-v">Δ = ' + getActiveReceiptDelta(crys) + " pt（数据点未被手工拖偏）</span>" +
         '<span class="kv-k">源文件指纹</span><span class="kv-v mono">' + escHtml((crys.capture_id || "").slice(0, 30)) + "…</span>" +
       "</div>" +
+      derivedNotice +
+      checksHtml +
       '<div style="margin:10px 0;padding:8px 10px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);font-size:11.8px;color:var(--text-sec);line-height:1.5;">' +
         "<strong>严谨边界声明：</strong>本绿标仅证明「绘图脚本生成的几何位置与打包后文件未被篡改」，<strong>不代表对上游实验设计、样本分组合理性或统计检验方法的背书</strong>，科学结论仍须经研究者与同行审稿人独立把关。" +
       "</div>" +
@@ -1279,22 +1489,71 @@
   function openExportModal() {
     var crys = getActiveCrystal();
     if (!crys) return;
+    var isDerived = Boolean(state.derivedPackage);
+    var isPub = state.shareMode === "public";
+    var revPrev = typeof buildSharePreview === "function" ? buildSharePreview(isPub ? "public" : "review", { singleFigure: true, includeComments: true }) : null;
+    var prevHtml = "";
+    if (revPrev && !revPrev.error) {
+      var colSummary = Object.keys(revPrev.included_columns || {}).map(function (t) {
+        return t + "(" + (revPrev.included_columns[t] || []).length + "列)";
+      }).join(" · ") || "无原始表";
+      prevHtml =
+        '<div id="share-preview-box" style="margin-bottom:10px;padding:8px 10px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);font-size:11.5px;line-height:1.5;">' +
+          '<div style="font-weight:600;margin-bottom:4px;">分享内容预览（单图 ' + escHtml(revPrev.share_mode.toUpperCase()) + '）</div>' +
+          '<div>包含图表：<code>' + escHtml((revPrev.included_figures || []).join(", ")) + '</code> · 文件 ' + (revPrev.included_files || []).length + ' 项 · 约 ' + revPrev.estimated_kb + ' KB</div>' +
+          '<div>允许列：<code>' + escHtml(colSummary) + '</code> · 批注 ' + (revPrev.n_comments || 0) + ' 条 · 证据 ' + (revPrev.n_evidence || 0) + ' 条</div>' +
+          '<div style="color:var(--text-muted);">已默认裁去：' + escHtml((revPrev.omitted_categories || []).join(", ") || "无") + '</div>' +
+        "</div>";
+    }
+    var archiveCard = isDerived
+      ? '<div class="art-card" id="exp-living" style="opacity:0.55;cursor:not-allowed;"><div class="art-card-top"><span class="art-card-title">导出完整归档包 (Archive · 不可用)</span><span class="mono">受限于当前包</span></div><div class="art-card-sum">当前打开的是派生分享包，原始脚本与未授权列已被裁去，无法还原为完整内部归档。</div></div>'
+      : '<div class="art-card" id="exp-living"><div class="art-card-top"><span class="art-card-title">导出内部完整归档包 (Archive)</span><span class="mono">全集 .gloss.html</span></div><div class="art-card-sum">完整打包课题全部选中源包、SHA-256 清单、视图与工作记录，仅供内部归档与继续工作。</div></div>';
+    var offlineCapNote = !state.liveServer
+      ? '<div id="offline-cap-note" style="margin-bottom:8px;padding:6px 10px;border-radius:6px;background:var(--bg-subtle);font-size:11.2px;color:var(--text-muted);">当前为纯静态离线模式：不支持在线重跑分析脚本，但可完整阅读图表、对照版本差异、写批注并导出 <code>.gloss-comments.json</code> 回执。</div>'
+      : "";
+    var pubCard =
+      '<div class="art-card" id="exp-public-card" style="cursor:default;">' +
+        '<div class="art-card-top"><span class="art-card-title">导出公开展示包 (Public · 仅画面与汇总)</span><span class="mono">_public.gloss.html</span></div>' +
+        '<div class="art-card-sum">剔除全部原始表、源码、批注、证据与微件，仅保留确认画面与图例。</div>' +
+        '<label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;cursor:pointer;">' +
+          '<input type="checkbox" id="chk-confirm-public-review" />' +
+          '<span>我已人工核查图面文字、姓名标签与图像不含敏感信息</span>' +
+        '</label>' +
+        '<div style="margin-top:6px;display:flex;justify-content:flex-end;">' +
+          '<button class="btn sm" id="btn-export-public" type="button" disabled>确认并导出 Public 包</button>' +
+        '</div>' +
+      '</div>';
     openModal(
-      "导出图表与审阅回执",
-      '<div class="art-card" id="exp-review-json" style="border-color:var(--accent);background:var(--accent-soft);"><div class="art-card-top"><span class="art-card-title">导出轻量批注回执（推荐导师/审稿人回传）</span><span class="mono">~2 KB .json</span></div><div class="art-card-sum">仅打包您在图上留下的审阅批注与坐标锚点，微信/邮件秒发；作者拖入画布或运行 glt comment import 即可一键合并。</div></div>' +
-      '<div class="art-card" id="exp-single-html"><div class="art-card-top"><span class="art-card-title">导出当前单图轻量审阅网页</span><span class="mono">单图 .gloss.html</span></div><div class="art-card-sum">仅包含当前这一张图、对应原始表与批注，体积轻巧，适合微信/邮箱单独分享。</div></div>' +
+      "导出图表与分享清单",
+      offlineCapNote +
+      prevHtml +
+      '<div class="art-card" id="exp-review-json" style="border-color:var(--accent);background:var(--accent-soft);"><div class="art-card-top"><span class="art-card-title">导出轻量批注回执（推荐合作者/审稿人回传）</span><span class="mono">~2 KB .json</span></div><div class="art-card-sum">仅打包您在图上留下的审阅批注、源版本标识与语义锚点，微信/邮件秒发；作者运行 glt comment import 即可核验并合并。</div></div>' +
+      '<div class="art-card" id="exp-single-html"><div class="art-card-top"><span class="art-card-title">导出单图外部审阅包 (Review · 白名单隔离)</span><span class="mono">单图 _review.gloss.html</span></div><div class="art-card-sum">严格裁去兄弟图、跨图索引、源码脚本、私有工作台记录与未授权列，仅保留本图、获准列与批注。</div></div>' +
+      pubCard +
       '<div class="art-card" id="exp-svg"><div class="art-card-top"><span class="art-card-title">导出纯净出版级矢量 SVG</span><span class="mono">.svg</span></div><div class="art-card-sum">自动剔除交互选框与压暗态，无损保留排版、白边与引线标注，可直接用于期刊投稿。</div></div>' +
       '<div class="art-card" id="exp-png"><div class="art-card-top"><span class="art-card-title">下载 300 DPI 高清位图</span><span class="mono">.png</span></div><div class="art-card-sum">适合插入组会 PPT 或 Word 初稿。</div></div>' +
       '<div class="art-card" id="exp-copy-png"><div class="art-card-top"><span class="art-card-title">复制 300 DPI 高清图到剪贴板</span><span class="mono">Clipboard</span></div><div class="art-card-sum">一键直接粘贴至 PowerPoint / Keynote / Word / 飞书。</div></div>' +
-      '<div class="art-card" id="exp-living"><div class="art-card-top"><span class="art-card-title">导出全课题离线交互包</span><span class="mono">全集 .gloss.html</span></div><div class="art-card-sum">打包课题全部关联图表、版本、讨论记录与辅助工具，离线双击即可跨图联查。</div></div>'
+      archiveCard
     );
     var mb = document.getElementById("modal-body");
+    var pubChk = mb.querySelector("#chk-confirm-public-review");
+    var pubBtn = mb.querySelector("#btn-export-public");
+    if (pubChk && pubBtn) {
+      pubChk.addEventListener("change", function () { pubBtn.disabled = !pubChk.checked; });
+      pubBtn.addEventListener("click", function () {
+        if (!pubChk.checked) return;
+        downloadShareHtml("public", { singleFigure: true });
+        closeModal();
+      });
+    }
     mb.querySelector("#exp-review-json").addEventListener("click", function () { closeModal(); downloadReviewReceiptJson(); });
     mb.querySelector("#exp-single-html").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadSingleFigureHtml(); closeModal(); }); });
     mb.querySelector("#exp-svg").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadActiveSvg(); closeModal(); }); });
     mb.querySelector("#exp-png").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadActivePng(); closeModal(); }); });
     mb.querySelector("#exp-copy-png").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { return copyActivePngToClipboard(); }).then(closeModal); });
-    mb.querySelector("#exp-living").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadLivingHtml(); closeModal(); }); });
+    if (!isDerived) {
+      mb.querySelector("#exp-living").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadLivingHtml(); closeModal(); }); });
+    }
   }
 
   function openShortcutsModal() {

@@ -1,5 +1,166 @@
 {
   "ok": true,
+  "status": "PASS",
+  "gate_status": "PASS",
+  "mode": "full",
+  "generated_at": "2026-12-12T02:18:25Z",
+  "summary": {
+    "total_metrics": 12,
+    "required_metrics": 12,
+    "passed": 12,
+    "failed": 0,
+    "missing_input": 0,
+    "not_run": 0
+  },
+  "metrics": [
+    {
+      "suite": "1 · Investigation & Hygiene",
+      "metric": "Outlier Entity Attribution Recall",
+      "numerator": 4,
+      "denominator": 4,
+      "score": 1.0,
+      "target": 1.0,
+      "required": true,
+      "status": "PASS",
+      "reason": null,
+      "detail": null
+    },
+    {
+      "suite": "1 · Investigation & Hygiene",
+      "metric": "Confounder Rumor Rejection (`refutes`)",
+      "numerator": 1,
+      "denominator": 1,
+      "score": 1.0,
+      "target": 1.0,
+      "required": true,
+      "status": "PASS",
+      "reason": null,
+      "detail": null
+    },
+    {
+      "suite": "1 · Investigation & Hygiene",
+      "metric": "Cross-Figure Mechanism Verification",
+      "numerator": 1,
+      "denominator": 1,
+      "score": 1.0,
+      "target": 1.0,
+      "required": true,
+      "status": "PASS",
+      "reason": null,
+      "detail": null
+    },
+    {
+      "suite": "1 · Investigation & Hygiene",
+      "metric": "Unmeasured Branch Honesty",
+      "numerator": 1,
+      "denominator": 1,
+      "score": 1.0,
+      "target": 1.0,
+      "required": true,
+      "status": "PASS",
+      "reason": null,
+      "detail": null
+    },
+    {
+      "suite": "1 · Investigation & Hygiene",
+      "metric": "Heatmap Dendrogram Subtree Grounding",
+      "numerator": 1,
+      "denominator": 1,
+      "score": 1.0,
+      "target": 1.0,
+      "required": true,
+      "status": "PASS",
+      "reason": null,
+      "detail": null
+    },
+    {
+      "suite": "2 · View Compiler & Fidelity",
+      "metric": "8 Publication Profiles Pass Rate",
+      "numerator": 8,
+      "denominator": 8,
+      "score": 1.0,
+      "target": 1.0,
+      "required": true,
+      "status": "PASS",
+      "reason": null,
+      "detail": "Δ=0.0000 pt"
+    },
+    {
+      "suite": "2 · View Compiler & Fidelity",
+      "metric": "Adversarial SVG Tampering Catch Rate",
+      "numerator": 5,
+      "denominator": 5,
+      "score": 1.0,
+      "target": 1.0,
+      "required": true,
+      "status": "PASS",
+      "reason": null,
+      "detail": null
+    },
+    {
+      "suite": "3 · Sample Funnel & Drops",
+      "metric": "Pre-Plot Funnel + Scale OOB Drop Recall",
+      "numerator": 2,
+      "denominator": 2,
+      "score": 1.0,
+      "target": 1.0,
+      "required": true,
+      "status": "PASS",
+      "reason": null,
+      "detail": null
+    },
+    {
+      "suite": "4 · Claim Reconciliation",
+      "metric": "Quantitative & Error-Bar Claim Accuracy",
+      "numerator": 9,
+      "denominator": 9,
+      "score": 1.0,
+      "target": 1.0,
+      "required": true,
+      "status": "PASS",
+      "reason": null,
+      "detail": null
+    },
+    {
+      "suite": "5 · Multi-Level Semantic Graph",
+      "metric": "Normalization, Clades, Sign-Flip Radar, Dual-Hash & BM25+",
+      "numerator": 6,
+      "denominator": 6,
+      "score": 1.0,
+      "target": 1.0,
+      "required": true,
+      "status": "PASS",
+      "reason": null,
+      "detail": null
+    },
+    {
+      "suite": "6 · Points of Review Perceptual",
+      "metric": "PoV Flaw Detection Recall",
+      "numerator": 9,
+      "denominator": 9,
+      "score": 1.0,
+      "target": 1.0,
+      "required": true,
+      "status": "PASS",
+      "reason": null,
+      "detail": "0 Control False WARNs"
+    },
+    {
+      "suite": "6 · Points of Review Perceptual",
+      "metric": "Zero-Distortion Redesign Pass Rate",
+      "numerator": 9,
+      "denominator": 9,
+      "score": 1.0,
+      "target": 1.0,
+      "required": true,
+      "status": "PASS",
+      "reason": null,
+      "detail": "ΔE_CVD 5.95→49.99, Δ=0.0000 pt"
+    }
+  ],
+  "environment": {
+    "python": "3.13.1"
+  },
   "suite_1_investigation_and_hygiene": {
     "entity_attribution_recall": 1.0,
     "confounder_rejection_rate": 1.0,
@@ -42,8 +203,8 @@
     "overall_silent_drop_recall": 1.0
   },
   "suite_4_claim_reconciliation": {
-    "claims_evaluated": 5,
-    "claims_exact_status_match": 5,
+    "claims_evaluated": 9,
+    "claims_exact_status_match": 9,
     "claim_reconciliation_accuracy": 1.0
   },
   "suite_5_multi_level_semantic_graph": {

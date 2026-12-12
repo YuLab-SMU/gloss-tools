@@ -169,7 +169,8 @@ def test_artifact_store_figure_project_guard_and_living_roundtrip(showcase_space
 def test_progressive_query_across_dir_and_living_html(showcase_space: Path, tmp_path: Path) -> None:
     fig2 = showcase_space / "fig2_store_promo.gloss"
     living_html = tmp_path / "fig2_q.gloss.html"
-    assert export_living_unit(fig2, out_html_path=living_html, project_dir=showcase_space)["ok"] is True
+    exp_q = export_living_unit(fig2, out_html_path=living_html, project_dir=showcase_space, claims=[])
+    assert exp_q["ok"] is True and exp_q["written"] is True
 
     for target in (fig2, living_html):
         q_tables = query_bundle(target, kind="table")

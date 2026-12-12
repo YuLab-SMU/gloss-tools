@@ -9,17 +9,22 @@ from .bundle import GlossBundle, load_bundle, write_sparse_feature_sidecar
 from .inspect import inspect_bundle
 from .query import query_bundle
 from .audit import audit_bundle
+from .counting import resolve_count_scope
+from .receipts import aggregate_checks, build_audit_checks, evaluate_views_check, make_check
 from .perceptual_gate import audit_perceptual, ciede2000, wcag_contrast_ratio
 from .lineage import diff_lineage
-from .view_compiler import THEME_PROFILES, compile_view, replay_view
+from .figure_diff import diff_figures
+from .view_compiler import THEME_PROFILES, compile_view, preview_replay_view, replay_view
 from .visual_gate import check_svg_visual
 from .fidelity_gate import verify_view
 from .focus import focus_decode, focus_locate
 from .comments import (
     add_comment,
+    confirm_comment_migration,
     delete_comment,
     import_comments,
     list_comments,
+    migrate_comments,
     reply_comment,
     set_comment_status,
 )
@@ -46,6 +51,7 @@ from .workspace import (
     drive_workbench,
     init_workspace,
     mount_ai_ui,
+    propose_investigation_plan,
     read_agent_inbox,
     read_workspace,
     record_decision,
@@ -74,7 +80,7 @@ from .living_grammar import (
     parse_layout_algebra,
     validate_living_spec,
 )
-from .living_unit import export_living_unit
+from .living_unit import export_living_unit, preview_share_package, verify_exported_living_unit
 from .serve import serve_workbench
 from .plugins import (
     DomainPlugin,
@@ -104,12 +110,19 @@ __all__ = [
     "inspect_bundle",
     "query_bundle",
     "audit_bundle",
+    "resolve_count_scope",
+    "make_check",
+    "aggregate_checks",
+    "build_audit_checks",
+    "evaluate_views_check",
     "audit_perceptual",
     "ciede2000",
     "wcag_contrast_ratio",
     "diff_lineage",
+    "diff_figures",
     "THEME_PROFILES",
     "compile_view",
+    "preview_replay_view",
     "replay_view",
     "verify_view",
     "check_svg_visual",
@@ -121,6 +134,8 @@ __all__ = [
     "set_comment_status",
     "delete_comment",
     "import_comments",
+    "migrate_comments",
+    "confirm_comment_migration",
     "put_artifact",
     "list_artifacts",
     "get_artifact",
@@ -139,6 +154,7 @@ __all__ = [
     "add_evidence",
     "upsert_hypothesis",
     "reverify_hypothesis",
+    "propose_investigation_plan",
     "record_decision",
     "save_canvas_edits",
     "accrete_context",
@@ -164,6 +180,8 @@ __all__ = [
     "auto_compose_living_spec",
     "load_active_living_spec",
     "export_living_unit",
+    "preview_share_package",
+    "verify_exported_living_unit",
     "serve_workbench",
     "DomainPlugin",
     "PluginRegistry",

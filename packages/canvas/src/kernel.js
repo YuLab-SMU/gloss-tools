@@ -19,6 +19,11 @@
   var state = {
     envelope: null,
     liveServer: false,
+    shareMode: "archive",      // "archive" | "review" | "public"
+    derivedPackage: false,
+    derivedManifest: null,
+    deliveryReceipt: null,
+    offlineEditedAfterVerify: false,
     activeProjectId: null,
     availableProjects: [],
     crystals: {},        // { figId: hydratedCrystal }
@@ -1548,8 +1553,16 @@
     var prevCrystals = state.crystals || {};
     state.envelope = env;
     state.liveServer = Boolean(env.live_server);
+    state.derivedPackage = Boolean(env.derived_package || env.format === "gloss-derived-review" || env.format === "gloss-derived-public");
+    state.shareMode = env.share_mode || (env.format === "gloss-derived-public" ? "public" : (state.derivedPackage ? "review" : "archive"));
+    state.derivedManifest = env.derived_manifest || null;
+    state.deliveryReceipt = env.delivery_receipt || null;
     if (!state._uiModeUserSet) {
-      state.uiMode = state.liveServer ? "edit" : "review";
+      state.uiMode = (state.liveServer && !state.derivedPackage) ? "edit" : "review";
+    }
+    if (!state._dockTabInitialized && !state.liveServer) {
+      // T09 Figure-first progressive disclosure: offline readers see the full figure first; clicking a mark opens evidence!
+      state.dockOpen = false;
     }
     state.activeProjectId = env.active_project_id || null;
     state.availableProjects = env.available_projects || [];

@@ -1,6 +1,8 @@
 # `gloss-tools` 分阶段演进路线图与产品地图（Roadmap）
 
-> **演进总纲**：坚持 **“核窄而硬、空间开放、主容器极简、载体原生融入 Agent 生态”**——先打穿确定性审计、语义保真呈现与认识论回炉验真闭环，再收敛为 **Gloss 对象空间 + 五大核心原语主容器 + 全栈 Agent 生态载体（CLI / MCP / Skills / Hooks）**，最终迈向跨语言科学图形开放生态。
+**近期目标**　让作者重跑一张图后，知道论文里哪些原句需要改、证据在哪里、已有批注与排版还能沿用多少。M3 的建议排期见[升级方案](upgrade-plan.md)，任务依赖和验证方法见[实施与验收手册](upgrade-acceptance.md)。
+
+M0–M2 记录各阶段交付时的状态。历史体积、工具与 Skills 数量仅代表当时版本。M3 以可复现实验和修回任务的完成情况为准。
 
 ---
 
@@ -10,10 +12,10 @@
 flowchart LR
   Core["Gloss 对象空间确定性内核\n(packages/engine)"]
 
-  Core --> S1["1. Agent 生态技术载体\nglt 统一 CLI · gloss-mcp (stdio/HTTP)\n6 套便携 SKILL.md · SessionStart Hook"]
+  Core --> S1["1. Agent 生态技术载体\nglt 统一 CLI · gloss-mcp (stdio/HTTP)\n便携 SKILL.md · SessionStart Hook"]
   Core --> S2["2. 极简五大原语主容器\n本地实时共创台 (glt open + SSE)\nMCP App (ui://gloss/canvas) · 本地拖入台"]
   Core --> S3["3. 自包含活研究单元\n离线可交互 <fig>.gloss.html\n完整封存Gloss 对象 + 视图 + 证据 + 持久化 artifacts"]
-  Core --> S4["4. 可信度护栏与实证评测\n4-Gate 统计对账 · Fidelity Gate 保真回执\nevals/ 四维公开受控基准"]
+  Core --> S4["4. 审计与评测\n统计对账 · 视图保真回执\n确定性回归 · 模型对照计划"]
 ```
 
 ---
@@ -52,11 +54,23 @@ flowchart LR
 
 ---
 
-## Milestone 3：后端瘦身收口、反模板标杆验证与公开基准（进行中）
+## Milestone 3 · 可信审计与论文修回（核心工程已落地，待人工试点与外部模型实测）
 
-- [x] 落地 3 套多引擎科研与商业标杆案例（`showcase/`）与 4 维公开受控实证评测（`evals/run_evals.py`）
-- [ ] **MCP 工具面与图谱模块进一步收敛**：评估合并 `project_graph` 与 `semantic_graph` 的重复入口，把特定领域启发式下放至可选扩展或 Skill
-- [ ] **“零模板 Agent 生长”跨领域双标杆评测**：使用两类截然不同的异构可视化（如多组学图 vs 临床/商业队列图），端到端验证同一极简主容器靠 Agent 动态生成并持久维护专属微件、打包离线 `.gloss.html` 的完整闭环
+现有 [showcase](../showcase/)、[evals](../evals/run_evals.py) 与 [benchmark_ablation.py](../evals/benchmark_ablation.py) 提供案例、确定性回归与五组对照评测底座。以下工作按依赖推进并附实测验收记录：
+
+- [x] **T01–T03** 修复分组实绘数，统一审计、导出与评测状态。
+  - **验收记录**：新增无 R 固定真值夹具与 CI（`.github/workflows/ci.yml`）；`resolve_count_scope` 统一分组实绘数口径（`fig2_store_promo.gloss` Promo=`24`、`v2`=`28` 均 `VERIFIED`）；统一五槽结构化回执与 `written` 分离（故意错声明导出返回 `FAIL` 且内嵌审计同为 `FAIL`）；无插件通用反馈保留 `WARN`，跨版收敛对持续越界实体（`S25`、`S26`）返回 `STALLED`；`evals/run_evals.py --r-free`（5/5）与完整版（12/12）均 `PASS`。
+- [x] **T04–T05** 明确单图边界，提供内容预览、审阅包和完整归档。
+  - **验收记录**：单图导出实测 `figures=1, indexed=0, graph=None`，压缩/未压缩导出与 Canvas 纯净模板二次导出均通过金丝雀零泄露校验；实现 `archive`/`review`/`public` 模式、`preview_share_package` 预览、导出后解包校验与 `archive` 源包 SHA-256 完整性校验；派生审阅包禁止被当作完整源包重新审计或升级为归档。
+- [x] **T06–T07** 交付 Figure Diff，逐句区分新增冲突、原有问题和核验缺口。
+  - **验收记录**：实现 `diff_figures` 只读引擎、`glt diff` CLI、`gloss_diff` MCP 工具（18 个门控工具）及更新后的 `gloss-audit-report` Skill；支持行序无关实体/数值对齐、等量替换与漏斗核查、Markdown/纯文本原句锚点指纹及 `MUST_UPDATE`/`PREEXISTING_ISSUE`/`STILL_HOLDS`/`NEEDS_REVIEW` 四类分级与覆盖缺口披露，默认零写入且重复运行结果一致。
+- [x] **T08–T09** 验证排版重放、批注继承、离线回传与公开分享。
+  - **验收记录**：`preview_replay_view`/`replay_view` 禁止静默沿用旧版 `authorized_gates` 并记录最大偏移与阈值；`migrate_comments`/`confirm_comment_migration` 实现源版本绑定、唯一语义键自动挂接、待确认队列（删除目标/多面板同名/缺版本/纯像素坐标/未确认谱系）及 `thread_id` 幂等去重；Canvas 升级为主图优先默认折叠、离线版本对比、待确认批注人工挂接与人类二次确认公开导出（Bun 32/32 单测通过）。
+- [ ] **T10–T11** 验证调查建议，完成人工修回试点和五组模型对照预实验。
+  - **已完成（工程与确定性底座）**：`workspace.py` 严格区分预约定反证（`refutes`）与弱证据（`insufficient_evidence`），新增 `propose_investigation_plan`（`glt work plan` / `gloss_work_ledger(action="propose_plan")`）输出同纳入条件对照组与单一可区分后续验证图建议，通过 S47–S50 三分支与独立新项目测试；`evals/benchmark_ablation.py` 完成 A–E 五组防泄露评测包构建、随机独立会话排程、结果评分器与人工试点节时门控计算器（`--self-test` 5/5 通过；全仓 Python 71/71 通过）。
+  - **待完成（外部实测）**：真实研究者跨组人工修回试点计时与 1024/1440 px 离线浏览器走查记录，以及冻结外部模型版本的 A–E 五组对照实验实跑数据。
+
+原定的图谱入口合并与跨领域微件生成专项评测保留为后续候选。先用试点记录判断它们能否降低修回成本。
 
 ---
 

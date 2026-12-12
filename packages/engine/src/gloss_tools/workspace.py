@@ -14,7 +14,7 @@ from .bundle import GlossBundle, load_bundle, parse_float, quantile_r7
 from .plugins import get_plugin_registry
 
 VALID_DOMAINS = {"local_field", "public_world", "in_silico_model"}
-VALID_VERDICTS = {"pending_check", "supports", "refutes", "unmeasured"}
+VALID_VERDICTS = {"pending_check", "supports", "refutes", "unmeasured", "insufficient_evidence"}
 VALID_DISPOSITIONS = {"accepted", "ruled_out", "parked", "spawn_verification"}
 
 
@@ -311,31 +311,100 @@ def _execute_deterministic_check(primary_bundle: GlossBundle, check_spec: dict[s
                 "verified_at": _now_utc(),
             }
         batches_in_focus = Counter((r.get(conf_col) or "").strip() for r in focus_rows)
-        susp_count = batches_in_focus.get(suspected_val, 0) if suspected_val else batches_in_focus.most_common(1)[0][1]
+        target_batch_val = suspected_val or batches_in_focus.most_common(1)[0][0]
+        susp_count = batches_in_focus.get(target_batch_val, 0)
         frac = susp_count / len(focus_rows)
 
+        non_matching_focus = [
+            {
+                "entity": (r.get(ent_col) or "").strip() if ent_col else "",
+                "column": conf_col,
+                "observed_value": (r.get(conf_col) or "").strip(),
+            }
+            for r in focus_rows
+            if (r.get(conf_col) or "").strip() != target_batch_val
+        ]
+
         peer_note = ""
-        if suspected_val and resp_col in cols:
+        peer_counterexample: dict[str, Any] | None = None
+        if target_batch_val and resp_col in cols:
             non_focus_in_batch = [
                 parse_float(r.get(resp_col))
                 for r in rows
-                if (r.get(conf_col) or "").strip() == suspected_val
+                if (r.get(conf_col) or "").strip() == target_batch_val
                 and (not ent_col or (r.get(ent_col) or "").strip() not in set(focus_ents))
             ]
             nf_vals = [v for v in non_focus_in_batch if v is not None]
             if nf_vals:
-                peer_note = f"; {len(nf_vals)} non-outlier peers in {conf_col}={suspected_val} have median {resp_col}={round(quantile_r7(sorted(nf_vals), 0.5), 3)}"
+                nf_med = round(quantile_r7(sorted(nf_vals), 0.5), 3)
+                peer_note = f"; {len(nf_vals)} non-outlier peers in {conf_col}={target_batch_val} have median {resp_col}={nf_med}"
+                peer_counterexample = {
+                    "kind": "non_outlier_peers_in_suspected_group",
+                    "confounder_column": conf_col,
+                    "suspected_value": target_batch_val,
+                    "n_peers": len(nf_vals),
+                    "outcome_column": resp_col,
+                    "peer_median": nf_med,
+                }
 
-        verdict = "supports" if frac >= 0.75 else "refutes"
-        return {
+        refute_cond = check_spec.get("refute_condition") if isinstance(check_spec.get("refute_condition"), dict) else {}
+        min_support_frac = float(check_spec.get("min_support_fraction", 0.75))
+        refute_max_frac = float(check_spec.get("refute_max_fraction", refute_cond.get("max_fraction", 0.50)))
+        if refute_max_frac >= min_support_frac:
+            refute_max_frac = max(0.0, min_support_frac - 0.01)
+
+        counterexamples: list[dict[str, Any]] = []
+        if non_matching_focus:
+            counterexamples.append(
+                {
+                    "kind": "focus_entities_outside_suspected_group",
+                    "count": len(non_matching_focus),
+                    "entities": non_matching_focus,
+                }
+            )
+        if peer_counterexample is not None:
+            counterexamples.append(peer_counterexample)
+
+        if frac >= min_support_frac:
+            verdict = "supports"
+            strength = "sufficient"
+            refutation_triggered = False
+            disclosure = None
+        elif frac <= refute_max_frac:
+            verdict = "refutes"
+            strength = "refuting"
+            refutation_triggered = True
+            disclosure = None
+        else:
+            verdict = "insufficient_evidence"
+            strength = "weak_insufficient"
+            refutation_triggered = False
+            disclosure = (
+                f"Match fraction {frac:.2f} is below support threshold ({min_support_frac:.2f}) "
+                f"but above pre-agreed refutation threshold ({refute_max_frac:.2f}); "
+                "disclosed as insufficient evidence rather than refutation."
+            )
+
+        out_chk: dict[str, Any] = {
             "check_id": check_spec.get("check_id", "CHK-1"),
             "target_scope": f"{tb.path.name}:{tid}",
+            "bound_capture_id": tb.capture_id,
             "method": method,
             "query_summary": f"Test whether {focus_ents} co-segregate with {conf_col}={suspected_val or '<single_batch>'}",
             "observed_result": f"Focus distribution across {conf_col}: {dict(batches_in_focus)} (match fraction={frac:.2f}{peer_note})",
             "verdict": verdict,
+            "evidence_strength": strength,
+            "refutation_triggered": refutation_triggered,
+            "support_criterion": f"match_fraction >= {min_support_frac:.2f}",
+            "refutation_criterion": f"match_fraction <= {refute_max_frac:.2f}",
+            "match_fraction": round(frac, 4),
+            "n_focus": len(focus_rows),
+            "counterexamples": counterexamples,
             "verified_at": _now_utc(),
         }
+        if disclosure:
+            out_chk["disclosure"] = disclosure
+        return out_chk
 
     # Case B: Heatmap matrix feature row comparison (`feature_row` across `focus_entities` columns vs rest)
     feature_row = check_spec.get("feature_row")
@@ -420,25 +489,91 @@ def _execute_deterministic_check(primary_bundle: GlossBundle, check_spec: dict[s
 
     expect_dir = str(check_spec.get("expect_direction") or "higher").lower()
     min_z = float(check_spec.get("min_abs_z", 1.2))
+    min_fc = float(check_spec.get("min_fold_change", 1.5))
+    max_fc = float(check_spec.get("max_fold_change", 0.67))
+
+    refute_cond = check_spec.get("refute_condition") if isinstance(check_spec.get("refute_condition"), dict) else {}
+    refute_opp_z = float(check_spec.get("refute_min_opposite_z", refute_cond.get("min_opposite_z", min_z)))
+    refute_max_abs_z_raw = check_spec.get("refute_max_abs_z", refute_cond.get("max_abs_z"))
+    refute_max_abs_z = float(refute_max_abs_z_raw) if refute_max_abs_z_raw is not None else None
 
     if expect_dir in ("higher", "up", "positive"):
-        passed = (diff_med > 0) and (z_diff >= min_z or (fc is not None and fc >= float(check_spec.get("min_fold_change", 1.5))))
+        passed = (diff_med > 0) and (z_diff >= min_z or (fc is not None and fc >= min_fc))
+        refuted_opposite = (diff_med < 0) and (-z_diff >= refute_opp_z or (fc is not None and fc <= max_fc))
+        support_criterion = f"diff_med > 0 and (z_diff >= {min_z:.2f} or fold_change >= {min_fc:.2f})"
+        refutation_criterion = f"opposite direction: diff_med < 0 and (-z_diff >= {refute_opp_z:.2f} or fold_change <= {max_fc:.2f})"
     elif expect_dir in ("lower", "down", "negative"):
-        passed = (diff_med < 0) and (-z_diff >= min_z or (fc is not None and fc <= float(check_spec.get("max_fold_change", 0.67))))
+        passed = (diff_med < 0) and (-z_diff >= min_z or (fc is not None and fc <= max_fc))
+        refuted_opposite = (diff_med > 0) and (z_diff >= refute_opp_z or (fc is not None and fc >= min_fc))
+        support_criterion = f"diff_med < 0 and (-z_diff >= {min_z:.2f} or fold_change <= {max_fc:.2f})"
+        refutation_criterion = f"opposite direction: diff_med > 0 and (z_diff >= {refute_opp_z:.2f} or fold_change >= {min_fc:.2f})"
     else:
         passed = abs(z_diff) >= min_z
+        refuted_opposite = False
+        support_criterion = f"|z_diff| >= {min_z:.2f}"
+        refutation_criterion = "explicit pre-agreed equivalence bound only"
 
-    verdict = "supports" if passed else "refutes"
+    refuted_null = (refute_max_abs_z is not None) and (abs(z_diff) <= refute_max_abs_z)
+    if refute_max_abs_z is not None:
+        refutation_criterion = f"{refutation_criterion} OR pre-agreed null bound |z_diff| <= {refute_max_abs_z:.2f}"
+
+    counterexamples: list[dict[str, Any]] = []
+    if passed:
+        verdict = "supports"
+        strength = "sufficient"
+        refutation_triggered = False
+        disclosure = None
+    elif refuted_opposite or refuted_null:
+        verdict = "refutes"
+        strength = "refuting"
+        refutation_triggered = True
+        disclosure = None
+        counterexamples.append(
+            {
+                "kind": "opposite_direction_effect" if refuted_opposite else "null_equivalence_bound_met",
+                "feature": feature_row,
+                "focus_median": round(f_med, 4),
+                "reference_median": round(r_med, 4),
+                "z_diff": round(z_diff, 4),
+                "fold_change": round(fc, 4) if fc is not None else None,
+            }
+        )
+    else:
+        verdict = "insufficient_evidence"
+        strength = "weak_insufficient"
+        refutation_triggered = False
+        disclosure = (
+            f"Observed signal for '{feature_row}' (z_diff={z_diff:.2f}, diff_med={diff_med:.3f}) "
+            f"did not reach support threshold ({support_criterion}) and did not trigger pre-agreed refutation "
+            f"({refutation_criterion}); disclosed as insufficient evidence rather than refutation."
+        )
+
     fc_str = f", fold_change={fc:.2f}x" if fc is not None else ""
-    return {
+    out_cmp: dict[str, Any] = {
         "check_id": check_spec.get("check_id", "CHK-1"),
         "target_scope": f"{tb.path.name}:{tid}",
+        "bound_capture_id": tb.capture_id,
         "method": method,
         "query_summary": f"Compare '{feature_row}' in focus {focus_ents} (n={len(fv)}) vs reference peers (n={len(rv)}), expecting {expect_dir}",
         "observed_result": f"Focus median={f_med:.3f} (mean={f_mean:.3f}) vs reference median={r_med:.3f} (mean={r_mean:.3f}, z_diff={z_diff:.2f}{fc_str})",
         "verdict": verdict,
+        "evidence_strength": strength,
+        "refutation_triggered": refutation_triggered,
+        "support_criterion": support_criterion,
+        "refutation_criterion": refutation_criterion,
+        "focus_median": round(f_med, 4),
+        "rest_median": round(r_med, 4),
+        "delta": round(diff_med, 4),
+        "z_diff": round(z_diff, 4),
+        "fold_change": round(fc, 4) if fc is not None else None,
+        "n_focus": len(fv),
+        "n_rest": len(rv),
+        "counterexamples": counterexamples,
         "verified_at": _now_utc(),
     }
+    if disclosure:
+        out_cmp["disclosure"] = disclosure
+    return out_cmp
 
 
 def upsert_hypothesis(
@@ -476,13 +611,14 @@ def upsert_hypothesis(
         verdicts = [c.get("verdict") for c in checks]
         if "refutes" in verdicts:
             status = "refutes"
-        elif all(v == "supports" for v in verdicts):
-            status = "supports"
         elif "supports" in verdicts:
             status = "supports"
+        elif "insufficient_evidence" in verdicts:
+            status = "insufficient_evidence"
         else:
             status = "unmeasured"
 
+    disclosures = [str(c.get("disclosure")) for c in checks if c.get("disclosure")]
     entry = {
         "hypothesis_id": hid,
         "focus_id": focus_id or (existing.get("focus_id") if existing else None),
@@ -492,11 +628,13 @@ def upsert_hypothesis(
         "reverification_checks": checks,
         "updated_at": _now_utc(),
     }
+    if disclosures:
+        entry["evidence_disclosure"] = disclosures[-1]
     items = [it for it in items if it.get("hypothesis_id") != hid] + [entry]
     doc["items"] = items
     _write_json(hyp_path, doc)
 
-    gate_status = "WARN" if status in ("pending_check", "unmeasured") else "PASS"
+    gate_status = "WARN" if status in ("pending_check", "unmeasured", "insufficient_evidence") else "PASS"
     return {"ok": True, "gate_status": gate_status, "hypothesis": entry, "work_dir": str(wdir)}
 
 
@@ -1035,3 +1173,410 @@ def save_canvas_edits(
         "path": str(out_p),
         "updated_at": payload["updated_at"],
     }
+
+
+def _infer_primary_entity_col(b: GlossBundle, table_id: str, cols: list[str]) -> str | None:
+    for ent in b.asset_map.get("entities") or []:
+        for bind in ent.get("bindings") or []:
+            if bind.get("table_id") == table_id and bind.get("column") in cols:
+                return str(bind["column"])
+    for c in cols:
+        if c not in ("_row_id", "_raw_row_id") and c.lower().endswith("_id"):
+            return c
+    return None
+
+
+def _infer_outcome_column(b: GlossBundle, cols: list[str], rows: list[dict[str, Any]], exclude: set[str]) -> str | None:
+    for layer in (b.asset_map.get("ir") or {}).get("layers") or []:
+        aes = layer.get("aes") or {}
+        for k in ("y", "x"):
+            v = str(aes.get(k) or "").strip()
+            if v in cols and v not in exclude:
+                return v
+    for c in cols:
+        if c in exclude or c.startswith("_"):
+            continue
+        vals = [parse_float(r.get(c)) for r in rows[:50]]
+        if sum(1 for v in vals if v is not None) >= max(3, len(vals) // 2):
+            return c
+    return None
+
+
+def _extract_candidate_var(cand: dict[str, Any]) -> str | None:
+    if cand.get("discriminating_variable"):
+        return str(cand["discriminating_variable"])
+    chk_spec = cand.get("check_spec") if isinstance(cand.get("check_spec"), dict) else {}
+    for k in ("feature_row", "metric_column", "confounder_column"):
+        if chk_spec.get(k):
+            return str(chk_spec[k])
+    for chk in cand.get("reverification_checks") or []:
+        obs = str(chk.get("observed_result") or "")
+        qsum = str(chk.get("query_summary") or "")
+        for pat_prefix in ("Metric '", "Feature '", "Confounder column '", "Compare '"):
+            if pat_prefix in obs:
+                return obs.split(pat_prefix, 1)[1].split("'", 1)[0]
+            if pat_prefix in qsum:
+                return qsum.split(pat_prefix, 1)[1].split("'", 1)[0]
+    return None
+
+
+def propose_investigation_plan(
+    bundle_or_path: GlossBundle | str | Path,
+    *,
+    focus_id: str | None = None,
+    focus_entities: list[str] | None = None,
+    candidate_explanations: list[dict[str, Any]] | None = None,
+    control_where: dict[str, Any] | None = None,
+    table_id: str | None = None,
+    layer_key: str | None = None,
+    work_dir: str | Path | None = None,
+    save: bool = False,
+) -> dict[str, Any]:
+    """Build a structured, denominator-grounded investigation plan and ONE discriminating follow-up figure.
+
+    Default is strictly read-only (`save=False`). Follows P2 epistemic hygiene:
+    1. Records focus entities and unified rendered/raw denominator via `resolve_count_scope`.
+    2. Proposes a matched control group under the exact same inclusion criteria.
+    3. Evaluates candidate explanations preserving `supports`, `refutes`, `insufficient_evidence`, and `unmeasured`
+       with explicit supporting evidence, counterexamples, and missing fields.
+    4. Recommends a single follow-up figure specifying required data, control comparison, and discriminating
+       outcomes that separate competing explanations and feed back into `glt diff`.
+    """
+    from .counting import resolve_count_scope
+
+    b = bundle_or_path if isinstance(bundle_or_path, GlossBundle) else load_bundle(bundle_or_path)
+    ws = read_workspace(b, work_dir=work_dir)
+    wdir = Path(work_dir).resolve() if work_dir else b.default_work_dir()
+
+    # 1. Resolve focus entities from explicit list or stored focus probe
+    resolved_focus_id = focus_id or ws.get("active_focus_id")
+    probe_record: dict[str, Any] | None = None
+    for fp in ws.get("focus") or []:
+        if resolved_focus_id and fp.get("focus_id") == resolved_focus_id:
+            probe_record = fp
+            break
+    if probe_record is None and (ws.get("focus") or []):
+        probe_record = (ws.get("focus") or [])[-1]
+        resolved_focus_id = probe_record.get("focus_id")
+
+    f_ents: list[str] = []
+    if focus_entities:
+        f_ents = [str(x).strip() for x in focus_entities if str(x).strip()]
+    elif probe_record is not None:
+        ents_map = probe_record.get("entities") or {}
+        for _, info in ents_map.items():
+            vals = info.get("values") if isinstance(info, dict) else (info if isinstance(info, list) else [])
+            if vals:
+                f_ents = [str(x).strip() for x in vals if str(x).strip()]
+                break
+
+    if not f_ents:
+        return {
+            "ok": False,
+            "gate_status": "FAIL",
+            "error_code": "MISSING_FOCUS_ENTITIES",
+            "summary": "No focus entities provided and no saved focus probe found in workspace.",
+            "retry_guidance": "Run focus_decode(..., save_focus_id='FOC-001') first or pass explicit focus_entities=[...].",
+        }
+
+    # 2. Resolve primary table & overall figure denominator
+    t_list = b.asset_map.get("tables") or []
+    tid = table_id or ("raw" if any(t.get("table_id") == "raw" for t in t_list) else (str(t_list[0]["table_id"]) if t_list else "raw"))
+    loaded = b.load_table(tid)
+    if not loaded:
+        return {
+            "ok": False,
+            "gate_status": "FAIL",
+            "error_code": "MISSING_PRIMARY_TABLE",
+            "summary": f"Primary table '{tid}' not available in bundle '{b.path.name}'.",
+        }
+    cols, rows = loaded
+    ent_col = _infer_primary_entity_col(b, tid, cols)
+
+    overall_raw_scope = resolve_count_scope(b, table_id=tid, where={}, scope="table", op="nrow")
+    overall_scope = resolve_count_scope(b, table_id=tid, where={}, scope="rendered", op="n_rendered", layer_key=layer_key, unit="rendered_marks")
+    if not overall_scope.get("verifiable"):
+        # Fall back cleanly when bundle has multiple layers and caller did not specify layer_key
+        first_layer = None
+        for lyr in (b.asset_map.get("ir") or {}).get("layers") or []:
+            if lyr.get("raw_table") == tid and lyr.get("semantic_key"):
+                first_layer = str(lyr["semantic_key"])
+                break
+        if first_layer:
+            overall_scope = resolve_count_scope(
+                b, table_id=tid, where={}, scope="rendered", op="n_rendered", layer_key=first_layer, unit="rendered_marks"
+            )
+
+    # 3. Infer matched control group under the exact same inclusion criteria
+    f_set = set(f_ents)
+    focus_rows = [r for r in rows if ent_col and (r.get(ent_col) or "").strip() in f_set]
+
+    inferred_where: dict[str, Any] = {}
+    if control_where is not None:
+        inferred_where = {str(k): str(v) for k, v in control_where.items()}
+    elif focus_rows:
+        for c in cols:
+            if c == ent_col or c.startswith("_"):
+                continue
+            f_vals = {(r.get(c) or "").strip() for r in focus_rows}
+            if len(f_vals) != 1:
+                continue
+            shared_val = next(iter(f_vals))
+            if not shared_val:
+                continue
+            # Require categorical/stratum column (not numeric continuous, and has >=2 distinct values in table)
+            all_vals = {(r.get(c) or "").strip() for r in rows if (r.get(c) or "").strip()}
+            if len(all_vals) < 2 or len(all_vals) > max(12, len(rows) // 3):
+                continue
+            if all(parse_float(v) is not None for v in all_vals):
+                continue
+            inferred_where[c] = shared_val
+
+    stratum_raw_scope = resolve_count_scope(b, table_id=tid, where=inferred_where, scope="table", op="nrow")
+    stratum_scope = resolve_count_scope(
+        b,
+        table_id=tid,
+        where=inferred_where,
+        scope="rendered",
+        op="n_rendered",
+        layer_key=overall_scope.get("layer_key") or layer_key,
+        unit="rendered_marks",
+    )
+
+    # Identify rendered vs excluded entity IDs in the matched stratum
+    stratum_rendered_row_ids = set(stratum_scope.get("matched_row_ids") or [])
+    stratum_excluded_row_ids = set(stratum_scope.get("excluded_row_ids") or [])
+    stratum_matching_rows = [
+        (int(r["_row_id"]) if str(r.get("_row_id", "")).isdigit() else i, (r.get(ent_col) or "").strip() if ent_col else f"row_{i}")
+        for i, r in enumerate(rows, start=1)
+        if all(str(r.get(k, "")).strip() == str(v).strip() for k, v in inferred_where.items())
+    ]
+
+    if stratum_rendered_row_ids:
+        rendered_stratum_ents = [ent for rid, ent in stratum_matching_rows if rid in stratum_rendered_row_ids and ent]
+        excluded_stratum_ents = [ent for rid, ent in stratum_matching_rows if rid in stratum_excluded_row_ids and ent]
+    else:
+        rendered_stratum_ents = [ent for _, ent in stratum_matching_rows if ent]
+        excluded_stratum_ents = []
+
+    control_entities = sorted({e for e in rendered_stratum_ents if e not in f_set})
+    focus_in_stratum = sorted({e for e in rendered_stratum_ents if e in f_set} or f_set)
+
+    fig_n_raw = overall_raw_scope.get("count") if overall_raw_scope.get("verifiable") else len(rows)
+    fig_n_ren = overall_scope.get("count") if overall_scope.get("verifiable") else None
+    str_n_raw = stratum_raw_scope.get("count") if stratum_raw_scope.get("verifiable") else len(stratum_matching_rows)
+    str_n_ren = stratum_scope.get("count") if stratum_scope.get("verifiable") else None
+
+    focus_denominator = {
+        "focus_id": resolved_focus_id,
+        "entity_column": ent_col,
+        "focus_entities": sorted(f_set),
+        "n_focus": len(f_set),
+        "table_id": tid,
+        "layer_key": overall_scope.get("layer_key"),
+        "figure_n_raw": fig_n_raw,
+        "figure_n_rendered": fig_n_ren,
+        "figure_n_excluded": (fig_n_raw - fig_n_ren) if (fig_n_raw is not None and fig_n_ren is not None) else None,
+        "figure_excluded_reasons": overall_scope.get("excluded_reasons") or {},
+        "stratum_n_raw": str_n_raw,
+        "stratum_n_rendered": str_n_ren,
+        "stratum_n_excluded": (str_n_raw - str_n_ren) if (str_n_raw is not None and str_n_ren is not None) else None,
+        "unit": overall_scope.get("unit", "rendered_marks"),
+    }
+
+    matched_control_group = {
+        "inclusion_criteria": inferred_where,
+        "same_stratum_as_focus": True,
+        "focus_entities": focus_in_stratum,
+        "n_focus": len(focus_in_stratum),
+        "control_entities": control_entities,
+        "n_control": len(control_entities),
+        "excluded_from_stratum": sorted(set(excluded_stratum_ents)),
+        "denominator_note": (
+            f"Matched {len(control_entities)} rendered control peers sharing inclusion criteria {inferred_where or 'ALL'}; "
+            f"{len(excluded_stratum_ents)} stratum entities were dropped from the rendered figure and excluded from the rendered denominator."
+        ),
+    }
+
+    # 4. Evaluate candidate explanations
+    raw_candidates = list(candidate_explanations) if candidate_explanations is not None else list(ws.get("hypotheses") or [])
+    candidate_evaluations: list[dict[str, Any]] = []
+    for idx, cand in enumerate(raw_candidates, start=1):
+        hid = str(cand.get("hypothesis_id") or f"CAND-{idx:02d}")
+        stmt = str(cand.get("statement") or cand.get("title") or hid)
+        checks = list(cand.get("reverification_checks") or [])
+        chk_spec = cand.get("check_spec") if isinstance(cand.get("check_spec"), dict) else None
+        if chk_spec is not None and not checks:
+            spec_with_focus = dict(chk_spec)
+            if not spec_with_focus.get("focus_entities"):
+                spec_with_focus["focus_entities"] = sorted(f_set)
+            if inferred_where and not spec_with_focus.get("reference_where") and spec_with_focus.get("method", "compare_groups") == "compare_groups":
+                spec_with_focus["reference_where"] = dict(inferred_where)
+            checks.append(_execute_deterministic_check(b, spec_with_focus))
+
+        if checks:
+            verdicts = [c.get("verdict") for c in checks]
+            if "refutes" in verdicts:
+                verdict = "refutes"
+            elif "supports" in verdicts:
+                verdict = "supports"
+            elif "insufficient_evidence" in verdicts:
+                verdict = "insufficient_evidence"
+            else:
+                verdict = "unmeasured"
+        else:
+            verdict = str(cand.get("reverification_status") or "pending_check")
+
+        supporting_ev = list(cand.get("supporting_evidence_ids") or [])
+        supporting_obs = [str(c.get("observed_result")) for c in checks if c.get("verdict") == "supports" and c.get("observed_result")]
+        counterexamples: list[Any] = []
+        for c in checks:
+            if c.get("counterexamples"):
+                counterexamples.extend(c["counterexamples"])
+            elif c.get("verdict") == "refutes" and c.get("observed_result"):
+                counterexamples.append({"kind": "refuting_check", "detail": str(c["observed_result"])})
+
+        missing_fields: list[str] = list(cand.get("missing_fields") or [])
+        for c in checks:
+            if c.get("verdict") == "unmeasured":
+                v_name = _extract_candidate_var({"check_spec": chk_spec, "reverification_checks": [c]})
+                if v_name and v_name not in missing_fields:
+                    missing_fields.append(v_name)
+
+        disclosures = [str(c.get("disclosure")) for c in checks if c.get("disclosure")]
+        disc_var = _extract_candidate_var({"discriminating_variable": cand.get("discriminating_variable"), "check_spec": chk_spec, "reverification_checks": checks})
+
+        candidate_evaluations.append(
+            {
+                "hypothesis_id": hid,
+                "statement": stmt,
+                "verdict": verdict,
+                "discriminating_variable": disc_var,
+                "supporting_evidence": {
+                    "evidence_ids": supporting_ev,
+                    "observations": supporting_obs,
+                },
+                "counterexamples": counterexamples,
+                "missing_fields": missing_fields,
+                "insufficient_evidence_disclosure": disclosures[-1] if disclosures else None,
+                "checks": checks,
+            }
+        )
+
+    # 5. Select competing candidates and build ONE discriminating follow-up figure
+    non_refuted = [c for c in candidate_evaluations if c["verdict"] != "refutes"]
+    refuted = [c for c in candidate_evaluations if c["verdict"] == "refutes"]
+    priority_order = {"supports": 0, "insufficient_evidence": 1, "pending_check": 2, "unmeasured": 3}
+    non_refuted_sorted = sorted(non_refuted, key=lambda c: (priority_order.get(c["verdict"], 9), c["hypothesis_id"]))
+
+    if len(non_refuted_sorted) >= 2:
+        focus_pair = non_refuted_sorted[:2]
+    elif len(non_refuted_sorted) == 1:
+        focus_pair = non_refuted_sorted + (refuted[:1] if refuted else [])
+    else:
+        focus_pair = candidate_evaluations[:2]
+
+    outcome_col = _infer_outcome_column(b, cols, rows, exclude={ent_col or ""} | set(inferred_where.keys())) or "outcome_metric"
+    var_primary = (focus_pair[0].get("discriminating_variable") if focus_pair else None) or "primary_mechanism_var"
+    var_secondary = (focus_pair[1].get("discriminating_variable") if len(focus_pair) >= 2 else None) or (
+        next(iter(inferred_where.keys()), None) or "secondary_competing_var"
+    )
+    if var_secondary == var_primary:
+        var_secondary = "matched_stratum"
+
+    all_missing_to_collect = sorted(
+        {mf for c in focus_pair for mf in (c.get("missing_fields") or []) if mf}
+    )
+    existing_tables_needed = sorted(
+        {
+            str(chk.get("target_scope")).split(":", 1)[0]
+            for c in focus_pair
+            for chk in (c.get("checks") or [])
+            if chk.get("target_scope")
+        }
+        | {b.path.name}
+    )
+
+    decision_matrix: list[dict[str, Any]] = []
+    for c in focus_pair:
+        cvar = c.get("discriminating_variable") or "candidate_variable"
+        decision_matrix.append(
+            {
+                "hypothesis_id": c["hypothesis_id"],
+                "current_verdict": c["verdict"],
+                "discriminating_variable": cvar,
+                "outcome_confirming": (
+                    f"Within the matched stratum ({inferred_where or 'all rendered entities'}), {cvar} cleanly separates "
+                    f"focus entities ({len(focus_in_stratum)}) from matched controls ({len(control_entities)}) on '{outcome_col}' "
+                    f"even after stratifying by '{var_secondary if cvar == var_primary else var_primary}'."
+                ),
+                "outcome_refuting": (
+                    f"Focus entities and matched controls show no separation or opposite-direction trend along '{cvar}' "
+                    f"once stratified by '{var_secondary if cvar == var_primary else var_primary}' (or counterexample controls share the same '{cvar}' level without the anomaly)."
+                ),
+                "outcome_inconclusive": (
+                    f"Effect along '{cvar}' remains weak/overlapping below pre-agreed threshold or sample coverage in any stratum cell is too small (must remain insufficient_evidence)."
+                ),
+            }
+        )
+
+    disc_ids = [c["hypothesis_id"] for c in focus_pair]
+    followup_title = (
+        f"Discriminating Follow-Up: {outcome_col} Stratified by {var_primary} vs {var_secondary}"
+        if len(focus_pair) >= 2
+        else f"Verification Follow-Up: {outcome_col} vs {var_primary} (Matched Controls)"
+    )
+
+    recommended_followup_figure = {
+        "title": followup_title,
+        "discriminates_between": disc_ids,
+        "already_ruled_out": [c["hypothesis_id"] for c in refuted],
+        "plot_design": {
+            "x": var_primary,
+            "y": outcome_col,
+            "stratify_by": var_secondary,
+            "highlight_groups": ["focus_entities", "matched_controls"],
+            "geom_suggestion": "stratified scatter/strip plot with matched-control reference distribution (do not clip OOB points)",
+        },
+        "required_data": {
+            "existing_bundles": existing_tables_needed,
+            "entity_key": ent_col,
+            "measured_variables": [v for v in [outcome_col, var_primary, var_secondary] if v not in all_missing_to_collect],
+            "missing_fields_to_collect": all_missing_to_collect,
+        },
+        "control_comparison": {
+            "inclusion_criteria": inferred_where,
+            "focus_n": len(focus_in_stratum),
+            "control_n": len(control_entities),
+            "focus_entities": focus_in_stratum,
+            "control_entities_sample": control_entities[:12],
+            "excluded_from_rendered": sorted(set(excluded_stratum_ents)),
+        },
+        "decision_matrix": decision_matrix,
+        "reentry_workflow": (
+            f"Capture the new follow-up figure with parent={b.capture_id} and run: "
+            f"glt diff {b.path.name} <followup.gloss> --claims <claims.json>"
+        ),
+    }
+
+    out: dict[str, Any] = {
+        "ok": True,
+        "gate_status": "WARN" if (all_missing_to_collect or any(c["verdict"] in ("insufficient_evidence", "unmeasured", "pending_check") for c in candidate_evaluations)) else "PASS",
+        "written": False,
+        "source_bundle": str(b.path),
+        "capture_id": b.capture_id,
+        "focus_denominator": focus_denominator,
+        "matched_control_group": matched_control_group,
+        "candidate_evaluations": candidate_evaluations,
+        "recommended_followup_figure": recommended_followup_figure,
+        "generated_at": _now_utc(),
+    }
+
+    if save:
+        init_workspace(b, work_dir=wdir)
+        plan_path = wdir / "investigation_plan.json"
+        _write_json(plan_path, out)
+        out["written"] = True
+        out["saved_path"] = str(plan_path)
+
+    return out

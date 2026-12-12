@@ -27,6 +27,7 @@ from gloss_tools import (
     delete_artifact,
     delete_comment,
     detect_capabilities,
+    diff_figures,
     drive_workbench,
     evaluate_convergence,
     export_living_unit,
@@ -43,6 +44,7 @@ from gloss_tools import (
     list_skills,
     lookup_project_entities,
     mount_ai_ui,
+    propose_investigation_plan,
     put_artifact,
     query_bundle,
     read_agent_inbox,
@@ -191,6 +193,29 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "gloss_diff",
+        "title": "Figure Diff & Manuscript Revision Checklist",
+        "description": (
+            "Read-only comparison of an old vs new .gloss crystal (entities, value deltas, drops, scales/units, duplicate layer keys) "
+            "with dual-version claim verification and Markdown/text manuscript sentence anchoring, returning an actionable revision checklist "
+            "(MUST_UPDATE, PREEXISTING_ISSUE, STILL_HOLDS, NEEDS_REVIEW) plus coverage gaps. Default save=false performs zero disk writes."
+        ),
+        "annotations": _READ_ONLY_ANNOTATIONS,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "old_bundle": {"type": "string", "description": "Path to previous version .gloss bundle."},
+                "new_bundle": {"type": "string", "description": "Path to updated version .gloss bundle."},
+                "claims": {"type": "array", "items": {"type": "object"}, "description": "Optional structured manuscript claims with anchor and layer_key."},
+                "manuscript": {"type": "string", "description": "Optional Markdown or plain-text manuscript path for sentence anchoring."},
+                "manuscript_files": {"type": "array", "items": {"type": "string"}, "description": "Optional list of manuscript file paths."},
+                "save": {"type": "boolean", "default": False, "description": "Persist diff receipt to <new>.gloss.work/revisions/ (default false = zero-write)."},
+                "revision_id": {"type": "string"},
+            },
+            "required": ["old_bundle", "new_bundle"],
+        },
+    },
+    {
         "name": "gloss_compile_view",
         "title": "Compile Constraint-Safe Presentation View",
         "description": "Compile a constraint-safe publication/presentation view into .gloss.view with automatic mathematical fidelity gating.",
@@ -220,6 +245,8 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 "target_bundle": {"type": "string"},
                 "view_id": {"type": "string"},
                 "out_dir": {"type": "string"},
+                "authorize_gates": {"type": "array", "items": {"type": "string"}, "description": "Fresh gate authorizations explicitly approved for target_bundle."},
+                "preview_only": {"type": "boolean", "default": False, "description": "Preview editable vs gated op match without rendering."},
             },
             "required": ["spec_path", "target_bundle"],
         },
@@ -323,16 +350,17 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     {
         "name": "gloss_work_ledger",
         "title": "Read or Update Four-Tier Epistemic Sidecar",
-        "description": "Read or update the four-tier epistemic sidecar (.gloss.work/): anchored evidence, data-reverified hypotheses (supports/refutes/unmeasured), and human decisions.",
+        "description": "Read or update the four-tier epistemic sidecar (.gloss.work/): anchored evidence, data-reverified hypotheses (supports/refutes/insufficient_evidence/unmeasured), discriminating follow-up investigation plans (propose_plan), and human decisions.",
         "annotations": _MUTATING_SAFE_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["init", "read", "add_evidence", "upsert_hypothesis", "reverify_hypothesis", "record_decision"],
+                    "enum": ["init", "read", "add_evidence", "upsert_hypothesis", "reverify_hypothesis", "propose_plan", "record_decision"],
                 },
                 "bundle_path": {"type": "string"},
+                "work_dir": {"type": "string"},
                 "domain": {"type": "string", "enum": ["local_field", "public_world", "in_silico_model"]},
                 "category": {"type": "string"},
                 "title": {"type": "string"},
@@ -342,6 +370,10 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 "metadata": {"type": "object", "description": "Optional structured provenance (e.g. model_id, smiles, dose_um, compute_backend for in_silico_model)."},
                 "hypothesis_id": {"type": "string"},
                 "focus_id": {"type": "string"},
+                "focus_entities": {"type": "array", "items": {"type": "string"}},
+                "candidate_explanations": {"type": "array", "items": {"type": "object"}},
+                "control_where": {"type": "object"},
+                "save": {"type": "boolean", "default": False},
                 "statement": {"type": "string"},
                 "supporting_evidence_ids": {"type": "array", "items": {"type": "string"}},
                 "check_spec": {"type": "object"},
@@ -366,6 +398,14 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 "bundle_path": {"type": "string"},
                 "out_html_path": {"type": "string"},
                 "project_dir": {"type": "string"},
+                "work_dir": {"type": "string"},
+                "claims": {"type": "array", "items": {"type": "object"}},
+                "single_figure": {"type": "boolean", "default": False},
+                "share_mode": {"type": "string", "enum": ["archive", "review", "public"], "description": "Sharing boundary policy: archive (internal full), review (allowlisted collaborator), public (confirmed showcase)."},
+                "preview_only": {"type": "boolean", "default": False, "description": "Preview included figures, files, columns, comments, evidence & visible labels without writing."},
+                "allow_public": {"type": "boolean", "default": False, "description": "Confirm human review before exporting share_mode='public'."},
+                "include_comments": {"type": "boolean", "default": False},
+                "include_evidence": {"type": "boolean", "default": False},
                 "surface": {"type": "string", "enum": ["workspace", "workbench", "manuscript-plate", "scrolly-story", "figure-graph"], "description": "Optional default presentation surface ('workspace' opens the composable Split+Tabs layout canvas)."},
             },
             "required": ["bundle_path"],
@@ -744,6 +784,16 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
                 include_perceptual=bool(args.get("include_perceptual", False)),
                 derived_svg_path=args.get("derived_svg_path"),
             )
+        elif name == "gloss_diff":
+            payload = diff_figures(
+                args["old_bundle"],
+                args["new_bundle"],
+                claims=args.get("claims"),
+                manuscript=args.get("manuscript"),
+                manuscript_files=args.get("manuscript_files"),
+                save=bool(args.get("save", False)),
+                revision_id=args.get("revision_id"),
+            )
         elif name == "gloss_compile_view":
             payload = compile_view(
                 args["bundle_path"],
@@ -759,6 +809,8 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
                 target_bundle=args["target_bundle"],
                 view_id=args.get("view_id"),
                 out_dir=args.get("out_dir"),
+                authorize_gates=args.get("authorize_gates"),
+                preview_only=bool(args.get("preview_only", False)),
             )
         elif name == "gloss_verify_view":
             payload = verify_view(
@@ -831,7 +883,17 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
                     hypothesis_id=args.get("hypothesis_id"),
                 )
             elif act == "reverify_hypothesis":
-                payload = reverify_hypothesis(bp, hypothesis_id=args["hypothesis_id"], check_spec=args["check_spec"])
+                payload = reverify_hypothesis(bp, hypothesis_id=args["hypothesis_id"], check_spec=args["check_spec"], work_dir=args.get("work_dir"))
+            elif act == "propose_plan":
+                payload = propose_investigation_plan(
+                    bp,
+                    focus_id=args.get("focus_id"),
+                    focus_entities=args.get("focus_entities"),
+                    candidate_explanations=args.get("candidate_explanations"),
+                    control_where=args.get("control_where"),
+                    work_dir=args.get("work_dir"),
+                    save=bool(args.get("save", False)),
+                )
             elif act == "record_decision":
                 payload = record_decision(
                     bp,
@@ -847,8 +909,16 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
             payload = export_living_unit(
                 args["bundle_path"],
                 out_html_path=args.get("out_html_path"),
+                work_dir=args.get("work_dir"),
                 project_dir=args.get("project_dir"),
+                claims=args.get("claims"),
+                include_project_crystals=not bool(args.get("single_figure", False)),
                 surface=args.get("surface"),
+                share_mode=args.get("share_mode"),
+                preview_only=bool(args.get("preview_only", False)),
+                allow_public=bool(args.get("allow_public", False)),
+                include_comments=bool(args.get("include_comments", False)),
+                include_evidence=bool(args.get("include_evidence", False)),
             )
             meta = {"ui": {"resourceUri": CANVAS_RESOURCE_URI}}
         elif name == "gloss_accrete_context":

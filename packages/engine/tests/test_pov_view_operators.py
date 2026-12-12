@@ -202,8 +202,8 @@ def test_phase3_living_grammar_pov_primitives_and_living_unit_embedding(tmp_path
 
     # 4. Exported .gloss.html bundles compact perceptual_audit + updated Canvas microkernel packs
     out_html = tmp_path / "fig2_pov.gloss.html"
-    exp = export_living_unit(fig2, out_html_path=out_html, include_project_crystals=False, compress=False)
-    assert exp["ok"] is True
+    exp = export_living_unit(fig2, out_html_path=out_html, work_dir=tmp_path / "clean.work", include_project_crystals=False, compress=False)
+    assert exp["ok"] is True and exp["written"] is True
     html_txt = out_html.read_text(encoding="utf-8")
     assert '"perceptual_audit"' in html_txt
     assert "pack-matrix-2d:parallel-profile" in html_txt

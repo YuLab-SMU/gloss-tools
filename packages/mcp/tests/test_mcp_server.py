@@ -58,12 +58,13 @@ def test_jsonrpc_initialize_tools_prompts_and_resources() -> None:
     assert list_resp is not None
     tools = list_resp["result"]["tools"]
     tool_names = {t["name"] for t in tools}
-    assert len(TOOLS_MANIFEST) == 17
+    assert len(TOOLS_MANIFEST) == 18
     assert tool_names == {
         "gloss_inspect",
         "gloss_query",
         "gloss_artifact",
         "gloss_audit",
+        "gloss_diff",
         "gloss_compile_view",
         "gloss_replay_view",
         "gloss_verify_view",
@@ -85,7 +86,7 @@ def test_jsonrpc_initialize_tools_prompts_and_resources() -> None:
         assert isinstance(t.get("annotations"), dict), f"Missing annotations on {t['name']}"
         strict = to_openai_strict_schema(t)
         assert strict["additionalProperties"] is False
-    for ro_name in ("gloss_inspect", "gloss_query", "gloss_audit", "gloss_verify_view", "gloss_graph_read"):
+    for ro_name in ("gloss_inspect", "gloss_query", "gloss_audit", "gloss_diff", "gloss_verify_view", "gloss_graph_read"):
         t = next(x for x in tools if x["name"] == ro_name)
         assert t["annotations"]["readOnlyHint"] is True
 
@@ -260,10 +261,24 @@ def test_mcp_gated_tool_calls_query_and_artifacts(showcase_dir: Path, tmp_path: 
         "gloss_open_canvas",
         {"bundle_path": fig2, "out_html_path": str(out_html), "project_dir": str(showcase_dir)},
     )
-    assert r_canv["isError"] is False
+    # showcase fig2.work/claims.json contains intentional claim mismatches -> MCP flags isError=True while preserving diagnostic HTML!
+    assert r_canv["isError"] is True
+    assert r_canv["structuredContent"]["written"] is True
+    assert r_canv["structuredContent"]["gate_status"] == "FAIL"
+    assert r_canv["structuredContent"]["checks"]["claims"]["status"] == "FAIL"
     assert r_canv["_meta"]["ui"]["resourceUri"] == CANVAS_RESOURCE_URI
     assert "mcp-store-lens" in r_canv["structuredContent"]["embedded_artifacts"]
     assert out_html.is_file()
+
+    # Exporting with clean claims=[] succeeds with isError=False
+    out_html_clean = tmp_path / "mcp_canvas_clean.gloss.html"
+    r_canv_ok = call_mcp_tool(
+        "gloss_open_canvas",
+        {"bundle_path": fig2, "out_html_path": str(out_html_clean), "project_dir": str(showcase_dir), "claims": []},
+    )
+    assert r_canv_ok["isError"] is False
+    assert r_canv_ok["structuredContent"]["written"] is True
+    assert r_canv_ok["structuredContent"]["checks"]["claims"]["status"] == "NOT_RUN"
 
     # Test Agent context accretion & live workbench driving via MCP
     r_acc = call_mcp_tool(

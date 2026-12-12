@@ -62,6 +62,7 @@
    * ------------------------------------------------------------------------- */
   var GLOSS_VIEW_CATALOG = [
     { type: "figure",    label: "图表画布",   sub: "交互矢量图与坐标核验", icon: "prism" },
+    { type: "diff",      label: "版本差异",   sub: "新旧图实体变动与修订", icon: "gitBranch" },
     { type: "graph",     label: "跨图关系图", sub: "拓扑演化、共享与反转", icon: "gitBranch" },
     { type: "table",     label: "原始数据表", sub: "全文检索与反向定位",   icon: "table" },
     { type: "inspector", label: "数据检视",   sub: "选中真相、阈值与对比", icon: "sliders" },
@@ -548,6 +549,13 @@
     renderCommentsTab(scroll);
   }
 
+  function _renderDiffPrimitive(view, groupId, toolbarEl, bodyEl) {
+    var scroll = document.createElement("div");
+    scroll.className = "ws-view-scroll";
+    bodyEl.appendChild(scroll);
+    renderDiffTab(scroll);
+  }
+
   function _renderSourcePrimitive(view, groupId, toolbarEl, bodyEl) {
     var crys = _resolveViewCrystal(view);
     if (!crys || !crys.sources || !crys.sources.length) {
@@ -757,6 +765,7 @@
     if (!view) return;
     try {
       if (view.type === "figure") _renderFigurePrimitive(view, groupId, toolbarEl, bodyEl);
+      else if (view.type === "diff") _renderDiffPrimitive(view, groupId, toolbarEl, bodyEl);
       else if (view.type === "graph") _renderGraphPrimitiveInPane(view, groupId, toolbarEl, bodyEl);
       else if (view.type === "table") _renderTablePrimitive(view, groupId, toolbarEl, bodyEl);
       else if (view.type === "inspector") _renderInspectorPrimitive(view, groupId, toolbarEl, bodyEl);
@@ -789,9 +798,9 @@
   /* Build the categorized "+ Add Element" menu for any pane (or split action) */
   function _populateAddElementMenu(menuEl, closeFn, onChooseSpec) {
     var html = '<div class="ws-menu-sec">基础视图元素</div>';
-    var baseTypes = ["graph", "table", "inspector", "epistemic", "comments", "source", "legend", "story"];
+    var baseTypes = ["diff", "graph", "table", "inspector", "epistemic", "comments", "source", "legend", "story"];
     baseTypes.forEach(function (t) {
-      if (t === "graph" && state.figureOrder.length < 2) return;
+      if ((t === "graph" || t === "diff") && state.figureOrder.length < 2) return;
       var m = _getViewCatalogMeta(t);
       html += '<button class="ws-menu-item" data-add-type="' + t + '" type="button">' +
         ico(m.icon, "sm") +

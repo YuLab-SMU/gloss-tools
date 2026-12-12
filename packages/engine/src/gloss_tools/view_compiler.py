@@ -2039,6 +2039,7 @@ def compile_view(
     return {
         "ok": True,
         "gate_status": gate_status,
+        "written": True,
         "view_id": vid,
         "profile": profile,
         "spec_path": str(spec_path),
@@ -2046,8 +2047,87 @@ def compile_view(
         "receipt_path": str(receipt_out_path),
         "applied_operations": applied_log,
         "warnings": warnings,
+        "tol_pt": tol_pt,
         "max_affine_residual_pt": final_receipt["max_affine_residual_pt"],
         "checked_primitives": final_receipt["checked_primitives"],
+        "verification": {
+            "ok": final_receipt["ok"],
+            "gate_status": final_receipt["gate_status"],
+            "max_affine_residual_pt": final_receipt["max_affine_residual_pt"],
+            "tol_pt": tol_pt,
+        },
+    }
+
+
+def preview_replay_view(
+    spec_or_path: dict[str, Any] | str | Path,
+    target_bundle: GlossBundle | str | Path,
+    *,
+    authorize_gates: list[str] | None = None,
+) -> dict[str, Any]:
+    """Preview how a saved `.gloss.view` spec matches a target `.gloss` bundle before replaying (T08 / D3)."""
+    spec_doc = (
+        json.loads(Path(spec_or_path).read_text(encoding="utf-8"))
+        if isinstance(spec_or_path, (str, Path))
+        else dict(spec_or_path)
+    )
+    b = target_bundle if isinstance(target_bundle, GlossBundle) else load_bundle(target_bundle)
+    src_cap = spec_doc.get("source_capture_id")
+    same_capture = bool(src_cap and src_cap == b.capture_id)
+    confirmed_child = bool(src_cap and b.parent_capture_id == src_cap)
+
+    profile = spec_doc.get("profile")
+    raw_ops: list[dict[str, Any]] = []
+    if profile and profile in THEME_PROFILES:
+        raw_ops.extend(copy.deepcopy(THEME_PROFILES[profile]["operations"]))
+    raw_ops.extend(copy.deepcopy(spec_doc.get("operations") or []))
+
+    # Fresh authorization required whenever target capture differs from source capture!
+    old_auth = list(spec_doc.get("authorized_gates") or [])
+    fresh_auth = set(authorize_gates or [])
+    effective_auth = (set(old_auth) | fresh_auth) if same_capture else fresh_auth
+    stripped_old_auth = [] if same_capture else [g for g in old_auth if g not in fresh_auth]
+
+    editable_ops: list[dict[str, Any]] = []
+    gated_ops: list[dict[str, Any]] = []
+    blocked_gated_ops: list[dict[str, Any]] = []
+
+    sg = SemanticSceneGraph.from_bundle(b)
+    entity_matches: list[dict[str, Any]] = []
+
+    for op in raw_ops:
+        kind = str(op.get("op") or op.get("kind") or "")
+        if kind in GATED_OP_MAP:
+            req_gate = GATED_OP_MAP[kind]
+            is_auth = req_gate in effective_auth
+            rec = {"op": kind, "required_gate": req_gate, "authorized_for_target": is_auth}
+            gated_ops.append(rec)
+            if not is_auth:
+                blocked_gated_ops.append(rec)
+        else:
+            editable_ops.append({"op": kind})
+
+        ents = op.get("entities")
+        if isinstance(ents, list) and ents:
+            anchors = sg.resolve_entity_anchors([str(e) for e in ents])
+            found = sorted({str(a.get("entity")) for a in anchors})
+            missing = sorted(set(str(e) for e in ents) - set(found))
+            entity_matches.append({"op": kind, "matched_entities": found, "missing_entities": missing})
+
+    return {
+        "ok": len(blocked_gated_ops) == 0,
+        "gate_status": "FAIL" if blocked_gated_ops else ("WARN" if (not same_capture and not confirmed_child) else "PASS"),
+        "written": False,
+        "preview_only": True,
+        "source_capture_id": src_cap,
+        "target_capture_id": b.capture_id,
+        "lineage_match": "SAME_CAPTURE" if same_capture else ("CONFIRMED_CHILD" if confirmed_child else "UNCONFIRMED_TARGET"),
+        "profile": profile,
+        "editable_ops": editable_ops,
+        "gated_ops": gated_ops,
+        "blocked_gated_ops": blocked_gated_ops,
+        "stripped_stale_authorized_gates": stripped_old_auth,
+        "entity_matches": entity_matches,
     }
 
 
@@ -2056,21 +2136,70 @@ def replay_view(
     target_bundle: GlossBundle | str | Path,
     out_dir: str | Path | None = None,
     view_id: str | None = None,
+    *,
+    authorize_gates: list[str] | None = None,
+    preview_only: bool = False,
+    tol_pt: float = 0.05,
 ) -> dict[str, Any]:
-    """Replay a declarative `.gloss.view/specs/*.json` onto an updated `.gloss/` crystal."""
+    """Safely replay a `.gloss.view/specs/*.json` onto an updated `.gloss/` crystal (T08 / §5 / D3).
+
+    - Automatically carries only `editable` operations.
+    - NEVER silently carries over old `authorized_gates` across different captures; gated ops
+      require explicit fresh `authorize_gates` for the new target bundle.
+    - Re-verifies mathematical fidelity after render and preserves any prior valid view on failure.
+    """
     spec_doc = (
         json.loads(Path(spec_or_path).read_text(encoding="utf-8"))
         if isinstance(spec_or_path, (str, Path))
         else dict(spec_or_path)
     )
+    b = target_bundle if isinstance(target_bundle, GlossBundle) else load_bundle(target_bundle)
+    prev = preview_replay_view(spec_doc, b, authorize_gates=authorize_gates)
+    if preview_only:
+        return prev
+
     vid = view_id or str(spec_doc.get("view_id") or "replayed-view")
+    if prev["blocked_gated_ops"]:
+        req_gates = sorted({x["required_gate"] for x in prev["blocked_gated_ops"]})
+        return {
+            "ok": False,
+            "gate_status": "FAIL",
+            "written": False,
+            "error_code": "CONTRACT_GATED_UNAUTHORIZED_ON_REPLAY",
+            "view_id": vid,
+            "replayed_from_capture_id": spec_doc.get("source_capture_id"),
+            "target_capture_id": b.capture_id,
+            "stripped_stale_authorized_gates": prev["stripped_stale_authorized_gates"],
+            "blocked_gated_ops": prev["blocked_gated_ops"],
+            "preview": prev,
+            "summary": (
+                f"Refused to silently carry over gated authorization(s) {req_gates} onto updated figure "
+                f"({b.capture_id[:20]}…); fresh authorization is required."
+            ),
+            "retry_guidance": (
+                f"Inspect preview and re-run with explicit authorize_gates={req_gates} after human approval for the new figure."
+            ),
+        }
+
+    src_cap = spec_doc.get("source_capture_id")
+    same_capture = bool(src_cap and src_cap == b.capture_id)
+    eff_auth = (
+        list(set(spec_doc.get("authorized_gates") or []) | set(authorize_gates or []))
+        if same_capture
+        else list(authorize_gates or [])
+    )
+
     res = compile_view(
-        bundle_or_path=target_bundle,
+        bundle_or_path=b,
         view_id=vid,
         profile=spec_doc.get("profile"),
         operations=spec_doc.get("operations") or [],
         out_dir=out_dir,
-        authorize_gates=spec_doc.get("authorized_gates") or [],
+        authorize_gates=eff_auth,
+        tol_pt=tol_pt,
     )
-    res["replayed_from_capture_id"] = spec_doc.get("source_capture_id")
+    res["replayed_from_capture_id"] = src_cap
+    res["target_capture_id"] = b.capture_id
+    res["stripped_stale_authorized_gates"] = prev["stripped_stale_authorized_gates"]
+    res["preview"] = prev
     return res

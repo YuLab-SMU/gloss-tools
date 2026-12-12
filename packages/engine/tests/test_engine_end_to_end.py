@@ -70,7 +70,10 @@ def test_bundle_containers_dir_zip_and_living_html(showcase_env: Path, tmp_path:
 
     html_path = tmp_path / "fig2_store_promo.gloss.html"
     exp = export_living_unit(b_dir, out_html_path=html_path, project_dir=showcase_env)
-    assert exp["ok"] is True
+    assert exp["written"] is True
+    assert exp["checks"]["bundle_integrity"]["status"] == "PASS"
+    # showcase fig2.work/claims.json intentionally carries mismatched claims -> diagnostic export surfaces FAIL honestly!
+    assert exp["gate_status"] == "FAIL" and exp["ok"] is False and exp["checks"]["claims"]["status"] == "FAIL"
     b_html = GlossBundle(html_path)
     assert b_html.container_kind == "html"
     assert b_html.capture_id == b_dir.capture_id

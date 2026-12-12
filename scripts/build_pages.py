@@ -76,6 +76,22 @@ DOC_CATALOG: list[dict[str, str]] = [
         "title_en": "Roadmap & Milestones",
     },
     {
+        "slug": "upgrade-plan",
+        "path": "docs/upgrade-plan.md",
+        "group_zh": "愿景与架构",
+        "group_en": "Vision & Architecture",
+        "title_zh": "科研图表修回升级方案",
+        "title_en": "Figure Revision Upgrade Plan",
+    },
+    {
+        "slug": "upgrade-acceptance",
+        "path": "docs/upgrade-acceptance.md",
+        "group_zh": "愿景与架构",
+        "group_en": "Vision & Architecture",
+        "title_zh": "实施与验收手册",
+        "title_en": "Implementation and Acceptance Guide",
+    },
+    {
         "slug": "kernel-contract-v1.3",
         "path": "docs/kernel-contract-v1.3.md",
         "group_zh": "愿景与架构",
