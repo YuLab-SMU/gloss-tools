@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__version__ = "0.1.0"
+__version__ = "0.4.0"
 SUPPORTED_SCHEMA_MAJOR = 1
 
 from .bundle import GlossBundle, load_bundle, write_sparse_feature_sidecar

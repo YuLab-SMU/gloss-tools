@@ -799,6 +799,7 @@ def run_session_start_hook(
 def run_doctor(project_dir: str | Path | None = None) -> dict[str, Any]:
     """Run self-diagnostics across Python runtime, engine, MCP server, canvas container, skills, and workspace crystals."""
     from . import __version__
+    from ._core_bridge import backend_info
 
     checks: dict[str, Any] = {}
     warnings: list[str] = []
@@ -809,6 +810,7 @@ def run_doctor(project_dir: str | Path | None = None) -> dict[str, Any]:
         "version": sys.version.split()[0],
         "executable": sys.executable,
     }
+    checks["core_kernel"] = backend_info()
     if not py_ok:
         warnings.append("Python >= 3.11 is required.")
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gloss-tools"
-version = "0.1.0"
+version = "0.4.0"
 description = "Semantic Presentation Engine, Investigation Canvas, and Cognitive Grounding Runtime for .gloss Scientific Figure Objects"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -26,4 +26,4 @@ glt = "gloss_tools.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-gloss_tools = ["_webapp/**/*", "_webapp/*", "_assets/**/*", "_assets/*"]
+gloss_tools = ["_webapp/**/*", "_webapp/*", "_assets/**/*", "_assets/*", "_native/*"]

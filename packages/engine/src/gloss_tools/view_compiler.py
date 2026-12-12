@@ -15,6 +15,7 @@ from typing import Any
 import xml.etree.ElementTree as ET
 import zlib
 
+from . import _core_bridge
 from .bundle import GlossBundle, load_bundle, parse_float
 from .fidelity_gate import verify_view
 from .scene_graph import (
@@ -543,6 +544,47 @@ def _solve_label_collisions(sg: SemanticSceneGraph, mode: str = "radial") -> dic
                     "cbox": cbox,
                 }
             )
+
+    if placed_labels_items and _core_bridge.is_rust_active():
+        rs_solve = _core_bridge.solve_label_collisions_fast(
+            {
+                "mode": mode,
+                "width_pt": float(sg.width_pt),
+                "height_pt": float(sg.height_pt),
+                "obstacles": [[float(v) for v in ob] for ob in obstacles],
+                "labels": [
+                    {
+                        "eid": it["eid"],
+                        "cur_bb": [float(v) for v in it["cur_bb"]],
+                        "is_polar_panel": bool(it["is_polar_panel"]),
+                        "is_rotated": bool(it["is_rotated"]),
+                        "is_tree_lbl": bool(it["is_tree_lbl"]),
+                        "pb": [float(v) for v in it["pb"]],
+                        "cbox": [float(v) for v in it["cbox"]],
+                    }
+                    for it in placed_labels_items
+                ],
+            }
+        )
+        if rs_solve is not None:
+            by_eid = {it["eid"]: it for it in placed_labels_items}
+            for mv in rs_solve.get("moves") or []:
+                eid = str(mv["eid"])
+                it = by_eid.get(eid)
+                if not it:
+                    continue
+                dx = float(mv["dx"])
+                dy = float(mv["dy"])
+                nbb = tuple(float(v) for v in mv["new_bb"])
+                el = it["el"]
+                _translate_primitive(el, dx, dy)
+                for peer_el in halo_peers_by_master.get(eid, []):
+                    _translate_primitive(peer_el, dx, dy)
+                ncx = 0.5 * (nbb[0] + nbb[2])
+                ncy = 0.5 * (nbb[1] + nbb[3])
+                _update_or_create_leader(sg, eid, dx, dy, new_label_center=(ncx, ncy), new_label_bbox=nbb)
+                moved_count += 1
+            return {"op": "avoid_label_collisions", "mode": mode, "moved_labels": moved_count}
 
     live_bbs: list[tuple[float, float, float, float]] = [it["cur_bb"] for it in placed_labels_items]
 

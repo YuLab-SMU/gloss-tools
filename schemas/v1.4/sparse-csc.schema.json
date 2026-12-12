@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gloss-tools.local/schemas/v1.4/sparse-csc.schema.json",
+  "title": "Gloss U9 Compact Sparse CSC Sidecar Metadata",
+  "type": "object",
+  "required": ["format", "n_obs", "genes", "col_index"],
+  "properties": {
+    "format": { "const": "gloss-sparse-csc-v1" },
+    "bin_path": { "type": "string" },
+    "n_obs": { "type": "integer", "minimum": 0 },
+    "genes": { "type": "array", "items": { "type": "string" } },
+    "col_index": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "integer", "minimum": 0 },
+        "minItems": 3,
+        "maxItems": 3
+      }
+    }
+  }
+}

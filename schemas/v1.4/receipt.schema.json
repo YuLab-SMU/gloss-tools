@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gloss-tools.local/schemas/v1.4/receipt.schema.json",
+  "title": "Gloss View Fidelity Receipt",
+  "type": "object",
+  "required": [
+    "format",
+    "view_id",
+    "gate_status",
+    "schema_version",
+    "parent_manifest_sha256",
+    "parent_scene_sha256",
+    "derived_svg",
+    "checked_data_leaves",
+    "checked_primitives",
+    "checked_texts",
+    "max_affine_residual_pt",
+    "tol_pt",
+    "authorized_gates",
+    "operations",
+    "violations",
+    "verified_at"
+  ],
+  "properties": {
+    "format": { "const": "gloss-view-receipt" },
+    "view_id": { "type": "string" },
+    "gate_status": { "enum": ["PASS", "FAIL"] },
+    "schema_version": { "type": "string" },
+    "capture_id": { "type": ["string", "null"] },
+    "parent_manifest_sha256": { "type": ["string", "null"] },
+    "parent_scene_sha256": { "type": "string" },
+    "derived_svg": {
+      "type": "object",
+      "required": ["path", "bytes", "sha256"],
+      "properties": {
+        "path": { "type": "string" },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string" }
+      }
+    },
+    "checked_data_leaves": { "type": "integer", "minimum": 0 },
+    "checked_primitives": { "type": "integer", "minimum": 0 },
+    "checked_texts": { "type": "integer", "minimum": 0 },
+    "max_affine_residual_pt": { "type": "number", "minimum": 0 },
+    "tol_pt": { "type": "number", "exclusiveMinimum": 0 },
+    "authorized_gates": { "type": "array", "items": { "type": "string" } },
+    "operations": { "type": "array", "items": { "type": "object" } },
+    "violations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": {
+          "kind": { "type": "string" }
+        },
+        "additionalProperties": true
+      }
+    },
+    "verified_at": { "type": "string" },
+    "engine_backend": { "enum": ["python", "rust", "wasm"] }
+  }
+}

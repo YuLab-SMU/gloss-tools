@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gloss-tools.local/schemas/v1.4/view-spec.schema.json",
+  "title": "Gloss Declarative View Spec",
+  "type": "object",
+  "required": ["view_id", "operations"],
+  "properties": {
+    "format": { "type": "string", "default": "gloss-view-spec" },
+    "schema_version": { "type": "string" },
+    "view_id": { "type": "string", "minLength": 1 },
+    "profile": { "type": ["string", "null"] },
+    "description": { "type": ["string", "null"] },
+    "authorized_gates": { "type": "array", "items": { "type": "string" } },
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["op"],
+        "properties": {
+          "op": { "type": "string" }
+        },
+        "additionalProperties": true
+      }
+    }
+  }
+}

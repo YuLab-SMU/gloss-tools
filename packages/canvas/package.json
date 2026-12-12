@@ -1,6 +1,6 @@
 {
   "name": "@gloss-tools/canvas",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Pure-static Living Figure Container, Scientific UI Kit, Motion Physics Engine & Pluggable Surfaces for .gloss figure objects.",
   "type": "module",
@@ -8,7 +8,8 @@
     "build:vendor": "bun build src/vendor-entry.js --outfile=dist/vendor.bundle.js --target=browser --format=iife --minify",
     "build": "bun run build:vendor && python3 build.py",
     "test": "bun test tests/",
-    "check": "bun run build && bun test tests/"
+    "typecheck": "bunx tsc -p tsconfig.json",
+    "check": "bun run typecheck && bun run build && bun test tests/"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.7.0",

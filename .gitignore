@@ -13,3 +13,6 @@ evals/results/views/
 **/.gloss-cache/
 node_modules/
 packages/canvas/dist/
+packages/core-rs/target/
+packages/core-rs/**/target/
+packages/engine/src/gloss_tools/_native/

@@ -19,6 +19,8 @@ from typing import Any
 import zipfile
 import zlib
 
+from . import _core_bridge
+
 CRYSTAL_SCRIPT_RE = re.compile(
     r'<script([^>]*)id=["\']gloss-crystal-payload["\']([^>]*)>(.*?)</script>',
     re.DOTALL | re.IGNORECASE,
@@ -555,6 +557,10 @@ class GlossBundle:
         else:
             raw_all = self.read_bytes(bin_rel)
             comp = raw_all[off : off + clen]
+        rs_csc = _core_bridge.decode_sparse_csc_column_fast(comp)
+        if rs_csc is not None:
+            self._sparse_vec_cache[key] = rs_csc
+            return rs_csc
         raw_col = zlib.decompress(comp)
         nnz = struct.unpack("<I", raw_col[:4])[0]
         idx_end = 4 + 4 * nnz

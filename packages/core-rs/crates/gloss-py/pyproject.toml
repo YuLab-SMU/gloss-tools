@@ -1,0 +1,16 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "gloss-core-native"
+version = "0.4.0"
+description = "Optional native Rust acceleration extension for gloss-tools (PyO3 abi3-py311)."
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Yonghe Xia", email = "xiayh17@gmail.com" }]
+
+[tool.maturin]
+module-name = "gloss_core_native"
+compatibility = "manylinux2014"
+strip = true

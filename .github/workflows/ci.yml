@@ -1,4 +1,4 @@
-name: CI (R-Free Deterministic Regression)
+name: CI (Dual-Backend Rust/Python + Canvas TypeCheck & WASM)
 
 on:
   push:
@@ -7,28 +7,46 @@ on:
     branches: [main]
 
 jobs:
-  engine-and-mcp-tests:
+  rust-core-and-dual-backend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
+      - name: Run Rust unit tests & build native/WASM micro-kernel
+        run: |
+          cargo test --manifest-path packages/core-rs/Cargo.toml
+          python3 scripts/build_core.py
+
       - name: Install test runner
         run: python3 -m pip install --upgrade pytest
 
-      - name: Run R-free Engine & MCP pytest suites
+      - name: Run Engine & MCP pytest suites (Rust native backend)
         env:
           PYTHONDONTWRITEBYTECODE: "1"
+          GLOSS_ENGINE_BACKEND: "rust"
           PYTHONPATH: packages/engine/src:packages/mcp/src
         run: pytest -q
 
-      - name: Run R-free deterministic evaluation scorecard & ablation harness self-test
+      - name: Run Engine & MCP pytest suites (Pure-Python reference fallback)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          GLOSS_ENGINE_BACKEND: "python"
+          PYTHONPATH: packages/engine/src:packages/mcp/src
+        run: pytest -q
+
+      - name: Run differential parity harness & R-free evaluation scorecard
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
+          python3 evals/parity_harness.py --require-rust
           python3 evals/run_evals.py --r-free --out-dir /tmp/gloss-rfree-eval
           python3 evals/benchmark_ablation.py --self-test
 
@@ -37,24 +55,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
       - uses: oven-sh/setup-bun@v2
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Run Canvas unit tests
-        run: bun test packages/canvas/tests/
-
-      - name: Verify Canvas build in isolated temp directory
+      - name: Build WASM micro-kernel & Canvas assets
         run: |
-          python3 - <<'PY'
-          import shutil, subprocess
-          from pathlib import Path
-          from tempfile import TemporaryDirectory
-          with TemporaryDirectory() as tmp:
-              dst = Path(tmp) / "canvas"
-              shutil.copytree("packages/canvas", dst, ignore=shutil.ignore_patterns("node_modules"))
-              subprocess.run(["python3", "build.py"], cwd=dst, check=True)
-              assert (dst / "index.html").is_file()
-          PY
+          python3 scripts/build_core.py --skip-native
+          cd packages/canvas && bun install --frozen-lockfile && bun run typecheck && python3 build.py
+
+      - name: Run Canvas unit tests (including real gloss_core.wasm parity tests)
+        run: bun test packages/canvas/tests/

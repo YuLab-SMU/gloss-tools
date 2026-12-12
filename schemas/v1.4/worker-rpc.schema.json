@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gloss-tools.local/schemas/v1.4/worker-rpc.schema.json",
+  "title": "Gloss Web Worker & WASM RPC Envelope",
+  "type": "object",
+  "required": ["id", "cmd"],
+  "properties": {
+    "id": { "type": ["string", "integer"] },
+    "cmd": {
+      "enum": [
+        "init_wasm",
+        "sha256_verify",
+        "parse_csv",
+        "decode_sparse_csc",
+        "spatial_query_polygons",
+        "spatial_query_points",
+        "index_svg_world",
+        "verify_view",
+        "audit_perceptual",
+        "parse_layout_algebra",
+        "solve_label_collisions"
+      ]
+    },
+    "payload": { "type": "object" }
+  }
+}

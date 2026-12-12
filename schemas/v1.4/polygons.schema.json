@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gloss-tools.local/schemas/v1.4/polygons.schema.json",
+  "title": "Gloss U6 Compact Polygon Sidecar",
+  "type": "object",
+  "required": ["format", "leaf_id", "polygons"],
+  "properties": {
+    "format": { "const": "gloss-polygons-v1" },
+    "leaf_id": { "type": "string" },
+    "panel_id": { "type": ["string", "null"] },
+    "table_id": { "type": ["string", "null"] },
+    "coord_unit": { "type": "string", "default": "pt" },
+    "polygons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["bbox_pt", "ring_pt"],
+        "properties": {
+          "poly_id": { "type": "string" },
+          "element_id": { "type": ["string", "null"] },
+          "built_row_id": { "type": ["integer", "null"] },
+          "raw_row_id": { "type": ["integer", "null"] },
+          "bbox_pt": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "ring_pt": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "tissue_centroid": {
+            "type": ["array", "null"],
+            "items": { "type": "number" },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    }
+  }
+}

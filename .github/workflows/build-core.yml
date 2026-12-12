@@ -1,0 +1,70 @@
+name: Build Multi-Platform gloss-core Wheels, WASM & C-ABI
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-pyo3-wheels:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64
+            rust_target: ""
+            manylinux: "2_28"
+          - os: macos-14
+            target: aarch64
+            rust_target: ""
+            manylinux: ""
+          - os: macos-14
+            target: x86_64
+            rust_target: "x86_64-apple-darwin"
+            manylinux: ""
+          - os: windows-latest
+            target: x64
+            rust_target: ""
+            manylinux: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: build
+          working-directory: packages/core-rs/crates/gloss-py
+          manylinux: ${{ matrix.manylinux }}
+          target: ${{ matrix.rust_target }}
+          args: --release --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gloss-core-native-${{ matrix.os }}-${{ matrix.target }}
+          path: packages/core-rs/crates/gloss-py/dist/*.whl
+
+  build-wasm-and-cabi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build WASM, C-ABI static/shared lib & standalone gloss-core-cli
+        run: |
+          python3 scripts/build_core.py
+          mkdir -p release-core
+          cp packages/canvas/dist/wasm/gloss_core.wasm release-core/
+          cp packages/core-rs/include/gloss_core.h release-core/
+          cp packages/core-rs/target/release/libgloss_core.* release-core/
+          cp packages/core-rs/target/release/gloss-core-cli release-core/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gloss-core-wasm-cabi-linux-x64
+          path: release-core/*

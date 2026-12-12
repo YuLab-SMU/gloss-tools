@@ -69,6 +69,8 @@ flowchart TD
 
 ### 4. 工程执行与迁移计划
 - [科研图表修回升级方案](upgrade-plan.md)说明如何用新旧两版图定位过期的论文原句，以及审计、分享与离线审阅的交付顺序。
+- **[双轨 Web App 架构方案 (`webapp-architecture-plan.md`)](webapp-architecture-plan.md)**：本地引擎 Web App（`127.0.0.1`）+ 零上传在线 PWA + 瘦身单文件 `.gloss.html` 三层渐进运行态设计。
+- **[Rust/WASM 确定性微内核长期架构方案 (`rust-wasm-microkernel-plan.md`)](rust-wasm-microkernel-plan.md)**：将 SVG 场景/仿射、R-Tree 空间索引、CSC 稀疏列、数学保真/感知双门控与布局视图编译下沉至 `packages/core-rs/`，一核编译 Native / WASM / C-ABI 四端同构。
 - [实施与验收手册](upgrade-acceptance.md)列出 T01–T11 工作包、可复制的基线实验、发布检查和回退条件。
 - **[分阶段演进路线图 (`roadmap.md`)](roadmap.md)**：M0–M4 里程碑划分、最小完整闭环（MVP）定义与可量化验收标准。
 - **[版本与工程变更记录 (`../CHANGELOG.md`)](../CHANGELOG.md)**：核心引擎、四模态科学矢量工作台、双向语义图例图谱与双标杆案例的阶段性实现记录。

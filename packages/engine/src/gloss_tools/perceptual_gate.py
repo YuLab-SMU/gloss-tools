@@ -24,6 +24,7 @@ import statistics
 from typing import Any
 import xml.etree.ElementTree as ET
 
+from . import _core_bridge
 from .bundle import GlossBundle, load_bundle, parse_float, quantile_r7
 from .scene_graph import get_style_prop, local_tag, normalize_hex, parse_svg_num
 
@@ -854,6 +855,44 @@ def _audit_overplotting_and_chrome(
             marks.append((x0, y0, x1, y1, is_opaque))
 
         # Bound sweep cost deterministically on huge dense scatterplots
+        if len(marks) >= 15:
+            rs_sw = _core_bridge.sweep_overplotting_fast(marks)
+        else:
+            rs_sw = None
+
+        if rs_sw is not None:
+            n_m = int(rs_sw["n_marks_checked"])
+            overlap_frac = float(rs_sw["overlap_fraction"])
+            opaque_frac = float(rs_sw["opaque_fraction"])
+            metrics["scatter_overlap_fraction"] = round(overlap_frac, 4)
+            metrics["scatter_opaque_fraction"] = round(opaque_frac, 4)
+            if overlap_frac >= 0.50 and opaque_frac >= 0.80:
+                findings.append(
+                    {
+                        "code": "PERCEPTUAL_OPAQUE_OVERPLOTTING",
+                        "severity": "ADVISORY",
+                        "gate": "GateE_Perceptual",
+                        "pov_reference": "Plotting symbols (Jun 2013)",
+                        "detail": {
+                            "n_marks_checked": n_m,
+                            "overlap_fraction": round(overlap_frac, 3),
+                            "opaque_fraction": round(opaque_frac, 3),
+                        },
+                        "remediation": (
+                            f"{overlap_frac * 100:.0f}% of scatter marks overlap neighbors while {opaque_frac * 100:.0f}% use opaque solid fills. "
+                            "Switch to hollow rings (`encode_dual_channel` with `hollow_marks`), lower alpha, or add an `add_inset_zoom` callout."
+                        ),
+                    }
+                )
+                rec_ops.append(
+                    {
+                        "op": "encode_dual_channel",
+                        "channels": ["hollow_marks"],
+                        "reason": "Mitigate severe opaque scatter overplotting with open rings",
+                    }
+                )
+            marks = []
+
         if len(marks) > 1500:
             step = max(1, len(marks) // 1500)
             marks = marks[::step]

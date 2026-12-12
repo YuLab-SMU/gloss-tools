@@ -1,3 +1,4 @@
+// @ts-check
   /* ===== LAZY CHUNK LOADER (`GlossChunkLoader`) =====
    * Dynamically loads optional heavy capability chunks (AG Grid, Driver.js,
    * Dense Scatter Canvas2D accelerator, Composable Layout / DAG engine) in

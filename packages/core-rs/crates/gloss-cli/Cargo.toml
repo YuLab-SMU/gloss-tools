@@ -1,0 +1,13 @@
+[package]
+name = "gloss-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "gloss-core-cli"
+path = "src/main.rs"
+
+[dependencies]
+gloss-core = { path = "../gloss-core" }
+serde_json.workspace = true

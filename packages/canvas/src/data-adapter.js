@@ -1,3 +1,4 @@
+// @ts-check
   /* ===== UNIFIED DATA SOURCE ADAPTER (`GlossDataAdapter`) =====
    * Decouples the Canvas UI from its underlying transport so one codebase runs cleanly across:
    *   1. `local-engine`: Local `gloss-tools` HTTP/SSE server (`127.0.0.1`) with streaming bootstrap,

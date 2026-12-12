@@ -4,6 +4,20 @@
 
 ---
 
+## [0.4.0] - 2026-12-12 — Rust/WASM 确定性微内核、双轨 Web App 工作台与 M3 论文修回闭环
+
+### 1. Rust/WASM 确定性微内核与四端同构 (`packages/core-rs/`, `schemas/v1.4/`)
+- **五 Crate Rust 确定性微内核 (`packages/core-rs/`)**：将纯函数重算力底座下沉为零 `regex`、零系统 C 库依赖的 `gloss-core`，同步编译为 `gloss-ffi`（稳定 C-ABI 动态/静态库 + `include/gloss_core.h`，供 Python `ctypes` 释放 GIL 调用与上游 R `gloss` 直连）、`gloss-wasm`（零胶水线性内存 `wasm32-unknown-unknown`）、`gloss-py`（`PyO3 abi3-py311`）与 `gloss-cli`（零 Python 独立原生二进制 `gloss-core-cli`）。
+- **核心算子全覆盖与 100% 差分对账**：覆盖 `manifest` SHA-256 批量校验、`gloss-sparse-csc-v1` 列式 zlib 编解码（5 万细胞 `< 0.2 ms`）、RFC-4180 流式 CSV 列投影、`quantile_r7` / Spearman 秩相关、紧凑平面 2D BVH/R-Tree（多边形 + 散点空间反查）、零分配 `roxmltree` SVG 场景/仿射/Path 紧包围盒、`fidelity_gate`、`perceptual_gate`（Machado CVD + CIEDE2000 + $O(N \log N)$ 扫描线遮挡）、可组合布局代数解析与坐标感知多障碍标签避让求解。
+- **Python 透明加速与自动回退 (`_core_bridge.py`)**：支持 `GLOSS_ENGINE_BACKEND=auto|rust|python` 无缝切换，无预编译二进制时自动回退纯 Python 参照实现；`glt doctor` 新增 `core_kernel` 状态自检；新增 `evals/parity_harness.py` 与双后端 CI 矩阵回归。
+- **浏览器 WASM 算力宿主与前端 TypeScript 静态护栏 (`packages/canvas/`)**：新增 `schemas/v1.4/` 七套单一契约 JSON Schema、`packages/canvas/tsconfig.json`（零转译 `tsc --noEmit --checkJs`）、`src/wasm-bridge.js` 与 `src/worker-compute.js` v2；模块化 Web App 与零上传在线 PWA 按需懒加载 `gloss_core.wasm`（首屏 `+0 B`），单图只读 `canvas-lite.html` 维持 `426.8 KB` 零 WASM 开销。
+
+### 2. 双轨 Web App 工作台、单实例守护进程与零上传在线 PWA (`packages/canvas/`, `packages/engine/`)
+- **三层渐进运行态**：确立本地引擎托管的多文件模块化 Web App（`127.0.0.1`，`glt open` 单实例守护进程 `daemon.py` + 流式 `/api/bootstrap` + HTTP `Range` 二进制流 + `< 1 KB` 增量 SSE + Token/Origin 本地锁）为主力工作台；复用同源产物支撑零上传在线 PWA（`File System Access API` 本地目录直挂与 `⌘S` 回写 `.gloss.work/`）；按图能力裁剪单文件 `.gloss.html`（单图 `review` 空壳由 `1.88 MB` 压降至 `~427 KB`）。
+- **可信修回与多模态演进（M3 T01–T11）**：落地 `diff_figures`（`glt diff` / `gloss_diff`）论文原句对账、安全视图重放与批注迁移、`archive`/`review`/`public` 分享隔离边界、活图布局语法（`gloss-living/v1`）、Points-of-View 感知门控以及 Perturbation / Spatial / Phylogeny 领域闭环插件。
+
+---
+
 ## [0.3.0] - 2026-11-29 — 产品化四模态工作台、两级编辑契约与图例⇄主图双向语义联动
 
 ### 1. 图例 ⇄ 主图底层语义标尺图谱与同步编辑 (`packages/canvas/`, `packages/engine/`)

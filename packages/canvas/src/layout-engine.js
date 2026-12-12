@@ -80,6 +80,23 @@
     var raw = String(expr || "").trim();
     if (!raw) return { ok: false, error: "Empty layout expression.", figures: [], views: [], hasComposableViews: false };
 
+    if (typeof GlossWasmCore !== "undefined" && GlossWasmCore && GlossWasmCore.isReady && GlossWasmCore.isReady()) {
+      try {
+        var wr = GlossWasmCore.parseLayoutAlgebra(raw);
+        if (wr && typeof wr.ok === "boolean") {
+          return {
+            ok: wr.ok,
+            error: wr.error,
+            ast: wr.ast,
+            tree: wr.ast,
+            figures: wr.figures || [],
+            views: wr.views || [],
+            hasComposableViews: Boolean(wr.has_composable_views),
+          };
+        }
+      } catch (e) {}
+    }
+
     var tokenRe = /\s*(\(|\)|\[|\]|,|\||\/|\*|@[0-9]+(?:\.[0-9]+)?|[A-Za-z0-9_.:-]+)/y;
     var tokens = [];
     var pos = 0;

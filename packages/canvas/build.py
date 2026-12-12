@@ -72,6 +72,7 @@ JS_CORE_ORDER = [
 
 JS_LITE_ACCEL_ORDER = [
     "chunk-loader.js",
+    "wasm-bridge.js",
     "data-adapter.js",
     "icons.js",
     "motion.js",
@@ -92,6 +93,7 @@ JS_LITE_ACCEL_ORDER = [
 # and heavy vendors (`vendor-ag-grid.js`, `vendor-driver.js`).
 JS_WEBAPP_CORE_ORDER = [
     "chunk-loader.js",
+    "wasm-bridge.js",
     "data-adapter.js",
     "browser-fs.js",
     "icons.js",
@@ -113,6 +115,7 @@ JS_WEBAPP_CORE_ORDER = [
 
 JS_ORDER = [
     "chunk-loader.js",
+    "wasm-bridge.js",
     "data-adapter.js",
     "browser-fs.js",
     "icons.js",
@@ -404,6 +407,11 @@ def build_webapp_bundle(*, write: bool = True, minify: bool = True) -> dict[str,
                 raw_e = _minify_with_bun(raw_e, ".js", mangle_identifiers=False)
             files_map[extra_dst] = raw_e.encode("utf-8")
 
+    # Include optional gloss_core.wasm (lazy-loaded by worker-compute.js / GlossWasmCore; 0 B first-paint overhead)
+    wasm_src = DIST_DIR / "wasm" / "gloss_core.wasm"
+    if wasm_src.is_file():
+        files_map["assets/wasm/gloss_core.wasm"] = wasm_src.read_bytes()
+
     hashes = {rel: _sha8(raw) for rel, raw in files_map.items()}
     build_hash = _sha8("".join(f"{k}:{v}" for k, v in sorted(hashes.items())).encode("utf-8"))
 
@@ -425,6 +433,11 @@ def build_webapp_bundle(*, write: bool = True, minify: bool = True) -> dict[str,
         "workerUrl": (
             f"assets/worker-compute.js?v={hashes['assets/worker-compute.js']}"
             if "assets/worker-compute.js" in hashes
+            else None
+        ),
+        "wasmUrl": (
+            f"assets/wasm/gloss_core.wasm?v={hashes['assets/wasm/gloss_core.wasm']}"
+            if "assets/wasm/gloss_core.wasm" in hashes
             else None
         ),
     }

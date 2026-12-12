@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gloss-tools.local/schemas/v1.4/living-grammar.schema.json",
+  "title": "Gloss Living Figure Grammar Layout Algebra AST",
+  "type": "object",
+  "required": ["ok", "figures", "views"],
+  "properties": {
+    "ok": { "type": "boolean" },
+    "error": { "type": "string" },
+    "expr": { "type": "string" },
+    "figures": { "type": "array", "items": { "type": "string" } },
+    "views": { "type": "array", "items": { "type": "object" } },
+    "has_composable_views": { "type": "boolean" },
+    "ast": {
+      "type": "object",
+      "required": ["op"],
+      "properties": {
+        "op": { "enum": ["row", "col", "tabs", "leaf", "view"] },
+        "weight": { "type": "number", "exclusiveMinimum": 0 },
+        "weights": { "type": "array", "items": { "type": "number" } },
+        "active": { "type": "integer", "minimum": 0 },
+        "figure": { "type": "string" },
+        "component": { "type": "string" },
+        "table": { "type": "string" },
+        "artifact_id": { "type": "string" },
+        "props": { "type": "object" },
+        "children": { "type": "array", "items": { "type": "object" } }
+      }
+    }
+  }
+}

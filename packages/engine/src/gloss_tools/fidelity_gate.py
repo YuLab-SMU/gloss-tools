@@ -11,6 +11,7 @@ import re
 from typing import Any
 import xml.etree.ElementTree as ET
 
+from . import _core_bridge
 from .audit import verify_manifest_integrity
 from .bundle import GlossBundle, load_bundle, sha256_bytes
 from .scene_graph import (
@@ -31,6 +32,29 @@ from .scene_graph import (
 
 
 def _index_svg_world(svg_bytes: bytes) -> dict[str, list[dict[str, Any]]]:
+    rs_idx = _core_bridge.index_svg_world_fast(svg_bytes)
+    if rs_idx is not None:
+        out: dict[str, list[dict[str, Any]]] = {}
+        for lid, plist in rs_idx.items():
+            conv: list[dict[str, Any]] = []
+            for p in plist:
+                bb = p.get("bbox")
+                anc = p.get("anchor")
+                conv.append(
+                    {
+                        "el_id": p.get("el_id"),
+                        "tag": p.get("tag"),
+                        "bbox": tuple(bb) if isinstance(bb, list) and len(bb) == 4 else None,
+                        "anchor": tuple(anc) if isinstance(anc, list) and len(anc) == 2 else None,
+                        "text": p.get("text", ""),
+                        "fill": p.get("fill"),
+                        "stroke": p.get("stroke"),
+                        "href": p.get("href"),
+                    }
+                )
+            out[lid] = conv
+        return out
+
     root = ET.fromstring(svg_bytes.decode("utf-8"))
     leaves: dict[str, list[dict[str, Any]]] = {}
 
@@ -197,6 +221,69 @@ def verify_view(
     derived_bytes = d_path.read_bytes()
     derived_sha = sha256_bytes(derived_bytes)
     parent_manifest_sha = b.manifest_sha256()
+
+    if _core_bridge.is_rust_active():
+        rs_res = _core_bridge.verify_view_in_memory_fast(
+            asset_map=am,
+            leaves=b.leaves,
+            elements=b.elements,
+            orig_svg_utf8=scene_svg_bytes.decode("utf-8"),
+            derived_svg_utf8=derived_bytes.decode("utf-8"),
+            authorized_gates=sorted(auth_gates),
+            tol_pt=tol_pt,
+            allow_label_move=allow_label_move,
+        )
+        if rs_res is not None:
+            rs_viols = list(violations) + [
+                v for v in (rs_res.get("violations") or []) if v.get("kind") != "source_scene_mutated"
+            ]
+            if receipt_path is not None:
+                rp = Path(receipt_path)
+                if not rp.is_file():
+                    rs_viols.append({"kind": "missing_receipt", "path": str(rp)})
+                else:
+                    rdoc = json.loads(rp.read_text(encoding="utf-8"))
+                    if rdoc.get("parent_manifest_sha256") and rdoc.get("parent_manifest_sha256") != parent_manifest_sha:
+                        rs_viols.append({"kind": "receipt_lineage_mismatch", "field": "parent_manifest_sha256"})
+                    if (rdoc.get("derived_svg") or {}).get("sha256") != derived_sha:
+                        rs_viols.append({"kind": "receipt_digest_mismatch", "field": "derived_svg.sha256"})
+            ok = len(rs_viols) == 0
+            receipt_payload = {
+                "format": "gloss-view-receipt",
+                "view_id": view_id or d_path.stem,
+                "gate_status": "PASS" if ok else "FAIL",
+                "schema_version": b.schema_version,
+                "capture_id": b.capture_id,
+                "parent_manifest_sha256": parent_manifest_sha,
+                "parent_scene_sha256": actual_scene_sha,
+                "derived_svg": {
+                    "path": d_path.name,
+                    "bytes": len(derived_bytes),
+                    "sha256": derived_sha,
+                },
+                "checked_data_leaves": int(rs_res.get("checked_data_leaves") or 0),
+                "checked_primitives": int(rs_res.get("checked_primitives") or 0),
+                "checked_texts": int(rs_res.get("checked_texts") or 0),
+                "max_affine_residual_pt": float(rs_res.get("max_affine_residual_pt") or 0.0),
+                "tol_pt": tol_pt,
+                "authorized_gates": sorted(auth_gates),
+                "operations": operations or [],
+                "violations": rs_viols,
+                "verified_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "engine_backend": "rust",
+            }
+            if write_receipt_path is not None:
+                wp = Path(write_receipt_path)
+                wp.parent.mkdir(parents=True, exist_ok=True)
+                wp.write_text(json.dumps(receipt_payload, indent=2) + "\n", encoding="utf-8")
+            out_rs: dict[str, Any] = {"ok": ok, **receipt_payload}
+            if not ok:
+                out_rs["error_code"] = "FIDELITY_CONTRACT_VIOLATION"
+                out_rs["retry_guidance"] = (
+                    "Revert any direct coordinate transforms on locked data_mark leaves, keep axis tick strings intact, "
+                    "and use remap_palette (with scale_id/semantic_key) so legend swatches update atomically with data marks."
+                )
+            return out_rs
 
     leaves_meta = {str(lf["leaf_id"]): lf for lf in b.leaves if lf.get("leaf_id")}
     elements_by_id = {str(em["element_id"]): em for em in b.elements if em.get("element_id")}

@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 from typing import Any
 
+from . import _core_bridge
 from .bundle import GlossBundle, load_bundle, parse_float, quantile_r7
 from .workspace import read_workspace
 
@@ -237,6 +238,10 @@ def parse_layout_algebra(expr: str) -> dict[str, Any]:
     raw = str(expr or "").strip()
     if not raw:
         return {"ok": False, "error": "Empty layout expression.", "figures": [], "views": []}
+
+    rs_parsed = _core_bridge.parse_layout_algebra_fast(raw)
+    if rs_parsed is not None:
+        return rs_parsed
 
     tokens: list[str] = []
     pos = 0

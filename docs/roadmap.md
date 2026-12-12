@@ -77,6 +77,7 @@ flowchart LR
 ## Milestone 4：双轨 Web App 工作台、零摩擦流水线与跨语言 `.gloss` 协议生态（推进中）
 
 - [x] **双轨架构升级（本地引擎承载 Web App + 瘦身单文件交付）**：详见 [webapp-architecture-plan.md](webapp-architecture-plan.md)——已完成前端多文件分包（首屏 gzip `178.9 KB`，`1.06 MB` AG Grid / `dense-scatter` / `layout-engine` / `driver` 按需懒加载）、`GlossDataAdapter` + `serve.py` 流式 API（`GET /api/bootstrap` + HTTP `Range` 二进制读取 + `< 1 KB` 分域增量 SSE + `Origin`/Token 本地安全锁）、单实例守护进程 `daemon.py`（`glt open` / `glt server status|stop` / MCP `gloss_open_canvas` + `gloss_export_living`）、零上传在线 PWA（`GlossBrowserFS` 本地目录直挂与 `⌘S` 回写 `.gloss.work/` + `.gloss.zip` + Web Crypto `SHA-256`）及按图能力裁剪单文件导出（单图空壳 `1.88 MB → 442 KB`）
+- [x] **Rust/WASM 确定性微内核与双栈契约同构**：详见 [rust-wasm-microkernel-plan.md](rust-wasm-microkernel-plan.md)——已落地 `schemas/v1.4/` 七套契约 Schema、Canvas `tsc --noEmit --checkJs` 静态类型门控、`packages/core-rs/` 五 Crate 工作区（`gloss-core` / `gloss-ffi` / `gloss-wasm` / `gloss-py` / `gloss-cli` + `include/gloss_core.h`）与 Python `_core_bridge.py` 差分回退（实测：`cargo test` 10/10、`GLOSS_ENGINE_BACKEND=rust` 与 `python` 双后端 pytest 均 80/80、`evals/parity_harness.py --require-rust` 全绿、`evals/run_evals.py --r-free` 5/5 全绿、Canvas `tsc` 0 错 + Bun 38/38 含实机 `gloss_core.wasm` 校验、单图 `canvas-lite.html` 维持 `426.8 KB` 零 WASM 开销）
 - [ ] **无感融入日常科研流水线**：与上游 `gloss` 协同提供 Quarto / R Markdown / Nextflow / RStudio / Positron 自动伴随捕获与对象空间集成
 - [ ] **跨语言协议编译器生态**：推动 Python 绘图栈（`matplotlib` / `seaborn` / `plotnine` / `scanpy`）输出兼容 Schema `1.2+` 的 `.gloss/` Gloss 对象，零改造复用全套引擎、主容器与 Agent 生态载体
 - [ ] **与上游数据湖仓和长期工作记录互联**：打通与 LaminDB / AnnData 血缘哈希及长期共享工作记录体系的标准对象接口
