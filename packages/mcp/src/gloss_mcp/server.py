@@ -22,6 +22,7 @@ from gloss_tools import (
     audit_bundle,
     auto_compose_living_spec,
     build_project_index,
+    capture_r_figure,
     compile_feedback_packet,
     compile_view,
     delete_artifact,
@@ -48,6 +49,7 @@ from gloss_tools import (
     put_artifact,
     query_bundle,
     read_agent_inbox,
+    read_live_selection,
     read_semantic_graph,
     read_skill,
     read_workspace,
@@ -80,6 +82,39 @@ _MUTATING_SAFE_ANNOTATIONS = {
 }
 
 TOOLS_MANIFEST: list[dict[str, Any]] = [
+    {
+        "name": "gloss_capture",
+        "title": "Capture R Figure into Audited Gloss Object",
+        "description": (
+            "Default tool for creating or updating ANY scientific figure in R (ggplot2, patchwork, ComplexHeatmap, ggtree, base R). "
+            "Executes an R plotting script or inline R code, compiles an immutable .gloss/ source object via R `gloss::gloss()`, "
+            "runs automatic 4-Gate silent-drop/NA/OOB audit, optionally exports `.gloss.html`, and returns a compact summary."
+        ),
+        "annotations": _MUTATING_SAFE_ANNOTATIONS,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "out_path": {"type": "string", "description": "Output .gloss bundle directory path (e.g. 'figures/fig1_volcano.gloss')."},
+                "script_path": {"type": "string", "description": "Path to an existing .R plotting script."},
+                "r_code": {"type": "string", "description": "Inline R code producing a plot object or drawing via base graphics."},
+                "plot_var": {"type": "string", "description": "Optional R variable name holding the target plot (auto-detected if omitted)."},
+                "working_dir": {"type": "string", "description": "Optional working directory for R execution."},
+                "width": {"type": "number", "description": "Figure width in inches (default 7)."},
+                "height": {"type": "number", "description": "Figure height in inches (default 5)."},
+                "dense": {"type": "integer", "default": 10000, "description": "Non-text element threshold for dense layer rasterization."},
+                "engine": {"type": "string", "enum": ["ggplot", "patchwork", "heatmap", "base", "grid"], "description": "Optional engine override."},
+                "entities": {"type": "object", "description": "Optional semantic role -> column name map (e.g. {'sample': 'sample_id', 'feature': 'gene'})."},
+                "parent": {"type": "string", "description": "Optional parent .gloss bundle path or capture_id for recompute lineage."},
+                "upstream_var": {"type": "string", "description": "Optional R variable holding the pre-plot data frame for data_funnel drop tracking."},
+                "sources": {"type": "array", "items": {"type": "string"}, "description": "Optional extra source file paths to snapshot."},
+                "run_audit": {"type": "boolean", "default": True, "description": "Run automatic 4-Gate silent-drop/NA/OOB audit immediately after capture."},
+                "export_html": {"type": "boolean", "default": False, "description": "Also export a standalone .gloss.html beside the .gloss bundle."},
+                "update_project_index": {"type": "boolean", "default": True, "description": "Update .gloss-project.json when multiple figures exist."},
+                "timeout": {"type": "integer", "default": 120, "description": "R execution timeout in seconds."},
+            },
+            "required": ["out_path"],
+        },
+    },
     {
         "name": "gloss_inspect",
         "title": "Inspect Gloss Figure Object",
@@ -438,12 +473,12 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     {
         "name": "gloss_drive_workbench",
         "title": "Bidirectional Agent <-> Container Live Bridge",
-        "description": "Bidirectional Agent <-> Workbench control: `read_inbox` to inspect human visual brush questions, `resolve_inbox` to mark answered, or `drive` to push live viewport/spotlight/split/stage updates over SSE.",
+        "description": "Bidirectional Agent <-> Workbench control: `read_selection` to see what the user is currently pointing at on the figure, `read_inbox` to inspect queued visual questions, `resolve_inbox` to mark answered, or `drive` to push live viewport/spotlight/split/stage updates over SSE.",
         "annotations": _MUTATING_SAFE_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["drive", "read_inbox", "resolve_inbox"], "default": "drive"},
+                "action": {"type": "string", "enum": ["drive", "read_selection", "read_inbox", "resolve_inbox"], "default": "drive"},
                 "bundle_path": {"type": "string"},
                 "command": {"type": "object", "description": "Viewport state update (compare_mode, split_figure, selected_entities, probe_feature, growth_stage, inspector_tab, active_bottom_view, message)"},
                 "agent_name": {"type": "string", "default": "gloss-agent"},
@@ -552,6 +587,14 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
 
 PROMPTS_MANIFEST: list[dict[str, Any]] = [
     {
+        "name": "gloss_plot_with_gloss",
+        "description": "Create or update a scientific figure in R via `gloss_capture`, auto-audit for silent data drops, and deliver an interactive view in plain scientific language.",
+        "arguments": [
+            {"name": "goal", "description": "What figure or analysis the user wants to plot.", "required": True},
+            {"name": "data_or_script", "description": "Path to input data table or existing .R plotting script.", "required": False},
+        ],
+    },
+    {
         "name": "gloss_author_artifact",
         "description": "Author and persist a bespoke interactive widget, lens, layout, or analysis artifact tailored to a .gloss object space without rigid templates.",
         "arguments": [
@@ -608,6 +651,29 @@ RESOURCE_TEMPLATES: list[dict[str, Any]] = [
 
 
 def _render_prompt(name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
+    if name == "gloss_plot_with_gloss":
+        goal = str(arguments.get("goal") or "Generate a publication-grade interactive scientific figure in R")
+        src = str(arguments.get("data_or_script") or "")
+        src_line = f"Data / Script: `{src}`\n" if src else ""
+        return {
+            "description": "Create an R scientific figure via gloss_capture with automatic silent-drop audit and live interactive delivery.",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "text",
+                        "text": (
+                            f"Goal: {goal}\n{src_line}\n"
+                            "Follow the Agent-native Gloss plotting protocol:\n"
+                            "1. Write clean R plotting code and run `gloss_capture` (do not emit only a flat PNG).\n"
+                            "2. Check `alerts_summary` from the capture result and report any silent NA/OOB/pre-plot drops to the user in plain scientific language.\n"
+                            "3. Open the live interactive canvas (`glt open` or `gloss_open_canvas`) so the user can inspect points and select regions for follow-up questions.\n"
+                            "4. Avoid exposing internal protocol jargon unless the user asks."
+                        ),
+                    },
+                }
+            ],
+        }
     if name == "gloss_author_artifact":
         target = str(arguments.get("target_path") or "<target_path>")
         goal = str(arguments.get("goal") or "Build a figure-tailored interactive lens")
@@ -711,7 +777,27 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
     meta: dict[str, Any] | None = None
 
     try:
-        if name == "gloss_inspect":
+        if name == "gloss_capture":
+            payload = capture_r_figure(
+                args["out_path"],
+                script_path=args.get("script_path"),
+                r_code=args.get("r_code"),
+                plot_var=args.get("plot_var"),
+                working_dir=args.get("working_dir"),
+                width=args.get("width"),
+                height=args.get("height"),
+                dense=args.get("dense"),
+                engine=args.get("engine"),
+                entities=args.get("entities"),
+                parent=args.get("parent"),
+                upstream_var=args.get("upstream_var"),
+                sources=args.get("sources"),
+                run_audit=bool(args.get("run_audit", True)),
+                export_html=bool(args.get("export_html", False)),
+                update_project_index=bool(args.get("update_project_index", True)),
+                timeout=int(args.get("timeout") or 120),
+            )
+        elif name == "gloss_inspect":
             payload = inspect_bundle(args["bundle_path"])
         elif name == "gloss_query":
             payload = query_bundle(
@@ -938,7 +1024,9 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
             )
         elif name == "gloss_drive_workbench":
             act = args.get("action", "drive")
-            if act == "read_inbox":
+            if act == "read_selection":
+                payload = read_live_selection(args["bundle_path"])
+            elif act == "read_inbox":
                 payload = read_agent_inbox(args["bundle_path"], only_pending=True)
             elif act == "resolve_inbox":
                 payload = read_agent_inbox(

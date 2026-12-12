@@ -277,10 +277,14 @@
     bodyEl.appendChild(stage);
 
     var svg = board.querySelector("svg");
-    function fitSvgToPane() {
+    var _lastPaneW = 0, _lastPaneH = 0, _paneFitRaf = 0;
+    function fitSvgToPane(force) {
       if (!svg) return;
       var sw = Math.max(120, stage.clientWidth - 28);
       var sh = Math.max(120, stage.clientHeight - 28);
+      if (!force && sw === _lastPaneW && sh === _lastPaneH) return;
+      _lastPaneW = sw;
+      _lastPaneH = sh;
       var aspect = (crys.widthPt || 600) / Math.max(1, crys.heightPt || 420);
       var w = sw, h = sw / aspect;
       if (h > sh) { h = sh; w = sh * aspect; }
@@ -288,6 +292,15 @@
       board.style.height = Math.max(110, Math.round(h)) + "px";
       svg.style.width = "100%";
       svg.style.height = "100%";
+      svg.__glossInvCtmTs = 0;
+    }
+    function schedulePaneFit() {
+      if (_paneFitRaf) return;
+      if (typeof requestAnimationFrame === "function") {
+        _paneFitRaf = requestAnimationFrame(function () { _paneFitRaf = 0; fitSvgToPane(false); });
+      } else {
+        fitSvgToPane(false);
+      }
     }
     function applyLocalTransform() {
       board.style.transform = "translate(" + localPanX.toFixed(1) + "px," + localPanY.toFixed(1) + "px) scale(" + localZoom.toFixed(3) + ")";
@@ -311,9 +324,9 @@
         GlossOnboarding.renderCoachBeacon(crys, svg);
         GlossOnboarding.renderCanvasHintBar(bodyEl, crys, { svg: svg, compact: true, prepend: true, surface: "workspace" });
       }
-      requestAnimationFrame(function () { fitSvgToPane(); applyLocalTransform(); });
+      requestAnimationFrame(function () { fitSvgToPane(true); applyLocalTransform(); });
       if (typeof ResizeObserver !== "undefined") {
-        var ro = new ResizeObserver(function () { fitSvgToPane(); });
+        var ro = new ResizeObserver(schedulePaneFit);
         ro.observe(stage);
         _wsResizeObservers.push(ro);
       }

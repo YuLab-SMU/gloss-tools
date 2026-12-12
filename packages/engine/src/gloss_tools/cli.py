@@ -19,6 +19,7 @@ from . import (
     build_graph_digest,
     build_project_index,
     build_semantic_graph,
+    capture_r_figure,
     check_svg_visual,
     compile_feedback_packet,
     compile_view,
@@ -33,6 +34,7 @@ from . import (
     export_living_unit,
     focus_decode,
     focus_locate,
+    generate_agent_rules,
     generate_hook_config,
     generate_mcp_config,
     get_artifact,
@@ -64,6 +66,7 @@ from . import (
     run_doctor,
     run_plugin_operator,
     run_session_start_hook,
+    run_user_prompt_hook,
     serve_workbench,
     set_comment_status,
     upsert_hypothesis,
@@ -519,10 +522,45 @@ def build_parser() -> argparse.ArgumentParser:
     ph_ss.add_argument("--raw", action="store_true", help="Print raw XML context (or nothing if no .gloss present)")
     ph_ss.add_argument("--out", help="Optional JSON output file")
 
-    ph_cfg = hsub.add_parser("config", help="Generate hook configuration snippet for Agent hosts.")
+    ph_up = hsub.add_parser("user-prompt", help="Emit <gloss_canvas_context> ONLY when live Canvas selections, inbox items, or open comments await the Agent.")
+    ph_up.add_argument("project_dir", nargs="?", default=".", help="Workspace directory or .gloss bundle (default '.')")
+    ph_up.add_argument("--max-tokens", type=int, default=320)
+    ph_up.add_argument("--max-age", type=int, default=1800, help="Max age in seconds for live Canvas selection (default 1800)")
+    ph_up.add_argument("--raw", action="store_true", help="Print raw XML context (or nothing if no active Canvas signals)")
+    ph_up.add_argument("--out", help="Optional JSON output file")
+
+    ph_cfg = hsub.add_parser("config", help="Generate SessionStart + UserPromptSubmit hook configuration snippet for Agent hosts.")
     ph_cfg.add_argument("--client", choices=["claude-code", "generic"], default="claude-code")
     ph_cfg.add_argument("--raw", action="store_true", help="Print raw JSON hook config")
     ph_cfg.add_argument("--out", help="Optional JSON output file")
+
+    # 16b. rules (Standing Agent Default Plotting Rule)
+    p_rul = sub.add_parser("rules", help="Generate or install the standing Agent rule so R plotting defaults to Gloss.")
+    p_rul.add_argument("--client", choices=["claude-code", "cursor", "codex", "antigravity", "generic"], default="generic")
+    p_rul.add_argument("--write", dest="write_path", help="Append/write rule snippet into CLAUDE.md, AGENTS.md, or .cursor/rules/gloss-figures.mdc")
+    p_rul.add_argument("--raw", action="store_true", help="Print raw markdown rule text")
+    p_rul.add_argument("--out", help="Optional JSON output file")
+
+    # 16c. capture (Run an R script or snippet and capture an audited .gloss bundle in one call)
+    p_cap = sub.add_parser("capture", help="Execute an R plotting script or inline R code into an audited .gloss bundle.")
+    p_cap.add_argument("--out-bundle", "--out", dest="bundle_out", required=True, help="Output .gloss bundle directory path")
+    p_cap.add_argument("--script", dest="script_path", help="Path to an existing .R plotting script")
+    p_cap.add_argument("--code", dest="r_code", help="Inline R plotting code")
+    p_cap.add_argument("--plot-var", help="Optional R variable name holding the plot object")
+    p_cap.add_argument("--cwd", help="Working directory for R execution")
+    p_cap.add_argument("--width", type=float, help="Figure width in inches")
+    p_cap.add_argument("--height", type=float, help="Figure height in inches")
+    p_cap.add_argument("--dense", type=int, default=10000, help="Dense non-text rasterization threshold")
+    p_cap.add_argument("--engine", help="Optional R gloss engine override (ggplot, patchwork, heatmap, base, grid)")
+    p_cap.add_argument("--entities", help="Optional JSON object mapping semantic role -> column name")
+    p_cap.add_argument("--parent", help="Optional parent .gloss bundle path or capture_id")
+    p_cap.add_argument("--upstream-var", help="Optional R variable name holding pre-plot upstream data frame")
+    p_cap.add_argument("--sources", help="Comma-separated extra source file paths to snapshot")
+    p_cap.add_argument("--no-audit", action="store_true", help="Skip automatic 4-Gate audit after capture")
+    p_cap.add_argument("--export-html", nargs="?", const="__AUTO__", default=None, help="Also export self-contained .gloss.html (optional path)")
+    p_cap.add_argument("--no-project-index", action="store_true", help="Skip updating .gloss-project.json")
+    p_cap.add_argument("--timeout", type=int, default=120, help="R execution timeout in seconds")
+    p_cap.add_argument("--json-out", help="Optional JSON summary output file")
 
     # 17. doctor (Self-diagnostics)
     p_doc = sub.add_parser("doctor", help="Verify runtime, MCP server, canvas container, bundled skills, and workspace .gloss objects.")
@@ -1117,12 +1155,59 @@ def main(argv: list[str] | None = None) -> int:
                         print(res["digest"])
                     return 0
                 return emit(res, args.out)
+            if args.hook_cmd == "user-prompt":
+                res = run_user_prompt_hook(
+                    args.project_dir,
+                    max_tokens=args.max_tokens,
+                    selection_max_age_sec=args.max_age,
+                )
+                if args.raw:
+                    if res.get("found") and res.get("digest"):
+                        print(res["digest"])
+                    return 0
+                return emit(res, args.out)
             if args.hook_cmd == "config":
                 res = generate_hook_config(client=args.client)
                 if args.raw and res.get("ok"):
                     print(json.dumps(res["config"], indent=2, ensure_ascii=False))
                     return 0
                 return emit(res, args.out)
+
+        if args.cmd == "rules":
+            res = generate_agent_rules(client=args.client, write_path=args.write_path)
+            if args.raw and res.get("ok"):
+                sys.stdout.write(res["content"])
+                return 0
+            return emit(res, args.out)
+
+        if args.cmd == "capture":
+            ent_map = _parse_json_arg(args.entities) if args.entities else None
+            src_list = [s.strip() for s in args.sources.split(",") if s.strip()] if args.sources else None
+            exp_html: str | bool = False
+            if args.export_html == "__AUTO__":
+                exp_html = True
+            elif args.export_html:
+                exp_html = args.export_html
+            res = capture_r_figure(
+                args.bundle_out,
+                script_path=args.script_path,
+                r_code=args.r_code,
+                plot_var=args.plot_var,
+                working_dir=args.cwd,
+                width=args.width,
+                height=args.height,
+                dense=args.dense,
+                engine=args.engine,
+                entities=ent_map,
+                parent=args.parent,
+                upstream_var=args.upstream_var,
+                sources=src_list,
+                run_audit=not args.no_audit,
+                export_html=exp_html,
+                update_project_index=not args.no_project_index,
+                timeout=args.timeout,
+            )
+            return emit(res, args.json_out)
 
         if args.cmd == "doctor":
             return emit(run_doctor(args.project_dir), args.out)

@@ -896,7 +896,7 @@
         }).join("");
         mSec.innerHTML =
           '<div class="k-hdr"><span class="k-title">数据点原始数值</span>' +
-          '<div style="display:flex;gap:4px;"><button class="btn sm accent" id="btn-mark-cmt" type="button">' + ico("comment", "sm") + '批注</button><button class="btn sm" id="btn-clr-sel" type="button">清除</button></div></div>' +
+          '<div style="display:flex;gap:4px;"><button class="btn sm accent" id="btn-ask-agent" type="button" title="同步当前选中点给 AI Agent 并复制简短口令，回对话框直接提问">问 AI</button><button class="btn sm" id="btn-mark-cmt" type="button">' + ico("comment", "sm") + '批注</button><button class="btn sm" id="btn-clr-sel" type="button">清除</button></div></div>' +
           '<div class="k-body"><div class="kv-grid">' + rowsHtml + "</div></div>";
       } else if (state.selectedEntities.length || state.brushedMarks.length) {
         var bmTableHtml = "";
@@ -941,7 +941,7 @@
         }
         mSec.innerHTML =
           '<div class="k-hdr"><span class="k-title">' + (bmRows.length > 1 ? ("框选数据 (" + bmRows.length + " 项)") : ("已选对象 (" + state.selectedEntities.length + ")")) + '</span>' +
-          '<div style="display:flex;gap:4px;"><button class="btn sm accent" id="btn-mark-cmt" type="button">' + ico("comment", "sm") + '批注</button><button class="btn sm" id="btn-clr-sel" type="button">清除</button></div></div>' +
+          '<div style="display:flex;gap:4px;"><button class="btn sm accent" id="btn-ask-agent" type="button" title="同步当前选中对象给 AI Agent 并复制简短口令，回对话框直接提问">问 AI</button><button class="btn sm" id="btn-mark-cmt" type="button">' + ico("comment", "sm") + '批注</button><button class="btn sm" id="btn-clr-sel" type="button">清除</button></div></div>' +
           '<div class="k-body"><div class="chip-row">' +
             state.selectedEntities.slice(0, 30).map(function (e) {
               return state.selectedEntities.length > 1
@@ -952,8 +952,8 @@
           "</div>" + bmTableHtml + "</div>";
       } else {
         mSec.innerHTML =
-          '<div class="k-hdr"><span class="k-title">点击图表查原始数值</span></div>' +
-          '<div class="k-body"><div class="muted-empty" style="text-align:left;padding:4px 2px;">• <strong>点击任意数据点、色块或样本名</strong>：直接查看对应的原始数值并可添加批注<br/>• <strong>点击底部「框选」</strong>：拖框对比多个样本的原始数据明细</div></div>';
+          '<div class="k-hdr"><span class="k-title">点击图表查数 · 圈选问 AI</span></div>' +
+          '<div class="k-body"><div class="muted-empty" style="text-align:left;padding:4px 2px;">• <strong>点击任意数据点或样本</strong>：查看原始数值，点「问 AI」即可把该点同步给 AI Agent 继续排查<br/>• <strong>点击底部「框选」或「批注」</strong>：圈选离群群体或插钉留言，回到聊天框直接说“按我标的改”即可</div></div>';
       }
       container.appendChild(mSec);
       mSec.querySelectorAll("[data-sel-ent]").forEach(function (b) {
@@ -963,6 +963,12 @@
       });
       var clrBtn = mSec.querySelector("#btn-clr-sel");
       if (clrBtn) clrBtn.addEventListener("click", clearSelection);
+      var askAiBtn = mSec.querySelector("#btn-ask-agent");
+      if (askAiBtn && typeof dispatchInboxQuestion === "function") {
+        askAiBtn.addEventListener("click", function () {
+          dispatchInboxQuestion("", state.selectedEntities);
+        });
+      }
       var brushFullBtn = mSec.querySelector("#btn-brush-full-tbl");
       if (brushFullBtn && typeof GlossDataGrid !== "undefined") {
         brushFullBtn.addEventListener("click", function () {
@@ -1181,35 +1187,51 @@
     var retained = newEnts.filter(function (e) { return Boolean(oldSet[e]); }).sort();
     var lineageConfirmed = Boolean(newCrys.parent_capture_id && newCrys.parent_capture_id === oldCrys.capture_id);
 
-    // Compare numeric values on primary raw table when available
+    // Compare numeric/categorical values across shared non-internal tables when available
     var valueChanges = [];
-    var oTbl = (oldCrys.tables && oldCrys.primaryTableId && oldCrys.tables[oldCrys.primaryTableId]) || null;
-    var nTbl = (newCrys.tables && newCrys.primaryTableId && newCrys.tables[newCrys.primaryTableId]) || null;
-    if (oTbl && nTbl && oTbl.rows && nTbl.rows) {
-      var keyCol = null;
-      var entsDef = (oldCrys.assetMap && oldCrys.assetMap.entities) || [];
-      for (var i = 0; i < entsDef.length; i++) {
-        var b0 = (entsDef[i].bindings || [])[0];
-        if (b0 && b0.column && oTbl.columns.indexOf(b0.column) >= 0 && nTbl.columns.indexOf(b0.column) >= 0) {
-          keyCol = b0.column;
-          break;
-        }
-      }
-      if (keyCol) {
-        var oByK = {}, nByK = {};
-        oTbl.rows.forEach(function (r) { var k = String(r[keyCol] || "").trim(); if (k) oByK[k] = r; });
-        nTbl.rows.forEach(function (r) { var k = String(r[keyCol] || "").trim(); if (k) nByK[k] = r; });
-        var sharedCols = oTbl.columns.filter(function (c) { return c !== "_row_id" && c !== keyCol && nTbl.columns.indexOf(c) >= 0; });
-        Object.keys(oByK).forEach(function (k) {
-          if (!nByK[k]) return;
-          sharedCols.forEach(function (col) {
-            var ov = String(oByK[k][col] == null ? "" : oByK[k][col]).trim();
-            var nv = String(nByK[k][col] == null ? "" : nByK[k][col]).trim();
-            if (ov !== nv) valueChanges.push({ entity: k, column: col, old_value: ov, new_value: nv });
-          });
-        });
-      }
+    var oTables = oldCrys.tables || {};
+    var nTables = newCrys.tables || {};
+    var candTids = Object.keys(oTables).filter(function (tid) {
+      return !isInternalBuiltTable(tid) && nTables[tid] && oTables[tid].rows && nTables[tid].rows;
+    });
+    if (!candTids.length && oldCrys.primaryTableId && oTables[oldCrys.primaryTableId] && nTables[oldCrys.primaryTableId]) {
+      candTids = [oldCrys.primaryTableId];
     }
+    var entsDef = (oldCrys.assetMap && oldCrys.assetMap.entities) || [];
+    candTids.forEach(function (tid) {
+      var oTbl = oTables[tid];
+      var nTbl = nTables[tid];
+      var oCols = (oTbl && (oTbl.cols || oTbl.columns)) || [];
+      var nCols = (nTbl && (nTbl.cols || nTbl.columns)) || [];
+      if (!oCols.length || !nCols.length) return;
+      var keyCol = null;
+      for (var i = 0; i < entsDef.length; i++) {
+        var bindings = entsDef[i].bindings || [];
+        for (var j = 0; j < bindings.length; j++) {
+          var bj = bindings[j];
+          if (bj && bj.column && oCols.indexOf(bj.column) >= 0 && nCols.indexOf(bj.column) >= 0) {
+            if (!bj.table_id || bj.table_id === tid) {
+              keyCol = bj.column;
+              break;
+            }
+          }
+        }
+        if (keyCol) break;
+      }
+      if (!keyCol) return;
+      var oByK = {}, nByK = {};
+      oTbl.rows.forEach(function (r) { var k = String(r[keyCol] || "").trim(); if (k) oByK[k] = r; });
+      nTbl.rows.forEach(function (r) { var k = String(r[keyCol] || "").trim(); if (k) nByK[k] = r; });
+      var sharedCols = oCols.filter(function (c) { return c !== "_row_id" && c !== keyCol && nCols.indexOf(c) >= 0; });
+      Object.keys(oByK).forEach(function (k) {
+        if (!nByK[k]) return;
+        sharedCols.forEach(function (col) {
+          var ov = String(oByK[k][col] == null ? "" : oByK[k][col]).trim();
+          var nv = String(nByK[k][col] == null ? "" : nByK[k][col]).trim();
+          if (ov !== nv) valueChanges.push({ entity: k, column: col, old_value: ov, new_value: nv });
+        });
+      });
+    });
 
     var oDrops = ((oldCrys.dropXray && oldCrys.dropXray.dropped_records) || []).map(function (d) { return d.entity; });
     var nDrops = ((newCrys.dropXray && newCrys.dropXray.dropped_records) || []).map(function (d) { return d.entity; });
@@ -1229,16 +1251,25 @@
     };
   }
 
-  function renderDiffTab(container) {
+  /* ===== T09 + FIVE-PILLAR UNIFIED FIGURE DIFF HUB ===== */
+  function findMatchingRevision(oldCrys, newCrys) {
+    if (!newCrys) return null;
+    var revs = (newCrys.workspace && newCrys.workspace.revisions) || [];
+    if (!revs.length) return null;
+    var exact = revs.find(function (r) {
+      return oldCrys && r.old_capture_id === oldCrys.capture_id && r.new_capture_id === newCrys.capture_id;
+    });
+    if (exact) return exact;
+    var byFig = revs.find(function (r) {
+      return oldCrys && r.old_figure_id === oldCrys.figure_id && r.new_figure_id === newCrys.figure_id;
+    });
+    if (byFig) return byFig;
+    return revs.find(function (r) { return r.new_capture_id === newCrys.capture_id; }) || revs[0];
+  }
+
+  function resolveDefaultDiffPair() {
     var figs = state.figureOrder || [];
-    if (figs.length < 2) {
-      container.innerHTML =
-        '<div class="k-section"><div class="k-hdr"><span class="k-title">版本差异对照 (Figure Diff)</span></div>' +
-        '<div class="k-body"><div class="muted-empty" style="text-align:left;padding:4px 2px;">' +
-          "当前仅载入了 1 张图。载入新旧两版 <code>.gloss</code> 图后，即可离线对照新增/删除实体、数值变化与持续越界项。" +
-        "</div></div></div>";
-      return;
-    }
+    if (figs.length < 2) return null;
     var newFid = state.diffNewFigId && state.crystals[state.diffNewFigId] ? state.diffNewFigId : (state.activeFigId || figs[figs.length - 1]);
     var oldFid = state.diffOldFigId && state.crystals[state.diffOldFigId] && state.diffOldFigId !== newFid ? state.diffOldFigId : null;
     if (!oldFid) {
@@ -1246,47 +1277,169 @@
       if (newC && newC.parent_capture_id) {
         oldFid = figs.find(function (f) { return f !== newFid && state.crystals[f].capture_id === newC.parent_capture_id; }) || null;
       }
+      // If active figure itself is a parent, prefer pairing it as oldFid -> its child as newFid
+      if (!oldFid && newC) {
+        var childFid = figs.find(function (f) { return f !== newFid && state.crystals[f].parent_capture_id === newC.capture_id; });
+        if (childFid) {
+          oldFid = newFid;
+          newFid = childFid;
+        }
+      }
       if (!oldFid) oldFid = figs.find(function (f) { return f !== newFid; }) || figs[0];
     }
+    return { oldFid: oldFid, newFid: newFid };
+  }
+
+  function computeDiffHubSummary(oldCrys, newCrys) {
+    var diff = computeOfflineFigureDiff(oldCrys, newCrys);
+    if (!diff) return null;
+    var rev = findMatchingRevision(oldCrys, newCrys);
+    var revCounts = (rev && rev.summary_counts) || {};
+    var revItems = (rev && rev.revision_items) || [];
+    var revCov = (rev && rev.coverage_gaps) || {};
+
+    // Pillar 2: Safe View Replay summary
+    var oldViews = (oldCrys && oldCrys.views) || {};
+    var newViews = (newCrys && newCrys.views) || {};
+    var replayedViews = [];
+    Object.keys(newViews).forEach(function (vid) {
+      var v = newViews[vid] || {};
+      var sp = v.spec || {};
+      var rec = v.receipt || {};
+      var isFromOld = Boolean(
+        (sp.replayed_from_capture_id && oldCrys && sp.replayed_from_capture_id === oldCrys.capture_id) ||
+        /replay/i.test(vid) ||
+        (oldViews[vid] != null) ||
+        (sp.profile && Object.keys(oldViews).some(function (ov) { return oldViews[ov] && oldViews[ov].spec && oldViews[ov].spec.profile === sp.profile; }))
+      );
+      replayedViews.push({
+        view_id: vid,
+        label: humanizeViewName(vid),
+        replayed_from_old: isFromOld,
+        ok: rec.ok !== false,
+        max_drift_pt: rec.max_affine_residual_pt != null ? Number(rec.max_affine_residual_pt) : 0,
+        stripped_gates: (sp.stripped_stale_authorized_gates || []),
+      });
+    });
+
+    // Pillar 3: Spatial Comment Migration summary
+    var newCmts = getCommentsForCrystal(newCrys) || [];
+    var oldCmts = getCommentsForCrystal(oldCrys) || [];
+    var pendingCmts = newCmts.filter(function (c) { return c.migration_status === "PENDING_CONFIRMATION"; });
+    var migratedAttachedCmts = newCmts.filter(function (c) {
+      return c.migration_status !== "PENDING_CONFIRMATION" && (c.migrated_from_capture_id || (c.source_capture_id && c.source_capture_id !== newCrys.capture_id));
+    });
+    var attachedCmts = newCmts.filter(function (c) { return c.migration_status !== "PENDING_CONFIRMATION"; });
+
+    // Pillar 4: Epistemic Ledger Re-verification summary
+    var oldHyps = (oldCrys && oldCrys.workspace && oldCrys.workspace.hypotheses) || [];
+    var newHyps = (newCrys && newCrys.workspace && newCrys.workspace.hypotheses) || [];
+    var newDecisions = (newCrys && newCrys.workspace && newCrys.workspace.decisions) || [];
+    var newHypById = {};
+    newHyps.forEach(function (h) { if (h.hypothesis_id) newHypById[h.hypothesis_id] = h; });
+    var hasDataShift = Boolean(diff.added_entities.length || diff.removed_entities.length || diff.value_changes.length || (rev && rev.has_substantive_data_change));
+    var staleHyps = oldHyps.filter(function (h) { return hasDataShift && h.hypothesis_id && !newHypById[h.hypothesis_id]; });
+
+    var actionableCount =
+      (revCounts.MUST_UPDATE || 0) +
+      (revCounts.PREEXISTING_ISSUE || 0) +
+      pendingCmts.length +
+      staleHyps.length;
+
+    return {
+      diff: diff,
+      revision: rev,
+      revCounts: revCounts,
+      revItems: revItems,
+      revCov: revCov,
+      replayedViews: replayedViews,
+      oldCommentCount: oldCmts.length,
+      attachedComments: attachedCmts,
+      migratedAttachedComments: migratedAttachedCmts,
+      pendingComments: pendingCmts,
+      oldHypotheses: oldHyps,
+      newHypotheses: newHyps,
+      staleHypotheses: staleHyps,
+      decisionsCount: newDecisions.length,
+      actionableCount: actionableCount,
+    };
+  }
+
+  function renderDiffTab(container) {
+    var figs = state.figureOrder || [];
+    if (figs.length < 2) {
+      container.innerHTML =
+        '<div class="k-section"><div class="k-hdr"><span class="k-title">版本差异中枢 (Figure Diff)</span></div>' +
+        '<div class="k-body"><div class="muted-empty" style="text-align:left;padding:4px 2px;">' +
+          "当前仅载入了 1 张图。载入新旧两版 <code>.gloss</code> 图后，即可在一个面板内串联语义图谱对齐、审计原稿修订清单、排版安全重放、空间批注迁移与假说回炉状态。" +
+        "</div></div></div>";
+      return;
+    }
+    var pair = resolveDefaultDiffPair();
+    var oldFid = pair.oldFid;
+    var newFid = pair.newFid;
     state.diffOldFigId = oldFid;
     state.diffNewFigId = newFid;
 
-    var diff = computeOfflineFigureDiff(state.crystals[oldFid], state.crystals[newFid]);
+    var oldCrys = state.crystals[oldFid];
+    var newCrys = state.crystals[newFid];
+    var hub = computeDiffHubSummary(oldCrys, newCrys);
+    var diff = hub.diff;
+    var rev = hub.revision;
+
+    // ===== 0. COMMAND CENTER HEADER + PILLAR 1: SEMANTIC GRAPH & LINEAGE =====
     var sec = document.createElement("div");
-    sec.className = "k-section";
+    sec.className = "k-section diff-hub-core";
+    var revMust = (hub.revCounts.MUST_UPDATE || 0) + (hub.revCounts.PREEXISTING_ISSUE || 0);
     sec.innerHTML =
-      '<div class="k-hdr"><span class="k-title">版本差异对照 (Figure Diff)</span>' +
-        '<span class="chip ' + (diff.lineage_confirmed ? "ok" : "warn") + '">' + (diff.lineage_confirmed ? "已确认父子版本" : "并排对照（未确认谱系）") + "</span>" +
+      '<div class="k-hdr"><span class="k-title">Figure Diff 修订中枢</span>' +
+        '<span class="chip ' + (diff.lineage_confirmed ? "ok" : "warn") + '">' + (diff.lineage_confirmed ? "已确认父子谱系" : "并排对照（未确认谱系）") + "</span>" +
       "</div>" +
       '<div class="k-body" style="display:flex;flex-direction:column;gap:8px;">' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
           '<label style="font-size:11px;color:var(--text-muted);">旧图<select id="sel-diff-old" class="input" style="margin-top:2px;">' +
-            figs.map(function (f) { return '<option value="' + escHtml(f) + '"' + (f === oldFid ? " selected" : "") + ">" + escHtml(f) + "</option>"; }).join("") +
+            figs.map(function (f) {
+              var cOpt = state.crystals[f];
+              var lbl = (cOpt && cOpt.title) ? cOpt.title : f;
+              if (lbl.length > 26) lbl = lbl.slice(0, 25) + "…";
+              return '<option value="' + escHtml(f) + '"' + (f === oldFid ? " selected" : "") + ">" + escHtml(lbl) + "</option>";
+            }).join("") +
           "</select></label>" +
           '<label style="font-size:11px;color:var(--text-muted);">新图<select id="sel-diff-new" class="input" style="margin-top:2px;">' +
-            figs.map(function (f) { return '<option value="' + escHtml(f) + '"' + (f === newFid ? " selected" : "") + ">" + escHtml(f) + "</option>"; }).join("") +
+            figs.map(function (f) {
+              var cOpt = state.crystals[f];
+              var lbl = (cOpt && cOpt.title) ? cOpt.title : f;
+              if (lbl.length > 26) lbl = lbl.slice(0, 25) + "…";
+              return '<option value="' + escHtml(f) + '"' + (f === newFid ? " selected" : "") + ">" + escHtml(lbl) + "</option>";
+            }).join("") +
           "</select></label>" +
         "</div>" +
+        '<div class="chip-row" style="gap:4px;">' +
+          '<span class="chip ' + (revMust > 0 ? "bad" : (rev ? "ok" : "")) + '" style="font-size:10.5px;">审计修订 ' + (rev ? (revMust > 0 ? revMust + " 项需处理" : "已核清") : "仅图级") + "</span>" +
+          '<span class="chip ' + (hub.replayedViews.length ? "ok" : "") + '" style="font-size:10.5px;">排版重放 ' + hub.replayedViews.length + " 套</span>" +
+          '<span class="chip ' + (hub.pendingComments.length ? "warn" : (hub.attachedComments.length ? "ok" : "")) + '" style="font-size:10.5px;">批注迁移 ' + hub.attachedComments.length + (hub.pendingComments.length ? " · " + hub.pendingComments.length + " 待确认" : "") + "</span>" +
+          '<span class="chip ' + (hub.staleHypotheses.length ? "warn" : (hub.newHypotheses.length ? "ok" : "")) + '" style="font-size:10.5px;">假说账本 ' + (hub.staleHypotheses.length ? hub.staleHypotheses.length + " 项待复核" : (hub.newHypotheses.length + " 项已核")) + "</span>" +
+        "</div>" +
         '<div class="kv-grid">' +
-          '<span class="kv-k">实体数量</span><span class="kv-v">' + diff.old_entity_count + " → " + diff.new_entity_count + "（保留 " + diff.retained_count + "）</span>" +
-          '<span class="kv-k">新增 / 删除</span><span class="kv-v">+' + diff.added_entities.length + " / −" + diff.removed_entities.length + "</span>" +
-          '<span class="kv-k">数值变化</span><span class="kv-v">' + diff.value_changes.length + " 项</span>" +
+          '<span class="kv-k">语义图谱对齐</span><span class="kv-v">' + diff.old_entity_count + " → " + diff.new_entity_count + "（保留 " + diff.retained_count + "）</span>" +
+          '<span class="kv-k">新增 / 删减</span><span class="kv-v">+' + diff.added_entities.length + " / −" + diff.removed_entities.length + "</span>" +
+          '<span class="kv-k">数值变动</span><span class="kv-v">' + diff.value_changes.length + " 项</span>" +
           '<span class="kv-k">持续越界</span><span class="kv-v">' + (diff.persisting_drops.length ? diff.persisting_drops.join(", ") : "无") + "</span>" +
         "</div>" +
         (diff.added_entities.length
-          ? '<div><div style="font-size:11px;font-weight:600;margin-bottom:4px;">新增实体（点击定位）</div><div class="chip-row">' +
-              diff.added_entities.slice(0, 16).map(function (e) { return '<button class="chip ok" data-diff-ent="' + escHtml(e) + '" type="button">+' + escHtml(e) + "</button>"; }).join("") +
+          ? '<div><div style="font-size:11px;font-weight:600;margin-bottom:4px;">新增实体（点击定位新图）</div><div class="chip-row">' +
+              diff.added_entities.slice(0, 12).map(function (e) { return '<button class="chip ok" data-diff-ent="' + escHtml(e) + '" type="button">+' + escHtml(e) + "</button>"; }).join("") +
             "</div></div>"
           : "") +
         (diff.removed_entities.length
-          ? '<div><div style="font-size:11px;font-weight:600;margin-bottom:4px;">减少实体</div><div class="chip-row">' +
-              diff.removed_entities.slice(0, 16).map(function (e) { return '<span class="chip bad">−' + escHtml(e) + "</span>"; }).join("") +
+          ? '<div><div style="font-size:11px;font-weight:600;margin-bottom:4px;">删减实体</div><div class="chip-row">' +
+              diff.removed_entities.slice(0, 12).map(function (e) { return '<span class="chip bad">−' + escHtml(e) + "</span>"; }).join("") +
             "</div></div>"
           : "") +
         (diff.value_changes.length
-          ? '<div><div style="font-size:11px;font-weight:600;margin-bottom:4px;">数值变动明细</div>' +
-              diff.value_changes.slice(0, 12).map(function (vc) {
-                return '<div style="font-size:11.5px;padding:3px 0;border-bottom:1px solid var(--border-subtle);cursor:pointer;" data-diff-ent="' + escHtml(vc.entity) + '">' +
+          ? '<div><div style="font-size:11px;font-weight:600;margin-bottom:4px;">同实体数值变动明细（前 3 项 / 共 ' + diff.value_changes.length + " 项）</div>" +
+              diff.value_changes.slice(0, 3).map(function (vc) {
+                return '<div style="font-size:11.5px;padding:2px 0;border-bottom:1px solid var(--border-subtle);cursor:pointer;" data-diff-ent="' + escHtml(vc.entity) + '">' +
                   "<strong>" + escHtml(vc.entity) + "</strong> · <code>" + escHtml(vc.column) + "</code>: " + escHtml(vc.old_value) + " → <strong>" + escHtml(vc.new_value) + "</strong>" +
                 "</div>";
               }).join("") +
@@ -1298,6 +1451,233 @@
     sec.querySelector("#sel-diff-old").addEventListener("change", function (ev) { state.diffOldFigId = ev.target.value; renderDock(); });
     sec.querySelector("#sel-diff-new").addEventListener("change", function (ev) { state.diffNewFigId = ev.target.value; renderDock(); });
     sec.querySelectorAll("[data-diff-ent]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var ent = el.getAttribute("data-diff-ent");
+        if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
+        setSelection([ent], { openInspect: false });
+      });
+    });
+
+    // ===== PILLAR 2: AUDIT & MANUSCRIPT REVISION CHECKLIST =====
+    var revSec = document.createElement("div");
+    revSec.className = "k-section diff-hub-audit";
+    var actBadge = {
+      MUST_UPDATE: { label: "本次需改", cls: "bad" },
+      PREEXISTING_ISSUE: { label: "原有问题", cls: "warn" },
+      NEEDS_REVIEW: { label: "待复核", cls: "warn" },
+      STILL_HOLDS: { label: "仍成立", cls: "ok" },
+    };
+    if (rev && hub.revItems.length) {
+      var unboundN = (hub.revCov.unbound_manuscript_sentences || []).length;
+      revSec.innerHTML =
+        '<div class="k-hdr"><span class="k-title">① 审计与原稿修订清单</span>' +
+          '<span style="font-size:10.5px;color:var(--text-muted);">已检 ' + (hub.revCov.checked_claims || 0) + "/" + (hub.revCov.total_claims || hub.revItems.length) + "</span>" +
+        "</div>" +
+        '<div class="k-body" style="display:flex;flex-direction:column;gap:7px;">' +
+          '<div class="chip-row" style="gap:4px;">' +
+            '<span class="chip ' + ((hub.revCounts.MUST_UPDATE || 0) ? "bad" : "") + '" style="font-size:10.5px;">本次需改 ' + (hub.revCounts.MUST_UPDATE || 0) + "</span>" +
+            '<span class="chip ' + ((hub.revCounts.PREEXISTING_ISSUE || 0) ? "warn" : "") + '" style="font-size:10.5px;">原有问题 ' + (hub.revCounts.PREEXISTING_ISSUE || 0) + "</span>" +
+            '<span class="chip ' + ((hub.revCounts.NEEDS_REVIEW || 0) ? "warn" : "") + '" style="font-size:10.5px;">待复核 ' + (hub.revCounts.NEEDS_REVIEW || 0) + "</span>" +
+            '<span class="chip ok" style="font-size:10.5px;">仍成立 ' + (hub.revCounts.STILL_HOLDS || 0) + "</span>" +
+          "</div>" +
+          hub.revItems.slice(0, 6).map(function (it) {
+            var meta = actBadge[it.action] || { label: it.action || "核查", cls: "" };
+            var locs = (it.anchor && it.anchor.locations) || [];
+            var locTxt = locs.length
+              ? locs.slice(0, 2).map(function (l) { return l.file + " §" + l.section + " L" + l.line_start; }).join("；")
+              : ((it.anchor && it.anchor.section) || "图级声明");
+            var ev = it.evidence_diff || {};
+            var trans = (ev.old_observed != null || ev.new_observed != null)
+              ? (String(ev.old_observed) + " → " + String(ev.new_observed))
+              : "无法仅凭单图判定因果";
+            var clickEnt = ((ev.new_excluded_sample_ids || [])[0]) || "";
+            return '<div style="font-size:11.5px;padding:6px 8px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-sub);display:flex;flex-direction:column;gap:3px;' + (clickEnt ? "cursor:pointer;" : "") + '"' + (clickEnt ? ' data-rev-ent="' + escHtml(clickEnt) + '"' : "") + ">" +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                '<span class="chip ' + meta.cls + '" style="font-size:10px;padding:1px 6px;">' + escHtml(meta.label) + "</span>" +
+                '<code style="font-size:10.5px;color:var(--text-sec);">' + escHtml(trans) + "</code>" +
+              "</div>" +
+              '<div style="font-weight:600;color:var(--text);">「' + escHtml(it.statement || it.claim_id || "") + '」</div>' +
+              '<div style="font-size:10.5px;color:var(--text-muted);">' + escHtml(locTxt) + "</div>" +
+              (it.advice ? '<div style="font-size:11px;color:var(--text-sec);">' + escHtml(it.advice) + "</div>" : "") +
+            "</div>";
+          }).join("") +
+          (unboundN > 0
+            ? '<div style="font-size:11px;color:var(--warn-ink);background:var(--warn-bg);border:1px solid var(--warn-bd);border-radius:6px;padding:5px 8px;">覆盖缺口：原稿尚有 ' + unboundN + " 条定量/因果句未绑定声明，不能宣称全文已核对。</div>"
+            : "") +
+        "</div>";
+    } else {
+      revSec.innerHTML =
+        '<div class="k-hdr"><span class="k-title">① 审计与原稿修订清单</span><span class="chip" style="font-size:10px;">未绑定原稿</span></div>' +
+        '<div class="k-body"><div style="font-size:11.5px;color:var(--text-sec);">运行 <code>glt diff old.gloss new.gloss --manuscript paper.md --save</code> 后，此处将自动载入逐句原稿修订清单与未核查覆盖缺口。</div></div>';
+    }
+    container.appendChild(revSec);
+    revSec.querySelectorAll("[data-rev-ent]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var ent = el.getAttribute("data-rev-ent");
+        if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
+        setSelection([ent], { openInspect: false });
+      });
+    });
+
+    // ===== PILLAR 3: SAFE VIEW REPLAY =====
+    var repSec = document.createElement("div");
+    repSec.className = "k-section diff-hub-replay";
+    repSec.innerHTML =
+      '<div class="k-hdr"><span class="k-title">② 排版安全重放</span><span style="font-size:10.5px;color:var(--text-muted);">' + hub.replayedViews.length + " 套派生视图</span></div>" +
+      '<div class="k-body" style="display:flex;flex-direction:column;gap:6px;">' +
+        (hub.replayedViews.length
+          ? hub.replayedViews.map(function (rv) {
+              var activeNow = newCrys && newCrys.editDoc && newCrys.editDoc.activeViewId === rv.view_id;
+              return '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-sub);">' +
+                '<div style="min-width:0;">' +
+                  '<div style="font-size:12px;font-weight:600;">' + escHtml(rv.label) + (rv.replayed_from_old ? ' <span class="chip ok" style="font-size:10px;padding:0 5px;">跨版继承</span>' : "") + "</div>" +
+                  '<div style="font-size:10.5px;color:var(--text-muted);">仿射偏移 ' + rv.max_drift_pt.toFixed(3) + " pt · " + (rv.stripped_gates.length ? ("已剥离 " + rv.stripped_gates.length + " 项旧授权门") : "无过期越权") + "</div>" +
+                "</div>" +
+                '<div style="display:flex;gap:4px;flex-shrink:0;">' +
+                  '<button class="btn sm' + (activeNow ? " ink" : "") + '" data-diff-apply-view="' + escHtml(rv.view_id) + '" type="button">' + (activeNow ? "已应用" : "切入") + "</button>" +
+                  '<button class="btn sm" data-diff-curtain-view="' + escHtml(rv.view_id) + '" type="button">⇆ 卷帘</button>' +
+                "</div>" +
+              "</div>";
+            }).join("")
+          : '<div style="font-size:11.5px;color:var(--text-sec);">新图尚未生成重放视图；可运行 <code>glt view replay</code> 零漂移继承旧版期刊规范。</div>') +
+      "</div>";
+    container.appendChild(repSec);
+    repSec.querySelectorAll("[data-diff-apply-view]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var vid = b.getAttribute("data-diff-apply-view");
+        if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
+        newCrys.editDoc.activeViewId = vid;
+        state.curtainCompare = false;
+        scheduleSaveCanvasEdits(newCrys);
+        renderAll();
+      });
+    });
+    repSec.querySelectorAll("[data-diff-curtain-view]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var vid = b.getAttribute("data-diff-curtain-view");
+        if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
+        newCrys.editDoc.activeViewId = vid;
+        state.curtainCompare = true;
+        scheduleSaveCanvasEdits(newCrys);
+        renderAll();
+      });
+    });
+
+    // ===== PILLAR 4: SPATIAL COMMENT MIGRATION QUEUE =====
+    var cmtSec = document.createElement("div");
+    cmtSec.className = "k-section diff-hub-comments";
+    var migReasonLabel = {
+      TARGET_ENTITY_DELETED: "目标实体已在新图删除",
+      AMBIGUOUS_ENTITY_MATCH: "语义键匹配到多处面板候选",
+      PIXEL_COORD_ONLY_ANCHOR: "仅剩像素坐标无语义锚点",
+      UNCONFIRMED_LINEAGE: "父子谱系未确认",
+      MISSING_SOURCE_VERSION: "旧回执缺少源版本指纹",
+    };
+    function _cmtBody(cm) {
+      if (cm && cm.messages && cm.messages.length) return String(cm.messages[0].body || "");
+      return String((cm && cm.body) || "");
+    }
+    cmtSec.innerHTML =
+      '<div class="k-hdr"><span class="k-title">③ 空间批注迁移</span>' +
+        '<span style="font-size:10.5px;color:var(--text-muted);">挂接 ' + hub.attachedComments.length + " · 待确认 " + hub.pendingComments.length + "</span>" +
+      "</div>" +
+      '<div class="k-body" style="display:flex;flex-direction:column;gap:6px;">' +
+        (hub.pendingComments.length || hub.attachedComments.length
+          ? hub.pendingComments.slice(0, 3).map(function (cm) {
+              var cid = cm.comment_id || "";
+              return '<div style="font-size:11.5px;padding:6px 8px;border:1px solid var(--warn-bd);border-radius:8px;background:var(--warn-bg);display:flex;flex-direction:column;gap:4px;">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                  '<span class="chip warn" style="font-size:10px;padding:1px 6px;">待人工确认</span>' +
+                  '<span style="font-size:10.5px;color:var(--warn-ink);">' + escHtml(migReasonLabel[cm.migration_reason] || cm.migration_reason || "需确认锚点") + "</span>" +
+                "</div>" +
+                '<div style="color:var(--text);">' + escHtml(_cmtBody(cm)) + "</div>" +
+                '<div style="display:flex;gap:6px;">' +
+                  '<button class="btn sm ink" data-diff-confirm-cmt="' + escHtml(cid) + '" type="button">确认挂接新图</button>' +
+                  '<button class="btn sm" data-diff-open-cmts="1" type="button">去批注栏核对</button>' +
+                "</div>" +
+              "</div>";
+            }).join("") +
+            hub.attachedComments.slice(0, 3).map(function (cm) {
+              var ents = (cm.anchor && cm.anchor.entities) || [];
+              var ent0 = ents[0] || "";
+              var isMig = Boolean(cm.migrated_from_capture_id || (cm.source_capture_id && cm.source_capture_id !== newCrys.capture_id));
+              return '<div style="font-size:11.5px;padding:5px 8px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-sub);display:flex;flex-direction:column;gap:3px;">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                  '<span class="chip ok" style="font-size:10px;padding:1px 6px;">' + (isMig ? "已按语义键自动迁移" : "已挂接") + "</span>" +
+                  (ent0 ? '<button class="chip" style="font-size:10px;padding:1px 6px;" data-diff-ent="' + escHtml(ent0) + '" type="button">' + escHtml(ent0) + "</button>" : "") +
+                "</div>" +
+                '<div style="color:var(--text-sec);">' + escHtml(_cmtBody(cm)) + "</div>" +
+              "</div>";
+            }).join("")
+          : '<div style="font-size:11.5px;color:var(--text-sec);">当前版本暂无批注迁移项；导入旧版 <code>.gloss-comments.json</code> 后将在此按语义键自动匹配并拦下歧义项。</div>') +
+      "</div>";
+    container.appendChild(cmtSec);
+    cmtSec.querySelectorAll("[data-diff-confirm-cmt]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var cid = b.getAttribute("data-diff-confirm-cmt");
+        var list = getCommentsForCrystal(newCrys) || [];
+        for (var ci = 0; ci < list.length; ci++) {
+          if (list[ci].comment_id === cid) {
+            list[ci].migration_status = "ATTACHED";
+            list[ci].migration_reason = null;
+            break;
+          }
+        }
+        state.hasUnsavedOfflineComments = true;
+        renderDock();
+        showToast("已确认该批注在当前版本的挂接状态");
+      });
+    });
+    cmtSec.querySelectorAll("[data-diff-open-cmts]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
+        state.dockTab = "comments";
+        renderDock();
+      });
+    });
+    cmtSec.querySelectorAll("[data-diff-ent]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var ent = el.getAttribute("data-diff-ent");
+        if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
+        setSelection([ent], { openInspect: false });
+      });
+    });
+
+    // ===== PILLAR 5: EPISTEMIC LEDGER RE-VERIFICATION =====
+    var hypSec = document.createElement("div");
+    hypSec.className = "k-section diff-hub-epistemic";
+    var verdictCn = { supports: "数据支持", refutes: "已排除/证伪", unmeasured: "暂未测量", insufficient_evidence: "证据不足" };
+    hypSec.innerHTML =
+      '<div class="k-hdr"><span class="k-title">④ 证据与假说账本回炉</span>' +
+        '<span style="font-size:10.5px;color:var(--text-muted);">' + (hub.staleHypotheses.length ? (hub.staleHypotheses.length + " 项待复核 · ") : "") + hub.newHypotheses.length + " 项新版已核</span>" +
+      "</div>" +
+      '<div class="k-body" style="display:flex;flex-direction:column;gap:6px;">' +
+        (hub.staleHypotheses.length || hub.newHypotheses.length
+          ? hub.staleHypotheses.slice(0, 4).map(function (h) {
+              var oldV = verdictCn[h.reverification_status] || h.reverification_status || "待核";
+              var ent0 = ((h.anchors && h.anchors.entity_ids) || [])[0] || "";
+              return '<div style="font-size:11.5px;padding:6px 8px;border:1px solid var(--warn-bd);border-radius:8px;background:var(--warn-bg);display:flex;flex-direction:column;gap:3px;' + (ent0 ? "cursor:pointer;" : "") + '"' + (ent0 ? ' data-diff-ent="' + escHtml(ent0) + '"' : "") + ">" +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                  '<span class="chip warn" style="font-size:10px;padding:1px 6px;">待新版复核</span>' +
+                  '<span style="font-size:10.5px;color:var(--warn-ink);">旧版裁决：' + escHtml(oldV) + "</span>" +
+                "</div>" +
+                '<div><strong>' + escHtml(h.hypothesis_id || "") + "</strong></div>" +
+                '<div style="color:var(--text-sec);">' + escHtml(h.statement || "") + "</div>" +
+              "</div>";
+            }).join("") +
+            hub.newHypotheses.slice(0, 4).map(function (h) {
+              var st = h.reverification_status || "pending_check";
+              var cls = st === "supports" ? "ok" : (st === "refutes" ? "bad" : "warn");
+              var ent0 = ((h.anchors && h.anchors.entity_ids) || [])[0] || "";
+              return '<div style="font-size:11.5px;padding:6px 8px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-sub);display:flex;flex-direction:column;gap:3px;' + (ent0 ? "cursor:pointer;" : "") + '"' + (ent0 ? ' data-diff-ent="' + escHtml(ent0) + '"' : "") + ">" +
+                '<div><span class="chip ' + cls + '" style="font-size:10px;padding:1px 6px;">' + escHtml(verdictCn[st] || st) + "</span> <strong>" + escHtml(h.hypothesis_id || "") + "</strong></div>" +
+                '<div style="color:var(--text-sec);">' + escHtml(h.statement || "") + "</div>" +
+              "</div>";
+            }).join("")
+          : '<div style="font-size:11.5px;color:var(--text-sec);">当前版本对尚未挂载假说记录。</div>') +
+      "</div>";
+    container.appendChild(hypSec);
+    hypSec.querySelectorAll("[data-diff-ent]").forEach(function (el) {
       el.addEventListener("click", function () {
         var ent = el.getAttribute("data-diff-ent");
         if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
@@ -1328,7 +1708,10 @@
       { id: "comments", label: "批注", badge: openCmtCount || null, amber: openCmtCount > 0 },
     ];
     if (state.figureOrder.length > 1) {
-      tabDefs.push({ id: "diff", label: "版本对比", badge: null, amber: false });
+      var diffPair = resolveDefaultDiffPair();
+      var diffHub = diffPair ? computeDiffHubSummary(state.crystals[diffPair.oldFid], state.crystals[diffPair.newFid]) : null;
+      var diffBadge = diffHub && diffHub.actionableCount > 0 ? diffHub.actionableCount : null;
+      tabDefs.push({ id: "diff", label: "版本对比", badge: diffBadge, amber: Boolean(diffBadge) });
     }
     if (artCount > 0 || state.liveServer) {
       tabDefs.push({ id: "artifacts", label: "辅助工具", badge: artCount || null, amber: false });

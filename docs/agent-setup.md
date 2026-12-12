@@ -1,16 +1,17 @@
 # `gloss-tools` — Agent Automated Setup & Onboarding Guide
 
 > **Intended reader**: AI Agents (Claude Code, Codex, Cursor, Antigravity, Gemini CLI, OpenCode, or any shell/MCP-capable coding & research agent).  
-> **Goal**: Install `gloss-tools` (`glt` CLI + `gloss-mcp` server), wire MCP and portable `SKILL.md` packs into the user's current Agent workbench, and verify everything cleanly with `glt doctor`.
+> **Goal**: Make `gloss` work **naturally and invisibly** whenever the user asks you to plot, refine, investigate, or audit scientific figures in R — installing `glt` CLI, `gloss-mcp`, R `gloss` (when R is available), portable `SKILL.md` packs, standing default-plotting rules, and live Canvas pointer hooks, then verifying with `glt doctor`.
 
 ---
 
 ## 0. Core Rules for the Agent
 
-1. **Zero external Python dependencies**: `gloss-tools` and `gloss-mcp` run on pure Python `>= 3.11` standard library (no R runtime required).
-2. **Never overwrite user config destructively**: Use `glt mcp config --write <path>` which safely merges `gloss-mcp` into existing `mcpServers` without removing other servers.
-3. **Never mutate read-only `.gloss/` source objects**: All Agent-authored artifacts, widgets, views, and epistemic records live outside `<fig>.gloss/` (in `.gloss.work/artifacts/`, `.gloss.view/`, or `.gloss-space/artifacts/`).
+1. **Zero external Python dependencies**: `gloss-tools` and `gloss-mcp` run on pure Python `>= 3.11` standard library.
+2. **Never overwrite user config destructively**: Use `glt mcp config --write <path>` (merges safely) and `glt rules --write <path>` (idempotent append).
+3. **Never mutate read-only `.gloss/` source objects**: All Agent-authored artifacts, views, selections, and comments live outside `<fig>.gloss/` (in `.gloss.work/`, `.gloss.view/`, or `.gloss-space/`).
 4. **Confirm scope if ambiguous**: Default to **project-local** installation unless the user asks for global (`--scope user`).
+5. **Keep jargon invisible to the user**: Once installed, the user should just speak plain scientific requests (*"draw a volcano plot"*, *"check the outliers I selected"*, *"style for Nature double-column"*, *"verify my figure caption"*). Never force them to type `.gloss` commands or learn internal terms.
 
 ---
 
@@ -42,7 +43,7 @@ pip install -e .
 # uv pip install -e .
 ```
 
-If the environment restricts global `pip install`, you can run directly from source without installation by prefixing commands with:
+If the environment restricts global `pip install`, run directly from source by setting:
 
 ```bash
 export PYTHONPATH="$PWD/packages/engine/src:$PWD/packages/mcp/src"
@@ -55,6 +56,24 @@ Verify the CLI is responsive:
 ```bash
 glt --version
 ```
+
+---
+
+## Step 2b: Check & Install Upstream R `gloss` Compiler (So Agent R Plotting Works Automatically)
+
+Check whether `Rscript` and the upstream R `gloss` package are installed:
+
+```bash
+Rscript -e 'cat("gloss_ok=", requireNamespace("gloss", quietly = TRUE), "\n")'
+```
+
+- If `Rscript` is present and `gloss_ok= FALSE`, install the upstream R compiler package so `gloss_capture` / `glt capture` works out of the box whenever the user asks you to plot in R:
+
+```bash
+Rscript -e 'if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes", repos = "https://cloud.r-project.org"); remotes::install_github("YuLab-SMU/gloss")'
+```
+
+- If R is not installed on the machine yet, skip this step and inform the user that reading/auditing/viewing existing `.gloss` figures still works in pure Python.
 
 ---
 
@@ -77,7 +96,7 @@ Detect which Agent host you are running inside and generate/merge the exact MCP 
 
 ## Step 4: Install Portable `SKILL.md` Packs
 
-Install the 6 bundled skills (`gloss`, `gloss-workbench-copilot`, `gloss-investigate`, `gloss-view-design`, `gloss-audit-report`, `gloss-perturbation-discovery`) into the matching skills directory:
+Install the bundled skills (`gloss`, `gloss-workbench-copilot`, `gloss-investigate`, `gloss-view-design`, `gloss-audit-report`, `gloss-perturbation-discovery`, plus domain loop packs) into the matching skills directory:
 
 ```bash
 # Universal / Antigravity standard (.agents/skills)
@@ -95,13 +114,30 @@ glt skills install --target codex --scope project
 
 *(Pass `--scope user` if the user wants skills available across all projects, or `--mode symlink` to stay live-linked to the source checkout.)*
 
-> **MCP-only hosts**: Even without installing local skill files, `gloss-mcp` exposes every skill directly as an MCP Resource at `gloss://skill/<name>` (e.g. `gloss://skill/gloss`, `gloss://skill/gloss-workbench-copilot`).
+> **MCP-only hosts**: Even without installing local skill files, `gloss-mcp` exposes every skill directly as an MCP Resource at `gloss://skill/<name>` (e.g. `gloss://skill/gloss`).
 
 ---
 
-## Step 5 (Optional): Configure `SessionStart` Context Hook
+## Step 5: Wire Default R-Plotting Rule & Live Canvas Pointer Hooks
 
-If the host supports `SessionStart` hooks (e.g. Claude Code), you can emit a zero-noise situational hook that stays completely silent in non-gloss directories and injects a compact `<gloss_space_context>` digest whenever `.gloss` figure objects exist:
+So the user **never has to remind you to use `gloss`** (even in a brand-new folder with zero `.gloss/` files) and can simply **click/brush points in the browser and ask about them in chat**:
+
+1. **Install the Standing Default Plotting Rule** (idempotent — safe to run on an existing `CLAUDE.md` / `AGENTS.md` / Cursor rule):
+
+```bash
+# Claude Code
+glt rules --client claude-code --write CLAUDE.md
+
+# Cursor (alwaysApply rule)
+glt rules --client cursor --write .cursor/rules/gloss-figures.mdc
+
+# Generic / Antigravity / Codex
+glt rules --client generic --write AGENTS.md
+```
+
+2. **Configure `SessionStart` + `UserPromptSubmit` Hooks** (Claude Code & hook-capable hosts):
+   - `SessionStart`: stays completely silent in non-gloss directories; injects compact figure context when `.gloss` objects exist.
+   - `UserPromptSubmit`: stays completely silent unless the user just selected/brushed points, queued a question, or left an open pin comment in the live Canvas — in which case it injects the exact entity IDs & comment text into the next turn so the user can simply say *"check the points I just selected"* without screenshots!
 
 ```bash
 glt hook config --client claude-code --raw
@@ -109,51 +145,50 @@ glt hook config --client claude-code --raw
 
 ---
 
-## Step 6: Run Self-Diagnostics & Report Ready
+## Step 6: Run Self-Diagnostics & Report Ready (In Plain Language!)
 
-Run `glt doctor` (optionally passing the user's current workspace path):
+Run `glt doctor` (passing the user's current workspace path):
 
 ```bash
 glt doctor .
 ```
 
-Confirm `"ok": true` and `"gate_status": "PASS"` across `python`, `gloss_tools`, `gloss_mcp`, `canvas_container`, and `skills`.
+Confirm `"ok": true` across `python`, `gloss_tools`, `gloss_mcp`, `canvas_container`, and `skills`, and check `checks.r_gloss.ok` so you know whether live R figure capture (`gloss_capture`) is ready.
 
-Report back to the user with:
-1. Installation path & `glt --version`
-2. Configured MCP client entry (remind them to reload/restart the MCP client if required by the host)
-3. Installed skills location & count
-4. If `.gloss` bundles already exist in the workspace, run `glt --format compact space .` and summarize the discovered figure objects!
+Report back to the user concisely in **plain research language** (avoid internal engineering jargon):
+1. Confirm everything is installed and ready (mention whether R live plotting capture is ready or if R `gloss` still needs installation).
+2. Remind them to reload MCP if their host requires it.
+3. Tell them how to start using it **immediately with zero special syntax**:
+   - *"以后您不需要提 gloss，直接像平时一样让我读数据画图（例如‘用 counts.csv 画一张火山图’），我会自动在后台打开可点击查数的交互图，并自动帮您检查有没有被静默丢掉的样本。您在图上框选任意离群点或插钉留言后，直接回对话框说‘帮我查一下刚选的点’就行。"*
+4. If `.gloss` bundles already exist in the workspace, run `glt --format compact space .` and summarize the discovered figures!
 
 ---
 
 ## Quick Agent Operating Reference (After Setup)
 
-Never dump raw `scene.svg` or full CSV tables into context. Use the progressive Gloss Object Space loop:
+Never dump raw `scene.svg` or full CSV tables into context. Use the closed Agent-native loop:
 
 ```bash
-# 1. Perceive a figure or project Gloss Object Space
-glt --format compact space <bundle_or_dir>
-glt --format compact inspect <fig.gloss>
+# 1. Capture ANY R plotting script or snippet into an audited .gloss bundle (default instead of bare ggsave!)
+glt capture --out figures/fig1_volcano.gloss --script scripts/fig1_volcano.R
+# Or inline R code + standalone HTML export:
+glt capture --out figures/fig1.gloss --code 'library(ggplot2); ggplot(mtcars, aes(wt, mpg)) + geom_point()' --export-html
 
-# 2. Bounded read-only query over tables / embedded scripts / semantic scene
-glt query <fig.gloss> --kind table --table raw --limit 25
-glt query <fig.gloss> --kind source
-glt query <fig.gloss> --kind scene --section scales
+# 2. Launch live interactive Canvas (SSE hot-sync + automatic selection/comment handoff back to Agent)
+glt open figures/
 
-# 3. Run 4-Gate integrity, data funnel, silent NA/OOB drop & claim audit
-glt audit <fig.gloss> --fail-on-warn
+# 3. Read what the user just pointed at or commented on in the Canvas
+glt hook user-prompt figures/ --raw
+glt comment list figures/ --status open
 
-# 4. Author & persist bespoke interactive widgets / lenses / layouts (zero rigid templates!)
-#    HTML widgets automatically receive `window.gloss` (and `window.glossUI`) SDK inside the Main Container.
-glt artifact put <fig.gloss> --id my-custom-lens --kind widget --slot dock \
-  --title "Custom Cohort Lens" --file ./lens.html
-glt artifact list <fig.gloss>
+# 4. Perceive & query bounded slices without blowing up context
+glt --format compact space figures/
+glt query figures/fig1_volcano.gloss --kind table --table raw --limit 25
 
-# 5. Compile zero-distortion publication views (Fidelity Gate verified)
-glt view compile <fig.gloss> --profile nature-double
+# 5. Compile zero-distortion publication views (Fidelity Gate verified) & diff revised figures against manuscript
+glt view compile figures/fig1_volcano.gloss --profile nature-double
+glt diff figures/fig1_v1.gloss figures/fig1_v2.gloss --manuscript manuscript.md
 
-# 6. Launch live interactive Main Container (SSE hot-sync) or export offline Living Research Unit
-glt open <bundle_or_dir>
-glt export-living <fig.gloss> --project-dir <dir>
+# 6. Export a self-contained offline .gloss.html when sharing with PI / collaborators / reviewers
+glt export-living figures/fig1_volcano.gloss --project-dir figures/ --share-mode review
 ```

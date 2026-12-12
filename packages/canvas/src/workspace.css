@@ -10,6 +10,8 @@
   background: var(--bg-canvas);
   overflow: hidden;
   position: relative;
+  container-type: inline-size;
+  container-name: ws-root;
 }
 
 /* Compact top composition grammar & recipe strip */
@@ -125,6 +127,9 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  contain: layout style;
+  container-type: inline-size;
+  container-name: ws-pane;
 }
 
 .ws-divider {
@@ -1104,6 +1109,15 @@
   flex-shrink: 0;
 }
 
+@container ws-root (max-width: 780px) {
+  .ws-grammar-bar { height: auto; padding: 6px 8px; flex-wrap: wrap; }
+  .ws-expr-wrap { min-width: 120px; }
+  .rg-minimap { display: none; }
+}
+@container ws-root (max-width: 540px) {
+  .ws-stage { padding: 6px; }
+  .ws-bar-right { gap: 4px; }
+}
 @media (max-width: 780px) {
   .ws-grammar-bar { height: auto; padding: 6px 8px; flex-wrap: wrap; }
   .rg-minimap { display: none; }

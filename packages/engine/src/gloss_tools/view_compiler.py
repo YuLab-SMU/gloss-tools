@@ -2202,4 +2202,16 @@ def replay_view(
     res["target_capture_id"] = b.capture_id
     res["stripped_stale_authorized_gates"] = prev["stripped_stale_authorized_gates"]
     res["preview"] = prev
+    # Persist replay lineage onto the saved view spec so Canvas Figure Diff Hub can surface it offline
+    if res.get("ok") and res.get("spec_path"):
+        sp = Path(res["spec_path"])
+        if sp.is_file():
+            try:
+                saved_spec = json.loads(sp.read_text(encoding="utf-8"))
+                saved_spec["replayed_from_capture_id"] = src_cap
+                saved_spec["replayed_from_view_id"] = spec_doc.get("view_id")
+                saved_spec["stripped_stale_authorized_gates"] = prev["stripped_stale_authorized_gates"]
+                sp.write_text(json.dumps(saved_spec, indent=2) + "\n", encoding="utf-8")
+            except Exception:
+                pass
     return res

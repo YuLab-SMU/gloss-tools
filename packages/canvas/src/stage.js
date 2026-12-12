@@ -2218,6 +2218,7 @@
     updateAllStageHighlights();
     renderDock();
     broadcastRuntimeState();
+    if (typeof scheduleLiveSelectionSync === "function") scheduleLiveSelectionSync(false);
   }
 
   function clearSelection() {
@@ -2238,6 +2239,7 @@
     updateAllStageHighlights();
     renderDock();
     broadcastRuntimeState();
+    if (typeof scheduleLiveSelectionSync === "function") scheduleLiveSelectionSync(true);
   }
 
   function fitBox(availW, availH, wPt, hPt) {
@@ -2372,7 +2374,55 @@
     if (r) r.disabled = !(crys && crys.editRedo.length > 0);
   }
 
+  function computeStageGridMetrics(vp, totalBoards) {
+    var vpRect = vp.getBoundingClientRect();
+    var padX = state.viewportTier === "micro" ? 14 : (state.viewportTier === "compact" ? 22 : 36);
+    var padY = state.viewportTier === "micro" ? 56 : 74;
+    var availW = Math.max(200, (vpRect.width || 800) - padX);
+    var availH = Math.max(160, (vpRect.height || 560) - padY);
+    var cols = totalBoards <= 1
+      ? 1
+      : (availW < 640 ? 1 : (totalBoards <= 2 ? 2 : Math.min(3, Math.ceil(Math.sqrt(totalBoards)))));
+    var rows = Math.max(1, Math.ceil(totalBoards / cols));
+    var cellW = (availW - (cols - 1) * 14) / cols;
+    var cellH = (availH - (rows - 1) * 14) / rows;
+    return { availW: availW, availH: availH, cols: cols, rows: rows, cellW: cellW, cellH: cellH, headerH: 30 };
+  }
+
+  /* Zero-destruction 60fps geometry reflow for mounted Workbench boards (never wipes SVGs or Canvas2D!) */
+  function reflowStageBoards() {
+    if (state.activeSurface !== "workbench") return;
+    var deck = document.getElementById("board-deck");
+    var vp = document.getElementById("stage-viewport");
+    if (!deck || !vp) return;
+    var boards = deck.querySelectorAll(":scope > .crystal-board, :scope > .stage-artifact-board");
+    if (!boards.length) return;
+    var gm = computeStageGridMetrics(vp, boards.length);
+    boards.forEach(function (el) {
+      if (el.classList.contains("crystal-board")) {
+        var fid = el.getAttribute("data-board-fig");
+        var crys = fid ? state.crystals[fid] : null;
+        if (!crys) return;
+        var dim = fitBox(gm.cellW, Math.max(110, gm.cellH - gm.headerH), crys.widthPt, crys.heightPt);
+        el.style.width = dim.w + "px";
+        el.style.height = (dim.h + gm.headerH) + "px";
+        var host = el.querySelector(":scope > .board-svg-host");
+        if (host) {
+          host.style.width = dim.w + "px";
+          host.style.height = dim.h + "px";
+        }
+        var svg = _svgMountCache[fid];
+        if (svg) svg.__glossInvCtmTs = 0;
+      } else {
+        el.style.width = Math.max(220, Math.round(gm.cellW)) + "px";
+        el.style.height = Math.max(180, Math.round(gm.cellH)) + "px";
+      }
+    });
+    updateStripNavButtons();
+  }
+
   function renderStage() {
+    if (state.activeSurface !== "workbench") return;
     var deck = document.getElementById("board-deck");
     var empty = document.getElementById("stage-empty");
     var vp = document.getElementById("stage-viewport");
@@ -2393,21 +2443,16 @@
     if (empty) empty.style.display = "none";
 
     var totalBoards = state.stageFigIds.length + stageArts.length;
-    var vpRect = vp.getBoundingClientRect();
-    var availW = Math.max(300, (vpRect.width || 800) - 36);
-    var availH = Math.max(240, (vpRect.height || 560) - 74);
-    var cols = totalBoards === 1 ? 1 : (totalBoards <= 2 ? 2 : Math.min(3, Math.ceil(Math.sqrt(totalBoards))));
-    var rows = Math.ceil(totalBoards / cols);
-    var cellW = (availW - (cols - 1) * 14) / cols;
-    var cellH = (availH - (rows - 1) * 14) / rows;
-    var headerH = 30;
+    var gm = computeStageGridMetrics(vp, totalBoards);
+    var cellW = gm.cellW, cellH = gm.cellH, headerH = gm.headerH;
 
     state.stageFigIds.forEach(function (fid) {
       var crys = state.crystals[fid];
       if (!crys) return;
-      var dim = fitBox(cellW, Math.max(120, cellH - headerH), crys.widthPt, crys.heightPt);
+      var dim = fitBox(cellW, Math.max(110, cellH - headerH), crys.widthPt, crys.heightPt);
       var board = document.createElement("div");
       board.className = "crystal-board" + (fid === state.activeFigId ? " active-board" : "") + (totalBoards > 1 ? " multi" : "");
+      board.setAttribute("data-board-fig", fid);
       board.style.width = dim.w + "px";
       board.style.height = (dim.h + headerH) + "px";
 

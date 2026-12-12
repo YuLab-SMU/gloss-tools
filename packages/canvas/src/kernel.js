@@ -105,6 +105,11 @@
     graphLegendOpen: false,
     graphAlertsDismissed: false,
 
+    // Adaptive Viewport Container state
+    chromeMode: "auto",           // "auto" | "full" | "compact" | "minimal" | "none"
+    viewportTier: "wide",         // "wide" | "medium" | "compact" | "micro"
+    isEmbedded: false,
+
     theme: "light",
   };
 

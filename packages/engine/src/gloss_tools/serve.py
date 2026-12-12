@@ -27,6 +27,7 @@ from .workspace import (
     read_agent_inbox,
     record_decision,
     save_canvas_edits,
+    save_live_selection,
     submit_agent_inbox,
     upsert_hypothesis,
 )
@@ -308,6 +309,20 @@ def serve_workbench(
                     figure_id=body.get("figure_id"),
                 )
                 self._send_json(200, res)
+                return
+
+            if self.path == "/api/selection":
+                res = save_live_selection(
+                    bp,
+                    entities=body.get("entities"),
+                    figure_id=body.get("figure_id"),
+                    element_ids=body.get("element_ids"),
+                    box_pt=body.get("box_pt"),
+                    row_preview=body.get("row_preview"),
+                    brushed_count=int(body.get("brushed_count") or 0),
+                    cleared=bool(body.get("cleared", False)),
+                )
+                self._send_json(200 if res.get("ok") else 400, res)
                 return
 
             if self.path == "/api/canvas-edits":

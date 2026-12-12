@@ -330,3 +330,33 @@ def test_flagship_coffee_shop_4_claim_revision_report(tmp_path: Path) -> None:
     assert {"S25", "S26"}.issubset(set(by_id["f2"]["evidence_diff"]["new_excluded_sample_ids"]))
     assert by_id["f3"]["action"] == "PREEXISTING_ISSUE" and by_id["f3"]["evidence_diff"]["old_observed"] == 48
     assert by_id["f4"]["action"] == "NEEDS_REVIEW" and by_id["f4"]["reason_code"] == "CAUSAL_CLAIM_NOT_DECIDABLE_FROM_FIGURE"
+
+
+def test_saved_revision_packs_into_archive_not_public(tmp_path: Path) -> None:
+    """Saved `.gloss.work/revisions/*.json` loads in read_workspace & archive living HTML, never in public/review."""
+    from gloss_tools import export_living_unit, load_bundle, read_workspace
+    from gloss_tools.living_unit import _unpack_living_html
+
+    b1, _ = build_scatter_text_ground_truth(tmp_path, fig_name="rev_v1", version=1)
+    b2, _ = build_scatter_text_ground_truth(tmp_path, fig_name="rev_v2", version=2, parent_capture_id=load_bundle(b1).capture_id)
+    ms = tmp_path / "ms.md"
+    ms.write_text("# Fig 1\nTotal rendered is 8.\n", encoding="utf-8")
+    claims = [
+        {"id": "c1", "statement": "Total rendered is 8.", "anchor": {"file": "ms.md", "section": "Fig 1"}, "table": "raw", "op": "n_rendered", "expected": 8, "tol": 0},
+    ]
+    saved = diff_figures(b1, b2, claims=claims, manuscript=ms, save=True)
+    assert saved["written"] is True
+
+    ws = read_workspace(b2)
+    assert len(ws["revisions"]) == 1
+    assert ws["revisions"][0]["revision_id"] == saved["revision_id"]
+
+    arch_html = tmp_path / "arch.gloss.html"
+    export_living_unit(b2, out_html_path=arch_html, share_mode="archive", include_project_crystals=True)
+    env_a, _, _ = _unpack_living_html(arch_html)
+    assert len(env_a["workspace"]["revisions"]) == 1
+
+    pub_html = tmp_path / "pub.gloss.html"
+    export_living_unit(b2, out_html_path=pub_html, share_mode="public", allow_public=True, include_project_crystals=False)
+    env_p, _, _ = _unpack_living_html(pub_html)
+    assert env_p["workspace"]["revisions"] == []

@@ -17,7 +17,12 @@ describe("T09 & D5 Offline Review, Figure-First Disclosure, Offline Figure Diff 
 
   test("drawer.js and workspace-shell.js support offline Figure Diff, pending comment confirmation, and gated Public export", () => {
     expect(DRAWER_JS).toContain("function computeOfflineFigureDiff");
+    expect(DRAWER_JS).toContain("function computeDiffHubSummary");
     expect(DRAWER_JS).toContain("function renderDiffTab");
+    expect(DRAWER_JS).toContain("diff-hub-audit");
+    expect(DRAWER_JS).toContain("diff-hub-replay");
+    expect(DRAWER_JS).toContain("diff-hub-comments");
+    expect(DRAWER_JS).toContain("diff-hub-epistemic");
     expect(DRAWER_JS).toContain("pending-mig-banner");
     expect(DRAWER_JS).toContain("确认挂接");
     expect(DRAWER_JS).toContain("offline-cap-note");

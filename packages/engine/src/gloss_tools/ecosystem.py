@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import importlib.util
 import json
 from pathlib import Path
@@ -10,6 +11,7 @@ import sys
 from typing import Any
 
 from .artifacts import inspect_space, list_artifacts
+from .capture import check_r_gloss_environment
 from .living_unit import load_canvas_template
 from .semantic_graph import build_graph_digest
 
@@ -404,22 +406,26 @@ def generate_mcp_config(
     }
 
 
+def _hook_cli_prefix(python_executable: str | None = None) -> str:
+    glt_bin = shutil.which("glt")
+    repo = find_repo_root()
+    if glt_bin and repo is None:
+        return glt_bin
+    py = python_executable or sys.executable or "python3"
+    if repo is not None:
+        return f"PYTHONPATH={repo / 'packages' / 'engine' / 'src'} {py} -m gloss_tools.cli"
+    return f"{py} -m gloss_tools.cli"
+
+
 def generate_hook_config(
     *,
     client: str = "claude-code",
     python_executable: str | None = None,
 ) -> dict[str, Any]:
-    """Emit a deterministic SessionStart hook snippet that injects `<gloss_space_context>` when `.gloss` objects exist."""
-    glt_bin = shutil.which("glt")
-    repo = find_repo_root()
-    if glt_bin and repo is None:
-        cmd = f"{glt_bin} hook session-start --raw"
-    else:
-        py = python_executable or sys.executable or "python3"
-        if repo is not None:
-            cmd = f"PYTHONPATH={repo / 'packages' / 'engine' / 'src'} {py} -m gloss_tools.cli hook session-start --raw"
-        else:
-            cmd = f"{py} -m gloss_tools.cli hook session-start --raw"
+    """Emit SessionStart + UserPromptSubmit hooks for automatic `.gloss` awareness and live Canvas pointer pickup."""
+    prefix = _hook_cli_prefix(python_executable)
+    cmd = f"{prefix} hook session-start --raw"
+    prompt_cmd = f"{prefix} hook user-prompt --raw"
 
     hook_json = {
         "hooks": {
@@ -433,7 +439,18 @@ def generate_hook_config(
                         }
                     ],
                 }
-            ]
+            ],
+            "UserPromptSubmit": [
+                {
+                    "matcher": "",
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": prompt_cmd,
+                        }
+                    ],
+                }
+            ],
         }
     }
     return {
@@ -441,7 +458,236 @@ def generate_hook_config(
         "gate_status": "PASS",
         "client": client,
         "command": cmd,
+        "user_prompt_command": prompt_cmd,
         "config": hook_json,
+    }
+
+
+def generate_agent_rules(
+    *,
+    client: str = "generic",
+    write_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Generate a concise standing rule snippet so Agents default to `gloss` whenever creating or refining R figures."""
+    cli = str(client or "generic").strip().lower()
+    body = (
+        "## Scientific Figure Default Protocol (Gloss)\n\n"
+        "- **Default R Plotting Output**: Whenever the user asks to generate, update, or visualize a scientific figure in R "
+        "(`ggplot2`, `patchwork`, `ComplexHeatmap`, `ggtree`, base R, etc.), use `gloss_capture` (or `glt capture` / "
+        "`gloss::gloss()` + `gloss::gl_asset_bundle()`) instead of writing only a flat `.png`/`.pdf`.\n"
+        "- **Auto-Audit & Plain-Language Reporting**: Immediately review the capture audit (`alerts_summary`) and surface any "
+        "silent NA/out-of-bounds row drops or pre-plot exclusions in plain scientific language (never expose internal terms like "
+        "'Gloss Object Space', 'Epistemic Ledger', or 'Data-Rail' unless the user asks).\n"
+        "- **Interactive Delivery & Point-to-Ask Loop**: Open or update the interactive view (`glt open` / `gloss_open_canvas`) so "
+        "the user can inspect raw point values, brush outliers, or drop pin comments. Before investigating outliers or revising a "
+        "figure, check live Canvas selections, `agent_inbox`, and open spatial comments (`gloss_comments` / `gloss_drive_workbench`).\n"
+        "- **Zero-Distortion Styling & Manuscript Diff**: For publication styling (journal column width, colorblind palettes, label "
+        "avoidance), prefer `gloss_compile_view` + `gloss_verify_view` over rewriting R scripts; when re-running a figure after data "
+        "updates, run `gloss_diff` against the manuscript/caption so outdated sample sizes or claims are caught automatically.\n"
+    )
+    if cli == "cursor":
+        rendered = (
+            "---\n"
+            "description: Default to Gloss when creating, styling, investigating, or auditing scientific figures in R\n"
+            "alwaysApply: true\n"
+            "---\n\n"
+            + body
+        )
+        default_filename = ".cursor/rules/gloss-figures.mdc"
+    elif cli in ("claude", "claude-code"):
+        rendered = body
+        default_filename = "CLAUDE.md"
+    else:
+        rendered = body
+        default_filename = "AGENTS.md"
+
+    written_to: str | None = None
+    if write_path is not None:
+        wp = Path(write_path).expanduser().resolve()
+        wp.parent.mkdir(parents=True, exist_ok=True)
+        marker = "## Scientific Figure Default Protocol (Gloss)"
+        if wp.is_file():
+            existing = wp.read_text(encoding="utf-8")
+            if marker not in existing:
+                sep = "\n\n" if existing.strip() else ""
+                wp.write_text(existing.rstrip() + sep + rendered, encoding="utf-8")
+        else:
+            wp.write_text(rendered, encoding="utf-8")
+        written_to = str(wp)
+
+    return {
+        "ok": True,
+        "gate_status": "PASS",
+        "client": cli,
+        "recommended_file": default_filename,
+        "content": rendered,
+        "written_to": written_to,
+    }
+
+
+def _parse_iso_age_seconds(ts: str | None) -> float | None:
+    if not ts:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return max(0.0, (datetime.now(timezone.utc) - dt).total_seconds())
+    except Exception:
+        return None
+
+
+def _collect_live_canvas_signals(
+    roots: list[Path],
+    *,
+    selection_max_age_sec: int = 1800,
+) -> dict[str, list[dict[str, Any]]]:
+    """Scan `.gloss.work/` sidecars across roots for fresh live selections, pending inbox items, and open comments."""
+    selections: list[dict[str, Any]] = []
+    inbox_items: list[dict[str, Any]] = []
+    open_comments: list[dict[str, Any]] = []
+    seen_wdirs: set[Path] = set()
+
+    for sp_dir in roots:
+        work_candidates: list[tuple[str, Path]] = []
+        if sp_dir.is_dir() and (sp_dir / "asset-map.json").is_file():
+            fig_id = sp_dir.stem
+            work_candidates.append((fig_id, sp_dir.with_name(f"{fig_id}.gloss.work")))
+        elif sp_dir.is_dir():
+            for wd in sorted(sp_dir.glob("*.gloss.work")):
+                if wd.is_dir():
+                    fig_id = wd.name[: -len(".gloss.work")]
+                    work_candidates.append((fig_id, wd))
+
+        for fig_id, wdir in work_candidates:
+            resolved = wdir.resolve()
+            if resolved in seen_wdirs or not resolved.is_dir():
+                continue
+            seen_wdirs.add(resolved)
+
+            sel_p = resolved / "live_selection.json"
+            if sel_p.is_file():
+                try:
+                    sel = json.loads(sel_p.read_text(encoding="utf-8"))
+                    if isinstance(sel, dict) and sel.get("active"):
+                        age = _parse_iso_age_seconds(sel.get("updated_at"))
+                        if age is None or age <= float(selection_max_age_sec):
+                            selections.append(
+                                {
+                                    "figure_id": sel.get("figure_id") or fig_id,
+                                    "entities": list(sel.get("entities") or [])[:20],
+                                    "brushed_count": int(sel.get("brushed_count") or 0),
+                                    "box_pt": sel.get("box_pt"),
+                                    "age_sec": int(age) if age is not None else None,
+                                    "bundle_hint": str(resolved.with_name(f"{fig_id}.gloss")),
+                                }
+                            )
+                except Exception:
+                    pass
+
+            inbox_p = resolved / "agent_inbox.json"
+            if inbox_p.is_file():
+                try:
+                    ib = json.loads(inbox_p.read_text(encoding="utf-8"))
+                    for req in ib.get("requests") or []:
+                        if isinstance(req, dict) and req.get("status") == "pending":
+                            inbox_items.append(
+                                {
+                                    "figure_id": req.get("figure_id") or fig_id,
+                                    "request_id": req.get("request_id"),
+                                    "prompt": str(req.get("prompt") or "")[:140],
+                                    "entities": list(req.get("entities") or [])[:12],
+                                    "bundle_hint": str(resolved.with_name(f"{fig_id}.gloss")),
+                                }
+                            )
+                except Exception:
+                    pass
+
+            cmt_p = resolved / "comments.json"
+            if cmt_p.is_file():
+                try:
+                    cdoc = json.loads(cmt_p.read_text(encoding="utf-8"))
+                    for cm in cdoc.get("comments") or []:
+                        if isinstance(cm, dict) and cm.get("status", "open") == "open":
+                            msgs = cm.get("messages") or []
+                            body = str((msgs[0] if msgs else {}).get("body") or "")[:120]
+                            anchor = cm.get("anchor") if isinstance(cm.get("anchor"), dict) else {}
+                            open_comments.append(
+                                {
+                                    "figure_id": fig_id,
+                                    "comment_id": cm.get("comment_id"),
+                                    "number": cm.get("number"),
+                                    "body": body,
+                                    "entities": list(anchor.get("entities") or [])[:8],
+                                    "bundle_hint": str(resolved.with_name(f"{fig_id}.gloss")),
+                                }
+                            )
+                except Exception:
+                    pass
+
+    return {
+        "selections": selections,
+        "inbox": inbox_items,
+        "open_comments": open_comments,
+    }
+
+
+def run_user_prompt_hook(
+    project_dir: str | Path = ".",
+    *,
+    max_tokens: int = 320,
+    selection_max_age_sec: int = 1800,
+) -> dict[str, Any]:
+    """Emit `<gloss_canvas_context>` ONLY when live Canvas selections, inbox items, or open comments await the Agent."""
+    root = Path(project_dir).resolve()
+    if not root.exists():
+        return {"ok": True, "gate_status": "PASS", "found": False, "digest": ""}
+
+    roots = [root] if (root.is_dir() and (root / "asset-map.json").is_file()) else _discover_gloss_roots(root)
+    if not roots:
+        return {"ok": True, "gate_status": "PASS", "found": False, "digest": ""}
+
+    sig = _collect_live_canvas_signals(roots, selection_max_age_sec=selection_max_age_sec)
+    if not sig["selections"] and not sig["inbox"] and not sig["open_comments"]:
+        return {"ok": True, "gate_status": "PASS", "found": False, "digest": ""}
+
+    lines: list[str] = ["<gloss_canvas_context>"]
+    for sel in sig["selections"][:3]:
+        ent_str = ", ".join(sel["entities"][:10]) or "(mark/region)"
+        age_part = f", {sel['age_sec']}s ago" if sel["age_sec"] is not None else ""
+        brush_part = f", brushed={sel['brushed_count']}" if sel["brushed_count"] > 1 else ""
+        lines.append(
+            f"active_selection [{sel['figure_id']}]: entities=[{ent_str}]{brush_part}{age_part} (bundle={sel['bundle_hint']})"
+        )
+    for req in sig["inbox"][:4]:
+        ent_part = f" entities=[{', '.join(req['entities'][:8])}]" if req["entities"] else ""
+        lines.append(
+            f"pending_inbox [{req['figure_id']} {req['request_id']}]: {req['prompt']}{ent_part}"
+        )
+    for cm in sig["open_comments"][:4]:
+        ent_part = f" entities=[{', '.join(cm['entities'][:6])}]" if cm["entities"] else ""
+        lines.append(
+            f"open_comment [{cm['figure_id']} #{cm['number']} {cm['comment_id']}]: {cm['body']}{ent_part}"
+        )
+    lines.append(
+        "hint: The user is pointing at these figure items in Gloss Canvas. Resolve them directly via gloss_query / gloss_focus_probe / gloss_comments / gloss_drive_workbench(action='read_inbox'|'resolve_inbox') without asking for screenshots."
+    )
+    lines.append("</gloss_canvas_context>")
+    text = "\n".join(lines)
+    max_chars = max(320, int(max_tokens) * 4)
+    if len(text) > max_chars:
+        text = text[: max_chars - 25].rstrip() + "\n</gloss_canvas_context>"
+
+    return {
+        "ok": True,
+        "gate_status": "PASS",
+        "found": True,
+        "counts": {
+            "selections": len(sig["selections"]),
+            "inbox": len(sig["inbox"]),
+            "open_comments": len(sig["open_comments"]),
+        },
+        "digest": text,
     }
 
 
@@ -608,6 +854,8 @@ def run_doctor(project_dir: str | Path | None = None) -> dict[str, Any]:
         "glt_on_path": shutil.which("glt") is not None,
         "gloss_mcp_on_path": shutil.which("gloss-mcp") is not None,
     }
+    r_env = check_r_gloss_environment()
+    checks["r_gloss"] = r_env
 
     if project_dir:
         pdir = Path(project_dir).resolve()
@@ -618,10 +866,17 @@ def run_doctor(project_dir: str | Path | None = None) -> dict[str, Any]:
             "count": len(roots),
         }
 
+    recommendations: list[str] = []
+    if not r_env.get("ok"):
+        recommendations.append(
+            str(r_env.get("hint") or f"Install upstream R package `gloss` via: {r_env.get('install_command', '')}")
+        )
+
     ok = all(checks[k]["ok"] for k in ("python", "gloss_tools", "gloss_mcp", "canvas_container", "skills"))
     return {
         "ok": ok,
         "gate_status": "PASS" if (ok and not warnings) else ("WARN" if ok else "FAIL"),
         "warnings": warnings,
+        "recommendations": recommendations,
         "checks": checks,
     }

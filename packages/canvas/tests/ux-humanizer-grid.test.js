@@ -382,5 +382,21 @@ describe("Human-First Semantic Layer, Adaptive Data Grid & Onboarding", () => {
     // Regression guards: never call nonexistent gkBuildLivingLegendHtml and never flex-shrink sidebar cards
     expect(BUILT_HTML).not.toContain("gkBuildLivingLegendHtml");
     expect(BUILT_HTML).toContain(".ws-view-scroll>*{flex-shrink:0}");
+    // Agent-first laser-pointer selection sync, 1-click Ask AI handoff, and helpful empty state
+    expect(BUILT_HTML).toContain("btn-ask-agent");
+    expect(BUILT_HTML).toContain("scheduleLiveSelectionSync");
+    expect(BUILT_HTML).toContain("buildAgentHandoffText");
+    expect(BUILT_HTML).toContain("btn-empty-copy-setup");
+    expect(BUILT_HTML).not.toContain("向 Agent 派发视觉意图");
+    // Adaptive View Container architecture: container queries, zero-destruction reflow, chrome modes & overflow pickers
+    expect(BUILT_HTML).toContain("viewport-stage-root");
+    expect(BUILT_HTML).toContain("container-type:inline-size");
+    expect(BUILT_HTML).toContain("@container gloss-surface");
+    expect(BUILT_HTML).toContain("reflowStageBoards");
+    expect(BUILT_HTML).toContain("updateViewportTier");
+    expect(BUILT_HTML).toContain("btn-surface-picker");
+    expect(BUILT_HTML).toContain("btn-topbar-more");
+    expect(BUILT_HTML).toContain("btn-chrome-reveal");
+    expect(BUILT_HTML).toContain("setChrome");
   });
 });

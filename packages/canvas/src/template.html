@@ -8,9 +8,9 @@
 /*__GLOSS_CSS__*/
 </style>
 </head>
-<body>
+<body data-vp-tier="wide" data-chrome="full">
 
-<header class="topbar" id="topbar">
+<header class="topbar viewport-chrome" id="topbar">
   <div class="tb-left">
     <div class="brand-chip" title="Gloss 科学交互图表">
       <span class="brand-mark" id="brand-mark"></span>
@@ -26,7 +26,7 @@
       <div class="popover-menu" id="menu-project-picker" role="menu"></div>
     </div>
 
-    <span class="crumb-sep">/</span>
+    <span class="crumb-sep crumb-brand-sep">/</span>
     <div class="picker-wrap" id="figure-picker-wrap">
       <button class="picker-btn primary-crumb" id="btn-figure-picker" type="button" title="切换图表或导入本地文件">
         <span class="picker-lbl" id="lbl-figure-name">未载入图表</span>
@@ -55,19 +55,32 @@
       <button class="surf-btn" data-surface="scrolly-story" type="button" title="分步科学叙事汇报模式">叙事版</button>
       <button class="surf-btn" data-surface="figure-graph" type="button" title="跨图实体共享、版本演化与符号反转关系图">关系图</button>
     </div>
+    <div class="picker-wrap surface-picker-wrap" id="surface-picker-wrap" style="display:none;">
+      <button class="picker-btn surface-picker-btn" id="btn-surface-picker" type="button" title="切换视图形态">
+        <span class="picker-lbl" id="lbl-surface-name">工作台</span>
+        <span class="picker-chev" data-ico="chevDown"></span>
+      </button>
+      <div class="popover-menu align-right" id="menu-surface-picker" role="menu"></div>
+    </div>
     <button class="trust-pill" id="btn-trust-modal" type="button" title="查看绘图几何校验与数据完整性说明（仅核验成图渲染层，不含上游统计方法审核）">
       <span class="trust-ico" data-ico="shield"></span>
       <span id="trust-label">绘图未篡改</span>
     </button>
-    <button class="btn sm" id="btn-ui-mode" type="button" title="切换「审阅看图模式」与「文字排版编辑模式」">审阅模式</button>
-    <button class="btn sm" id="btn-focus-fullscreen" type="button" title="一键收起/展开边栏，放大专注看图">专注看图</button>
-    <button class="btn sm" id="btn-start-tour" type="button" title="3 步快速了解如何点图查数、框选与看宽表">? 引导</button>
+    <button class="btn sm tb-aux" id="btn-ui-mode" type="button" title="切换「审阅看图模式」与「文字排版编辑模式」">审阅模式</button>
+    <button class="btn sm tb-aux" id="btn-focus-fullscreen" type="button" title="一键收起/展开边栏，放大专注看图">专注看图</button>
+    <button class="btn sm tb-aux" id="btn-start-tour" type="button" title="3 步快速了解如何点图查数、框选与看宽表">? 引导</button>
     <button class="icon-btn" id="btn-toggle-drawer" type="button" title="展开/收起底部跨图导航栏" style="display:none;"></button>
     <button class="icon-btn" id="btn-toggle-dock" type="button" title="展开/收起右侧栏 (])"></button>
-    <button class="btn ink" id="btn-export-open" type="button"></button>
-    <button class="icon-btn" id="btn-theme" type="button" title="切换浅色/深色主题"></button>
+    <button class="btn ink tb-export" id="btn-export-open" type="button"></button>
+    <button class="icon-btn tb-aux" id="btn-theme" type="button" title="切换浅色/深色主题"></button>
+    <div class="picker-wrap topbar-more-wrap" id="topbar-more-wrap">
+      <button class="icon-btn" id="btn-topbar-more" type="button" title="更多视图与工具选项" aria-label="更多选项">⋯</button>
+      <div class="popover-menu align-right" id="menu-topbar-more" role="menu"></div>
+    </div>
   </div>
 </header>
+
+<button class="chrome-reveal-btn" id="btn-chrome-reveal" type="button" title="展开视图控制栏" aria-label="展开视图控制栏" style="display:none;">⋯ 视图</button>
 
 <!-- OFFLINE REVIEW DRAFT RECEIPT BAR (auto-appears across ALL surfaces when offline comments are pending export) -->
 <div class="offline-review-bar" id="offline-review-bar" style="display:none;" role="status" aria-live="polite">
@@ -82,6 +95,7 @@
   </div>
 </div>
 
+<div class="viewport-stage-root" id="viewport-stage-root">
 <main class="container-shell" id="container-shell">
   <section class="main-column" id="main-column">
     <div class="stage-area" id="stage-area">
@@ -89,9 +103,13 @@
         <div class="stage-empty" id="stage-empty" style="display:none;">
           <div class="empty-card">
             <div class="empty-icon" id="empty-icon"></div>
-            <h2>打开科学交互图表</h2>
-            <p>拖入本地 <code>.gloss/</code> 图表目录、离线 <code>.gloss.html</code> 网页，或导师发回的 <code>.gloss-comments.json</code> 批注回执即可直接查看数据与审阅。</p>
-            <button class="btn ink" id="btn-empty-import" type="button">选择本地图表目录</button>
+            <h2>Gloss 交互看图画布</h2>
+            <p>平时无需手动操作这里——把 Gloss 接入你的 AI Agent 后，照常说人话让它画图，活图表会自动在这里弹出并支持点图查数、圈选问 AI。你也可以直接拖入本地 <code>.gloss/</code> 目录、<code>.gloss.html</code> 或批注回执查看。</p>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:4px;">
+              <button class="btn ink" id="btn-empty-import" type="button">打开本地图表</button>
+              <button class="btn" id="btn-empty-copy-setup" type="button">复制一句话给 AI 安装</button>
+              <a class="btn" id="btn-empty-examples" href="../examples.html" style="display:none;text-decoration:none;">先看在线示例</a>
+            </div>
           </div>
         </div>
         <div class="board-deck" id="board-deck"></div>
@@ -142,8 +160,9 @@
   </aside>
 </main>
 
-<!-- PLUGGABLE PRESENTATION SURFACE HOST (Manuscript Plate / Scrolly Story) -->
+<!-- PLUGGABLE PRESENTATION SURFACE HOST (Manuscript Plate / Scrolly Story / Workspace / Figure Graph) -->
 <section class="surface-host" id="surface-host" aria-label="Presentation Surface"></section>
+</div>
 
 <!-- INLINE TEXT EDITOR (Contract-Guarded Editable Text) -->
 <div class="inline-editor" id="inline-editor" style="display:none;">

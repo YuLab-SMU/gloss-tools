@@ -248,35 +248,102 @@
     return Promise.resolve({ ok: true, offline: true, artifact: entry });
   }
 
+  var _liveSelSyncTimer = null;
+  function scheduleLiveSelectionSync(cleared) {
+    if (!state.liveServer) return;
+    if (_liveSelSyncTimer) clearTimeout(_liveSelSyncTimer);
+    _liveSelSyncTimer = setTimeout(function () {
+      _liveSelSyncTimer = null;
+      var crys = getActiveCrystal();
+      if (!crys) return;
+      var ents = cleared ? [] : (state.selectedEntities || []).slice(0, 200);
+      var elemIds = [];
+      if (!cleared) {
+        if (state.selectedMark && state.selectedMark.elementId) elemIds.push(state.selectedMark.elementId);
+        (state.brushedMarks || []).slice(0, 40).forEach(function (bm) {
+          if (bm && bm.elementId && elemIds.indexOf(bm.elementId) < 0) elemIds.push(bm.elementId);
+        });
+      }
+      var rowPrev = null;
+      if (!cleared && state.selectedMark && state.selectedMark.row) {
+        rowPrev = {};
+        var r = state.selectedMark.row;
+        Object.keys(r).filter(function (k) { return !isHiddenGeomField(k, r[k]); }).slice(0, 8).forEach(function (k) {
+          rowPrev[k] = r[k];
+        });
+      }
+      var isEmpty = Boolean(cleared || (!ents.length && !elemIds.length && !state.brushedBoxPt && !rowPrev));
+      state._suppressSseToastUntil = Date.now() + 1200;
+      fetch("/api/selection", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          figure_id: crys.figure_id,
+          entities: ents,
+          element_ids: elemIds,
+          box_pt: isEmpty ? null : (state.brushedBoxPt || null),
+          brushed_count: isEmpty ? 0 : (state.brushedMarks ? state.brushedMarks.length : 0),
+          row_preview: rowPrev,
+          cleared: isEmpty,
+        }),
+      }).catch(function () {});
+    }, 180);
+  }
+
+  function buildAgentHandoffText(promptText, probe, ents) {
+    var fig = (probe && probe.figure_id) || state.activeFigId || "当前图表";
+    var cleanEnts = (ents || []).filter(Boolean);
+    var head = cleanEnts.length
+      ? ("请查看图「" + fig + "」中选中的 " + cleanEnts.length + " 个对象（" + cleanEnts.slice(0, 12).join(", ") + (cleanEnts.length > 12 ? " 等" : "") + "）")
+      : ("请查看图「" + fig + "」中我当前选中的数据点");
+    var kvParts = [];
+    if (probe && probe.selected_mark && probe.selected_mark.row) {
+      var r = probe.selected_mark.row;
+      Object.keys(r).filter(function (k) { return !isHiddenGeomField(k, r[k]); }).slice(0, 4).forEach(function (k) {
+        var v = r[k];
+        if (v !== null && v !== undefined && String(v).trim() !== "") {
+          kvParts.push(k + "=" + String(v).slice(0, 32));
+        }
+      });
+    }
+    var detail = kvParts.length ? (" [" + kvParts.join(", ") + "]") : "";
+    var ask = (promptText && String(promptText).trim())
+      ? ("：" + String(promptText).trim())
+      : "：请核对它们的原始数据并帮我排查原因。";
+    return head + detail + ask;
+  }
+
   function dispatchInboxQuestion(promptText, entities) {
     var probe = buildFocusProbe() || {};
     var ents = (entities && entities.length) ? entities : (probe.selected_entities || []);
-    var text = JSON.stringify(Object.assign({ prompt: promptText }, probe, { selected_entities: ents }), null, 2);
+    var handoffText = buildAgentHandoffText(promptText, probe, ents);
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(function () {});
+      navigator.clipboard.writeText(handoffText).catch(function () {});
     }
     if (state.liveServer) {
+      scheduleLiveSelectionSync(false);
       return fetch("/api/inbox", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           figure_id: probe.figure_id || state.activeFigId,
-          prompt: promptText || ("Inspect focused entities: " + ents.join(", ")),
+          prompt: promptText || ("检查当前选中的对象：" + (ents.slice(0, 12).join(", ") || "图中选区")),
           entities: ents,
+          box_pt: state.brushedBoxPt || null,
         }),
       })
         .then(function (r) { return r.json(); })
         .then(function (res) {
-          showToast("已推送至 Agent 收件箱并复制 FocusProbe");
+          showToast("已同步选区给 AI Agent，并复制了提问口令（回对话框直接问就行）");
           return res;
         })
         .catch(function () {
-          showToast("已复制结构化 FocusProbe JSON");
+          showToast("已复制选区提问口令，直接粘贴给 AI Agent 即可");
           return { ok: true, copied: true };
         });
     }
-    showToast("已复制结构化 FocusProbe + 意图 JSON（可直接粘贴给 Agent）");
-    return Promise.resolve({ ok: true, copied: true });
+    showToast("已复制选区提问口令，直接粘贴给 AI Agent 即可");
+    return Promise.resolve({ ok: true, copied: true, text: handoffText });
   }
 
   function wireRuntimeMessageBridge() {

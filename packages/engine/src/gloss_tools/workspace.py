@@ -113,6 +113,7 @@ def read_workspace(bundle_or_path: GlossBundle | str | Path, work_dir: str | Pat
             "hypotheses": [],
             "decisions": [],
             "comments": [],
+            "revisions": [],
             "canvas_edits": None,
             "artifacts": [],
         }
@@ -131,6 +132,14 @@ def read_workspace(bundle_or_path: GlossBundle | str | Path, work_dir: str | Pat
     legacy_ai_ui = _read_json_or(wdir / "ai_ui.json", {}) if (wdir / "ai_ui.json").is_file() else {}
     latest_fb = _read_json_or(wdir / "latest_feedback.json", {}) if (wdir / "latest_feedback.json").is_file() else None
     conv_doc = _read_json_or(wdir / "convergence.json", {}) if (wdir / "convergence.json").is_file() else None
+    revisions: list[dict[str, Any]] = []
+    rev_dir = wdir / "revisions"
+    if rev_dir.is_dir():
+        for rp in sorted(rev_dir.glob("*.json")):
+            rdoc = _read_json_or(rp, {})
+            if isinstance(rdoc, dict) and rdoc.get("format") == "gloss-figure-diff":
+                revisions.append(rdoc)
+        revisions.sort(key=lambda d: str(d.get("generated_at") or ""), reverse=True)
 
     hyps = hyp_doc.get("items") or []
     by_verdict = dict(Counter(h.get("reverification_status", "pending_check") for h in hyps))
@@ -155,6 +164,7 @@ def read_workspace(bundle_or_path: GlossBundle | str | Path, work_dir: str | Pat
         "workbench_live": live_doc,
         "agent_inbox": inbox_doc.get("requests") or [],
         "comments": comments_doc.get("items") or [],
+        "revisions": revisions,
         "canvas_edits": canvas_edits_doc.get("edit_doc") if isinstance(canvas_edits_doc, dict) else None,
         "artifacts": artifacts_doc.get("items") or [],
         "latest_feedback": latest_fb,
@@ -938,6 +948,77 @@ def read_agent_inbox(
 
     filtered = [r for r in reqs if not only_pending or r.get("status") == "pending"]
     return {"ok": True, "gate_status": "PASS", "requests": filtered, "total_count": len(reqs)}
+
+
+def save_live_selection(
+    bundle_or_path: GlossBundle | str | Path,
+    *,
+    entities: list[str] | None = None,
+    figure_id: str | None = None,
+    element_ids: list[str] | None = None,
+    box_pt: list[float] | None = None,
+    row_preview: dict[str, Any] | None = None,
+    brushed_count: int = 0,
+    cleared: bool = False,
+    work_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Persist the user's current live Canvas pointer/selection into `.gloss.work/live_selection.json`.
+
+    Never mutates the read-only `.gloss/` source bundle. Allows `UserPromptSubmit` hooks and
+    MCP tools to resolve phrases like "look at the points I just selected" without screenshots.
+    """
+    b = bundle_or_path if isinstance(bundle_or_path, GlossBundle) else load_bundle(bundle_or_path)
+    if work_dir is not None:
+        wd_cand = Path(work_dir).resolve()
+        if b.path.is_dir() and (wd_cand == b.path.resolve() or b.path.resolve() in wd_cand.parents):
+            return {
+                "ok": False,
+                "gate_status": "FAIL",
+                "error_code": "ERR_MUTATE_READONLY_CRYSTAL",
+                "summary": "Refused to write live selection inside immutable .gloss/ source directory.",
+            }
+    init_res = init_workspace(b, work_dir=work_dir)
+    wdir = Path(init_res["work_dir"])
+    sel_path = wdir / "live_selection.json"
+
+    clean_entities = [str(e).strip() for e in (entities or []) if str(e).strip()][:200]
+    clean_elements = [str(e).strip() for e in (element_ids or []) if str(e).strip()][:80]
+    is_empty = bool(cleared or (not clean_entities and not clean_elements and not box_pt and not row_preview))
+
+    doc: dict[str, Any] = {
+        "format": "gloss-live-selection",
+        "figure_id": figure_id or b.stem_path().stem,
+        "capture_id": b.capture_id,
+        "active": not is_empty,
+        "entities": [] if is_empty else clean_entities,
+        "element_ids": [] if is_empty else clean_elements,
+        "box_pt": None if is_empty else box_pt,
+        "brushed_count": 0 if is_empty else int(brushed_count or 0),
+        "row_preview": None if is_empty else row_preview,
+        "updated_at": _now_utc(),
+    }
+    _write_json(sel_path, doc)
+    return {"ok": True, "gate_status": "PASS", "selection": doc, "work_dir": str(wdir)}
+
+
+def read_live_selection(
+    bundle_or_path: GlossBundle | str | Path,
+    *,
+    work_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Read the latest live Canvas selection stored in `.gloss.work/live_selection.json`."""
+    b = bundle_or_path if isinstance(bundle_or_path, GlossBundle) else load_bundle(bundle_or_path)
+    wdir = Path(work_dir).resolve() if work_dir else b.default_work_dir()
+    sel_path = wdir / "live_selection.json"
+    if not sel_path.is_file():
+        return {"ok": True, "gate_status": "PASS", "active": False, "selection": None}
+    doc = _read_json_or(sel_path, {})
+    return {
+        "ok": True,
+        "gate_status": "PASS",
+        "active": bool(doc.get("active")),
+        "selection": doc if doc else None,
+    }
 
 
 def _normalize_mount_slot(raw_slot: str | None) -> str:

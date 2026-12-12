@@ -519,6 +519,7 @@ def _build_single_figure_entry(
             "workbench_live": {"seq": 0, "last_command": None, "agent_feed": []},
             "agent_inbox": [],
             "comments": sel_cm,
+            "revisions": [],
             "canvas_edits": None,
             "latest_feedback": None,
             "convergence": None,
@@ -548,6 +549,7 @@ def _build_single_figure_entry(
             "workbench_live": {"seq": 0, "last_command": None, "agent_feed": []},
             "agent_inbox": [],
             "comments": [],
+            "revisions": [],
             "canvas_edits": None,
             "latest_feedback": None,
             "convergence": None,
@@ -568,6 +570,27 @@ def _build_single_figure_entry(
         xray = _build_deduplicated_drop_xray(b)
         arts = export_artifacts_bundle(b, work_dir=wdir)
         views_out = views_full
+        raw_revs = ws.get("revisions") or []
+        compact_revs = [
+            {
+                "revision_id": r.get("revision_id"),
+                "generated_at": r.get("generated_at"),
+                "old_figure_id": r.get("old_figure_id"),
+                "new_figure_id": r.get("new_figure_id"),
+                "old_capture_id": r.get("old_capture_id"),
+                "new_capture_id": r.get("new_capture_id"),
+                "lineage_status": r.get("lineage_status"),
+                "auto_migration_allowed": r.get("auto_migration_allowed"),
+                "has_substantive_data_change": r.get("has_substantive_data_change"),
+                "manuscript_checked": r.get("manuscript_checked"),
+                "summary_counts": r.get("summary_counts") or {},
+                "revision_items": r.get("revision_items") or [],
+                "coverage_gaps": r.get("coverage_gaps") or {},
+                "checks": r.get("checks") or {},
+            }
+            for r in raw_revs
+            if isinstance(r, dict)
+        ]
         workspace_out = {
             "active_focus_id": ws.get("active_focus_id"),
             "focus": ws.get("focus") or [],
@@ -579,6 +602,7 @@ def _build_single_figure_entry(
             "workbench_live": ws.get("workbench_live") or {"seq": 0, "last_command": None, "agent_feed": []},
             "agent_inbox": ws.get("agent_inbox") or [],
             "comments": ws.get("comments") or [],
+            "revisions": compact_revs,
             "canvas_edits": ws.get("canvas_edits"),
             "latest_feedback": ws.get("latest_feedback"),
             "convergence": ws.get("convergence"),

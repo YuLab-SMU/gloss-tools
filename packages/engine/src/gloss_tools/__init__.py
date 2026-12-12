@@ -6,6 +6,7 @@ __version__ = "0.1.0"
 SUPPORTED_SCHEMA_MAJOR = 1
 
 from .bundle import GlossBundle, load_bundle, write_sparse_feature_sidecar
+from .capture import R_GLOSS_INSTALL_CMD, capture_r_figure, check_r_gloss_environment
 from .inspect import inspect_bundle
 from .query import query_bundle
 from .audit import audit_bundle
@@ -37,6 +38,7 @@ from .artifacts import (
     put_artifact,
 )
 from .ecosystem import (
+    generate_agent_rules,
     generate_hook_config,
     generate_mcp_config,
     install_skills,
@@ -44,6 +46,7 @@ from .ecosystem import (
     read_skill,
     run_doctor,
     run_session_start_hook,
+    run_user_prompt_hook,
 )
 from .workspace import (
     accrete_context,
@@ -53,10 +56,12 @@ from .workspace import (
     mount_ai_ui,
     propose_investigation_plan,
     read_agent_inbox,
+    read_live_selection,
     read_workspace,
     record_decision,
     reverify_hypothesis,
     save_canvas_edits,
+    save_live_selection,
     submit_agent_inbox,
     upsert_hypothesis,
 )
@@ -107,6 +112,9 @@ __all__ = [
     "GlossBundle",
     "load_bundle",
     "write_sparse_feature_sidecar",
+    "R_GLOSS_INSTALL_CMD",
+    "capture_r_figure",
+    "check_r_gloss_environment",
     "inspect_bundle",
     "query_bundle",
     "audit_bundle",
@@ -145,9 +153,11 @@ __all__ = [
     "list_skills",
     "read_skill",
     "install_skills",
+    "generate_agent_rules",
     "generate_mcp_config",
     "generate_hook_config",
     "run_session_start_hook",
+    "run_user_prompt_hook",
     "run_doctor",
     "init_workspace",
     "read_workspace",
@@ -157,6 +167,8 @@ __all__ = [
     "propose_investigation_plan",
     "record_decision",
     "save_canvas_edits",
+    "save_live_selection",
+    "read_live_selection",
     "accrete_context",
     "mount_ai_ui",
     "drive_workbench",

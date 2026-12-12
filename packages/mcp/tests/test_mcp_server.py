@@ -58,8 +58,9 @@ def test_jsonrpc_initialize_tools_prompts_and_resources() -> None:
     assert list_resp is not None
     tools = list_resp["result"]["tools"]
     tool_names = {t["name"] for t in tools}
-    assert len(TOOLS_MANIFEST) == 18
+    assert len(TOOLS_MANIFEST) == 19
     assert tool_names == {
+        "gloss_capture",
         "gloss_inspect",
         "gloss_query",
         "gloss_artifact",
@@ -94,8 +95,23 @@ def test_jsonrpc_initialize_tools_prompts_and_resources() -> None:
     p_list = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 3, "method": "prompts/list"})
     assert p_list is not None
     prompt_names = {p["name"] for p in p_list["result"]["prompts"]}
-    assert len(PROMPTS_MANIFEST) == 4
+    assert len(PROMPTS_MANIFEST) == 5
+    assert "gloss_plot_with_gloss" in prompt_names
     assert "gloss_author_artifact" in prompt_names
+
+    p_plot = handle_jsonrpc_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 30,
+            "method": "prompts/get",
+            "params": {
+                "name": "gloss_plot_with_gloss",
+                "arguments": {"goal": "Draw a volcano plot", "data_or_script": "deg.csv"},
+            },
+        }
+    )
+    assert p_plot is not None
+    assert "gloss_capture" in p_plot["result"]["messages"][0]["content"]["text"]
 
     p_get = handle_jsonrpc_request(
         {
@@ -198,6 +214,21 @@ def test_mcp_gated_tool_calls_query_and_artifacts(showcase_dir: Path, tmp_path: 
     r_sp = call_mcp_tool("gloss_artifact", {"action": "space", "target_path": fig2})
     assert r_sp["isError"] is False
     assert any(a["artifact_id"] == "mcp-store-lens" for a in r_sp["structuredContent"]["artifacts"])
+
+    # gloss_capture fails loudly when missing both script_path and r_code
+    r_cap_bad = call_mcp_tool("gloss_capture", {"out_path": str(tmp_path / "missing_in.gloss")})
+    assert r_cap_bad["isError"] is True
+    assert r_cap_bad["structuredContent"]["error_code"] == "ERR_MISSING_R_INPUT"
+
+    # gloss_drive_workbench(action="read_selection") returns clean selection state
+    from gloss_tools import save_live_selection
+
+    save_live_selection(fig2, entities=["S47", "S48"], brushed_count=2)
+    r_sel = call_mcp_tool("gloss_drive_workbench", {"action": "read_selection", "bundle_path": fig2})
+    assert r_sel["isError"] is False
+    assert r_sel["structuredContent"]["active"] is True
+    assert r_sel["structuredContent"]["selection"]["entities"] == ["S47", "S48"]
+    save_live_selection(fig2, cleared=True)
 
     art_uri = f"gloss://artifact/{quote(fig2, safe='')}/mcp-store-lens"
     r_art_res = handle_jsonrpc_request(

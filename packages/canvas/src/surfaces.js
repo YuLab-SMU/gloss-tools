@@ -71,6 +71,10 @@
       '<div class="plate-svg-host"></div>';
 
     var host = panel.querySelector(".plate-svg-host");
+    if (crys.widthPt > 0 && crys.heightPt > 0) {
+      var natRatio = Math.max(0.75, Math.min(2.4, crys.widthPt / Math.max(1, crys.heightPt)));
+      host.style.aspectRatio = natRatio.toFixed(4);
+    }
     host.innerHTML = getActiveSvgMarkup(crys) || '<div class="muted-empty">无底图</div>';
     var svg = host.querySelector("svg");
     if (svg) {
@@ -504,6 +508,11 @@
       return;
     }
     document.body.setAttribute("data-surface", state.activeSurface);
+    // Disconnect prior surface ResizeObservers cleanly to prevent observer leaks on surface switches
+    if (typeof _wsResizeObservers !== "undefined" && _wsResizeObservers.length) {
+      _wsResizeObservers.forEach(function (ro) { try { ro.disconnect(); } catch (e) {} });
+      _wsResizeObservers = [];
+    }
     // Release hidden workbench SVG DOM & mount cache so inactive UMAPs never linger in memory or get traversed on hover!
     _svgMountCache = {};
     var wbDeck = document.getElementById("board-deck");
@@ -781,6 +790,7 @@
 
     // Camera state (pan + zoom + semantic zoom)
     var cam = { x: 24, y: 20, k: 1.0 };
+    var userMovedCam = false;
     var minimapEl = null;
     var minimapHideTimer = null;
 
@@ -1111,7 +1121,7 @@
       viewport.classList.add("is-panning");
       function onMove(mv) {
         var dx = mv.clientX - sx, dy = mv.clientY - sy;
-        if (!_panMoved && Math.hypot(dx, dy) > 4) _panMoved = true;
+        if (!_panMoved && Math.hypot(dx, dy) > 4) { _panMoved = true; userMovedCam = true; }
         cam.x = ox + dx;
         cam.y = oy + dy;
         if (!camRaf && typeof requestAnimationFrame === "function") {
@@ -1143,6 +1153,7 @@
       if (ev.ctrlKey || ev.metaKey || Math.abs(ev.deltaY) > 0) {
         // Zoom on pinch/ctrl-wheel OR smooth pan on regular two-finger trackpad scroll
         if (ev.ctrlKey || ev.metaKey) {
+          userMovedCam = true;
           var factor = ev.deltaY < 0 ? 1.12 : 0.89;
           var nextK = Math.max(0.35, Math.min(2.2, cam.k * factor));
           var ratio = nextK / cam.k;
@@ -1150,6 +1161,7 @@
           cam.y = py - (py - cam.y) * ratio;
           cam.k = nextK;
         } else {
+          userMovedCam = true;
           cam.x -= ev.deltaX;
           cam.y -= ev.deltaY;
         }
@@ -1160,6 +1172,7 @@
 
     viewport.addEventListener("dblclick", function (ev) {
       if (ev.target.closest(".fgraph-node, .fgraph-edge-pill, .rg-hud-bar, .rg-minimap, .rg-inspector-drawer")) return;
+      userMovedCam = false;
       fitGraphToViewport();
     });
 
@@ -1195,6 +1208,7 @@
         ev.stopPropagation();
         var act = b.getAttribute("data-rg-act");
         if (act === "zoom-in" || act === "zoom-out") {
+          userMovedCam = true;
           var vw = viewport.clientWidth || 720, vh = viewport.clientHeight || 480;
           var nextK = Math.max(0.35, Math.min(2.2, cam.k * (act === "zoom-in" ? 1.18 : 0.84)));
           var r = nextK / cam.k;
@@ -1204,6 +1218,7 @@
           updateCameraDom();
           wakeMinimap();
         } else if (act === "fit") {
+          userMovedCam = false;
           fitGraphToViewport();
         } else if (act === "tidy") {
           state.graphNodeOffsets = {};
@@ -1414,8 +1429,26 @@
     wrap.appendChild(canvasShell);
     hostEl.appendChild(wrap);
 
-    // Initial auto-fit after DOM layout
+    // Initial auto-fit after DOM layout + rAF-throttled ResizeObserver for smooth adaptive refit
     requestAnimationFrame(function () { fitGraphToViewport(); });
+    if (typeof ResizeObserver !== "undefined") {
+      var fgRaf = 0, lastFgW = 0, lastFgH = 0;
+      var fgRo = new ResizeObserver(function () {
+        if (fgRaf) return;
+        fgRaf = requestAnimationFrame(function () {
+          fgRaf = 0;
+          var cw = viewport.clientWidth || 0;
+          var ch = viewport.clientHeight || 0;
+          if (!cw || !ch || (cw === lastFgW && ch === lastFgH)) return;
+          lastFgW = cw;
+          lastFgH = ch;
+          if (!userMovedCam) fitGraphToViewport();
+          else renderMinimap();
+        });
+      });
+      fgRo.observe(viewport);
+      if (typeof _wsResizeObservers !== "undefined") _wsResizeObservers.push(fgRo);
+    }
 
     // Wire toolbar controls
     toolbar.querySelectorAll("[data-gf]").forEach(function (btn) {

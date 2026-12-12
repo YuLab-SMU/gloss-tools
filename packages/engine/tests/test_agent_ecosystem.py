@@ -459,3 +459,94 @@ def test_canvas_edits_persistence_guard_and_living_html(
     assert "Polished Title" in html_text
     assert '"leader": true' in html_text or '"leader":true' in html_text
 
+
+def test_agent_first_capture_live_selection_hook_and_rules(
+    showcase_space: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from gloss_tools import (
+        capture_r_figure,
+        check_r_gloss_environment,
+        generate_agent_rules,
+        read_live_selection,
+        run_user_prompt_hook,
+        save_live_selection,
+        submit_agent_inbox,
+    )
+
+    # 1. Hook config now wires both SessionStart and UserPromptSubmit
+    hk_cfg = generate_hook_config(client="claude-code")
+    assert "SessionStart" in hk_cfg["config"]["hooks"]
+    assert "UserPromptSubmit" in hk_cfg["config"]["hooks"]
+
+    # 2. Standing Agent rules generation + idempotent write
+    cursor_rule = tmp_path / ".cursor" / "rules" / "gloss-figures.mdc"
+    r_cur = generate_agent_rules(client="cursor", write_path=cursor_rule)
+    assert r_cur["ok"] is True
+    assert "alwaysApply: true" in cursor_rule.read_text(encoding="utf-8")
+    assert "gloss_capture" in cursor_rule.read_text(encoding="utf-8")
+
+    claude_md = tmp_path / "CLAUDE.md"
+    claude_md.write_text("# Project Notes\n", encoding="utf-8")
+    assert cli_main(["rules", "--client", "claude-code", "--write", str(claude_md)]) == 0
+    capsys.readouterr()
+    assert cli_main(["rules", "--client", "claude-code", "--write", str(claude_md)]) == 0
+    capsys.readouterr()
+    md_text = claude_md.read_text(encoding="utf-8")
+    assert md_text.count("## Scientific Figure Default Protocol (Gloss)") == 1
+
+    # 3. Live Canvas selection persistence + read-only guard + UserPromptSubmit hook
+    clean_space = tmp_path / "live_space"
+    clean_space.mkdir()
+    fig_copy = clean_space / "fig2_store_promo.gloss"
+    shutil.copytree(showcase_space / "fig2_store_promo.gloss", fig_copy)
+
+    # Silent before any selection, inbox request, or open comment
+    up_empty = run_user_prompt_hook(clean_space)
+    assert up_empty["found"] is False
+    assert up_empty["digest"] == ""
+
+    # Guardrail: refuse writing inside immutable .gloss/
+    bad_sel = save_live_selection(fig_copy, entities=["S47"], work_dir=fig_copy)
+    assert bad_sel["ok"] is False
+    assert bad_sel["error_code"] == "ERR_MUTATE_READONLY_CRYSTAL"
+
+    # Save live selection + inbox request -> UserPromptSubmit hook emits compact context
+    saved = save_live_selection(fig_copy, entities=["S47", "S48"], brushed_count=2)
+    assert saved["ok"] is True
+    assert read_live_selection(fig_copy)["selection"]["entities"] == ["S47", "S48"]
+    submit_agent_inbox(fig_copy, prompt="查查这两个异常门店", entities=["S47", "S48"])
+
+    up_hit = run_user_prompt_hook(clean_space)
+    assert up_hit["found"] is True
+    assert "<gloss_canvas_context>" in up_hit["digest"]
+    assert "S47, S48" in up_hit["digest"]
+    assert "查查这两个异常门店" in up_hit["digest"]
+
+    assert cli_main(["hook", "user-prompt", str(clean_space), "--raw"]) == 0
+    assert "<gloss_canvas_context>" in capsys.readouterr().out
+
+    # Doctor reports r_gloss check without breaking Python core ok
+    doc = run_doctor(clean_space)
+    assert doc["ok"] is True
+    assert "r_gloss" in doc["checks"]
+
+    # 4. R capture loud validation + real R roundtrip when R + gloss are installed
+    bad_cap = capture_r_figure(tmp_path / "empty.gloss")
+    assert bad_cap["ok"] is False
+    assert bad_cap["error_code"] == "ERR_MISSING_R_INPUT"
+
+    r_env = check_r_gloss_environment()
+    if r_env["ok"] and r_env.get("ggplot2_installed"):
+        out_bundle = tmp_path / "captured_mtcars.gloss"
+        cap_res = capture_r_figure(
+            out_bundle,
+            r_code="library(ggplot2); p <- ggplot(mtcars, aes(wt, mpg, color = factor(cyl))) + geom_point() + ylim(15, 30); p",
+            export_html=True,
+        )
+        assert cap_res["ok"] is True
+        assert cap_res["engine"] == "ggplot"
+        assert (out_bundle / "asset-map.json").is_file()
+        assert cap_res["html_path"] and Path(cap_res["html_path"]).is_file()
+        assert any("silently omitted" in msg for msg in cap_res["alerts_summary"])
+
+

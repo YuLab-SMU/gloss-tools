@@ -1,57 +1,60 @@
 # gloss-tools
 
-**Gloss Object Space, Minimal 5-Primitive Interactive Container, and Agent Ecosystem Runtime for `.gloss` Scientific Figure Objects**
+**让你的 AI Agent 天生会画“可点击、不丢点、改不歪、能指着聊”的科研图表**
 
-> **在线门户与交互活图演示（GitHub Pages）**：https://yulab-smu.top/gloss-tools/ （含三大 `.gloss.html` 离线活图实时体验、零后端纯静态画布 [Canvas](https://yulab-smu.top/gloss-tools/canvas/) 与全文检索文档中心）
+> **在线门户与交互活图演示（GitHub Pages）**：https://yulab-smu.top/gloss-tools/ （含三大 `.gloss.html` 离线活图实时体验、交互画布与全文检索文档中心）
 
-> **传统科研图表：数据锁在代码里、排版靠手修、交付成死图、Agent 只能看像素猜数。**  
-> **`gloss` + `gloss-tools`：底层只读 `.gloss` 源图守住计算硬事实，主容器只做通用原语，多样化探索界面与出版表达交由 Agent 按需生成并持久化保存在对象空间中。**
+> **你不需要手写 R，也不需要背任何 `.gloss` 命令。**  
+> 装好后，照常对你的 AI Agent（Claude Code / Cursor / Codex / Antigravity）说最朴素的科研人话——它调 R 画图时会自动走 `gloss`，帮你拦截被静默裁切的数据点、打开可点图查数的活图表，并直接读懂你在图上圈出的离群点与批注。
 
 ---
 
-## Agent 一键接入（One-Sentence Setup）
+## 一、 一句话给你的 AI Agent 装好（One-Sentence Setup）
 
-将下面这句话直接发送给你的 AI Agent（**Claude Code / Codex / Cursor / Antigravity / OpenCode** 等），即可自动完成安装、MCP 接入、Skills 配置与 `glt doctor` 自检：
+把下面这句话直接发给你的 AI Agent，它会自动完成 Python 运行时、上游 R `gloss` 编译包、MCP 工具、Skills、**默认出图规则**与**画布选区联动钩子**的全部配置，并运行 `glt doctor` 自检：
 
 > **远程一键安装（推荐 · Cloudflare CDN 加速）**
 > ```text
-> 请阅读 https://cdn.jsdelivr.net/gh/YuLab-SMU/gloss-tools@main/docs/agent-setup.md 文档，按照步骤为我安装并配置 gloss-tools（CLI、MCP Server 与 Skills），完成后运行 glt doctor 验证。
+> 请阅读 https://cdn.jsdelivr.net/gh/YuLab-SMU/gloss-tools@main/docs/agent-setup.md 文档，按照步骤为我安装并配置 gloss-tools（含 R gloss、MCP Server、Skills、默认出图规则与选区钩子），完成后运行 glt doctor 验证。
 > ```
 >
 > **已在本地克隆本仓库时**
 > ```text
-> 请阅读 docs/agent-setup.md 文档，按照步骤为我安装并配置 gloss-tools（CLI、MCP Server 与 Skills），完成后运行 glt doctor 验证。
+> 请阅读 docs/agent-setup.md 文档，按照步骤为我安装并配置 gloss-tools（含 R gloss、MCP Server、Skills、默认出图规则与选区钩子），完成后运行 glt doctor 验证。
 > ```
 >
 > **English One-Liner**
 > ```text
-> Please read https://cdn.jsdelivr.net/gh/YuLab-SMU/gloss-tools@main/docs/agent-setup.md and follow the steps to install and configure gloss-tools (glt CLI, gloss-mcp server, and Skills) for my current environment, then verify with `glt doctor`.
+> Please read https://cdn.jsdelivr.net/gh/YuLab-SMU/gloss-tools@main/docs/agent-setup.md and follow the steps to install and configure gloss-tools (R gloss, glt CLI, gloss-mcp server, Skills, default plotting rules, and live selection hooks) for my current environment, then verify with `glt doctor`.
 > ```
-
-### 接入后的一句话日常用法
-
-装好之后，直接把 `.gloss/` 目录或 `.gloss.html` 交给 Agent，用自然语言驱动即可：
-
-- **静默错误体检与图注对账**：`帮我检查这个 .gloss 图有没有入图前过滤或 NA/越界静默丢行，并核对图注里的样本数和统计值。`
-- **按需长出专属交互微件（反模板化）**：`读懂这张 .gloss 图的数据与语义结构，按它的特点帮我写一个专属交互筛选与对比微件，保存到对象空间里并打开主容器。`
-- **跨源异常破案与回炉证伪**：`解码图上这几个离群样本，结合本地实验记录与跨图实体排查原因，把证实和证伪的假说都记入工作账本。`
-- **零失真出版排版与离线交付**：`把这张 .gloss 图编译为 Nature 双栏色盲安全版，过保真校验后导出单文件离线 .gloss.html 交互图。`
 
 ---
 
-## 一、 核心架构哲学：窄核只读 × 空间生长 × 极简主容器
+## 二、 装完怎么用？你照常说人话就行（完全不用提 `gloss`）
 
-科学数据可视化天生是**长尾、异构、高度多样化**的。试图把交互面板、业务模式与图型特判提前编程写死，只会背离 Agentic 范式。`gloss-tools` 收敛为清晰的三层协作架构：
+| 你直接对 Agent 说的人话 | 没装 gloss 的普通 Agent | 装了 gloss 后 Agent 在后台自动做的事 |
+| :--- | :--- | :--- |
+| **“用 `deg.csv` 帮我画张差异火山图”** | 调 R 吐一张死 PNG，越界基因被悄悄丢掉也不知道 | 自动经 `gloss_capture` 出图并弹出可点图查数的交互画布，同时主动提醒：*“有 12 个极显著基因因 `padj=0` 越界未画出，要封顶显示吗？”* |
+| **（在浏览器图上框选几个点或点「问 AI」）“查查这几个样本为什么偏离”** | 让你截图画红圈，看像素猜样本名 | 钩子自动带入你刚选中的精确样本 ID、原表数值与批注，结合本地实验记录与跨图证据逐条核实 |
+| **“别重跑分析，直接把图改成 Nature 双栏色盲安全版，把重叠文字拉开”** | 改写 R 脚本重画，常顺手破坏别的样式或轴范围 | 直接在语义视图层完成换色与引线避让，并做几何校验确保所有数据点坐标 `0.000 pt` 零偏移 |
+| **“我更新数据重跑了图 2，帮我核对正文和图注哪些数字过期了”** | 肉眼读图凑数字，极易漏改样本量或误差棒口径 | 自动对比新旧两版底层数据账本（`gloss_diff`），逐句标出 `manuscript.md` 里必须修改的数字与结论 |
+| **“把这组图打包发给导师审阅”** | 发几十兆 PDF / 文件夹，导师看不见原始数也没法锚点批注 | 导出单文件离线 `.gloss.html`，导师双击浏览器即可点图查数、卷帘对比版本并插钉导回审改意见 |
+
+---
+
+## 三、 核心架构哲学：窄核只读 × 空间生长 × 极简主容器
+
+给开发者与架构师的底层契约说明：科学可视化天生是**长尾、异构、高度多样化**的。`gloss-tools` 收敛为清晰的三层协作架构：
 
 | 层次 | 载体 | 核心职责 | 设计铁律 |
 | :--- | :--- | :--- | :--- |
 | **1. 只读源图对象** | 上游 [`gloss`](https://github.com/YuLab-SMU/gloss) 编译器产物 `<fig>.gloss/`（Schema `1.2+`） | 一次封存原始数据表、语义编号矢量图、比例尺、入图漏斗、三级编辑契约与源码快照 | **极窄、极硬、SHA-256 锁定、永不原地篡改** |
-| **2. Gloss 对象空间与极简主容器** | `packages/engine/` + `packages/canvas/` | 提供确定性审计与保真护栏、受控渐进查询、开放过程产物层（`artifacts/`），以及只含 **五大通用 UX/UI 底层原语 + `window.gloss` SDK** 的纯静态主容器（~162 KB 单文件） | **零强制 R 依赖、零图型硬编码、零固定模板枚举、高声失败（Fail Loudly）** |
-| **3. Agent 生态载体与动态生长层** | `glt` CLI + `gloss-mcp` + 6 套 `SKILL.md` + `SessionStart` Hook | 让任意主流 Agent 工作台按具体图表的真实语法动态编撰、迭代并持久化专属微件、镜头、布局与视图，一键打包为离线 `.gloss.html` | **人机共创、过程产物一等持久化、跨会话与跨协作者无缝接力** |
+| **2. Gloss 对象空间与极简主容器** | `packages/engine/` + `packages/canvas/` | 提供 R 一键捕获桥（`gloss_capture`）、确定性审计与保真护栏、受控渐进查询、开放过程产物层（`artifacts/`），以及含 `window.gloss` SDK 的纯静态画布 | **零强制外部 Python 依赖、高声失败（Fail Loudly）、选区/批注实时回传 Agent** |
+| **3. Agent 生态载体与动态生长层** | `glt` CLI + `gloss-mcp` (19 工具) + 便携 `SKILL.md` + `SessionStart` / `UserPromptSubmit` Hooks + 默认出图 Rule | 让任意主流 Agent 工作台在用户说科研人话时自动捕获、体检、共创微件与排版，并一键打包为离线 `.gloss.html` | **对用户隐形无负担、过程产物一等持久化、跨会话与跨协作者无缝接力** |
 
 ---
 
-## 二、 Gloss 对象空间开放资产契约
+## 四、 Gloss 对象空间开放资产契约
 
 ```text
 workspace/
@@ -60,40 +63,43 @@ workspace/
 ├── <fig>.gloss/               # [只读源图] 数据表 · 语义场景 · 编辑契约 · 源码 · SHA-256 锁
 ├── <fig>.gloss.view/          # [保真视图] 声明式排版规范 · 零失真 SVG · 仿射保真回执（支持跨版 replay）
 ├── <fig>.gloss.work/          # [认知与生长空间]
-│   ├── focus / evidence / hypotheses / decisions  # 四层认识论账本（强制锚定与回炉证伪）
-│   └── artifacts/             # 统一过程产物层（Agent 生成并维护的 widget/lens/layout/script/note）
-└── <fig>.gloss.html           # [交付态] 单文件离线交互图（只读源图 + 主容器 + 视图 + 账本 + 全部 artifacts）
+│   ├── focus / live_selection / comments / agent_inbox  # 实时画布选区、空间批注与 Agent 收件箱
+│   ├── evidence / hypotheses / decisions                # 四层认识论账本（强制锚定与回炉证伪）
+│   └── artifacts/                                       # Agent 按需生成并维护的交互微件/镜头/布局
+└── <fig>.gloss.html           # [交付态] 单文件离线交互图（只读源图 + 画布 + 视图 + 账本 + 全部 artifacts）
 ```
 
 ---
 
-## 三、 手动快速开始（3 行命令）
+## 五、 手动快速开始（开发者 / CLI）
 
-> 零外部 Python 依赖，只需 Python `>= 3.11`。
+> 零外部 Python 依赖，只需 Python `>= 3.11`（实时 R 出图捕获需本地 R + `YuLab-SMU/gloss`）。
 
 ```bash
 # 1. 从仓库根目录一键安装 glt CLI 与 gloss-mcp Server
 pip install -e .
 
-# 2. 自检环境、MCP、主容器模板与内置 Skills
+# 2. 自检 Python、MCP、画布模板、Skills 与上游 R gloss 环境
 glt doctor
 
-# 3. 打开本地零后端交互主容器（支持 SSE 实时同步 Agent 写盘）
-glt open showcase/output
+# 3. 捕获任意 R 脚本为带自动静默丢点体检的 .gloss 图，并打开实时交互画布
+glt capture --out figures/fig1.gloss --script scripts/fig1.R
+glt open figures/
 ```
 
 常用生态集成命令：
 
 ```bash
-glt mcp config --client claude-code --raw      # 生成 MCP 配置（支持 claude-code / cursor / codex / antigravity）
-glt skills install --target agents --scope project  # 一键安装 6 套便携 SKILL.md
-glt hook config --client claude-code --raw     # 生成零噪音 SessionStart 态势感知钩子
-glt space showcase/output                      # 紧凑总览对象空间（源图 + 视图 + 认知态 + 持久化产物）
+glt mcp config --client claude-code --write .mcp.json      # 无损写入 MCP 配置（claude-code / cursor / codex / antigravity）
+glt skills install --target agents --scope project          # 一键安装全部便携 SKILL.md
+glt rules --client claude-code --write CLAUDE.md            # 写入常驻默认出图规则（让 Agent 逢 R 画图默认用 gloss）
+glt hook config --client claude-code --raw                  # 生成 SessionStart + UserPromptSubmit（画布选区自动回传）钩子
+glt space showcase/output                                   # 紧凑总览对象空间（源图 + 视图 + 认知态 + 持久化产物）
 ```
 
 ---
 
-## 四、 仓库结构与文档导航
+## 六、 仓库结构与文档导航
 
 ```text
 gloss-tools/
@@ -101,19 +107,19 @@ gloss-tools/
 ├── AGENTS.md                          # 工程协作红线与目录所有权
 ├── pyproject.toml                     # 根仓库一键安装配置（glt + gloss-tools + gloss-mcp）
 ├── docs/
-│   ├── agent-setup.md                 # 面向 Agent 的全自动安装、配置与上手运行手册
+│   ├── agent-setup.md                 # 面向 Agent 的全自动安装、R 捕获配置与上手手册
 │   ├── README.md                      # 文档全景导航与核心术语表
 │   ├── product-vision.md              # 顶层愿景：语义锚点、智能呈现与离线交互图
 │   ├── architecture.md                # 四层解耦架构、Gloss 对象空间契约与主容器设计
 │   ├── roadmap.md                     # 全景产品地图与分阶段演进路线图
-│   └── modules/                       # 六大核心模块工程规范（01..06）
+│   └── modules/                       # 核心模块工程规范（01..07）
 ├── packages/
-│   ├── engine/                        # 纯 Python 确定性引擎、对象空间产物层与统一 CLI (`glt`)
-│   ├── mcp/                           # 零依赖 MCP Server（15 工具 + Prompts + Resources + stdio/HTTP）
-│   ├── skills/                        # 6 套便携式 SKILL.md 工作流协议（同时经由 gloss://skill/* 暴露）
-│   └── canvas/                        # 极简五大原语主容器 + window.gloss SDK + 离线 .gloss.html 外壳
-├── showcase/                          # 商业复盘、Nature Medicine 与 CellGemma 端到端多图标杆
-└── evals/                             # 四维受控实证评测基准
+│   ├── engine/                        # 纯 Python 确定性引擎、R 捕获桥、对象空间与统一 CLI (`glt`)
+│   ├── mcp/                           # 零依赖 MCP Server（19 工具 + 5 Prompts + Resources + stdio/HTTP）
+│   ├── skills/                        # 便携式 SKILL.md 工作流协议（同时经由 gloss://skill/* 暴露）
+│   └── canvas/                        # 极简交互画布 + 选区问 AI 联动 + 离线 .gloss.html 外壳
+├── showcase/                          # 商业复盘、Nature Medicine、CellGemma 与多领域闭环标杆
+└── evals/                             # 受控实证评测基准与消融套件
 ```
 
 👉 **推荐入口**：让 Agent 接入直接发 [docs/agent-setup.md](docs/agent-setup.md)；深入设计请读 [docs/architecture.md](docs/architecture.md)、[docs/modules/05-canvas-and-living-unit.md](docs/modules/05-canvas-and-living-unit.md) 与 [docs/roadmap.md](docs/roadmap.md)。
