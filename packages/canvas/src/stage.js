@@ -363,6 +363,13 @@
   /* Apply contract-safe direct edits (1:1 proportion-preserving text, paired halo clone sync,
    * offsets, overrides, styles, hidden duplicates, non-destructive translation reading layer, leaders & callouts) */
   function applyEditDocToSvg(crys, svg) {
+    if (typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.applyToSvg) {
+      GlossEditorStudio.applyToSvg(crys, svg);
+      renderLabelLeaders(crys, svg);
+      renderAnchoredCallouts(crys, svg);
+      GlossEditorStudio.renderStudioHandles(crys, svg);
+      return;
+    }
     var doc = crys.editDoc;
     if (!doc.textStyles) doc.textStyles = {};
     if (!doc.translations) doc.translations = {};
@@ -544,6 +551,10 @@
   }
 
   function renderAnchoredCallouts(crys, svg) {
+    if (typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.renderEnhancedCallouts) {
+      GlossEditorStudio.renderEnhancedCallouts(crys, svg);
+      return;
+    }
     var ns = "http://www.w3.org/2000/svg";
     var prev = svg.querySelector("#gloss-user-callouts");
     if (prev) prev.remove();
@@ -898,6 +909,9 @@
 
     svg.appendChild(uiG);
     renderGrammarStageOverlays(crys, svg);
+    if (typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.renderStudioHandles) {
+      GlossEditorStudio.renderStudioHandles(crys, svg);
+    }
     if (!hoverOnly) {
       renderCommentOverlays(crys, svg);
     } else {
@@ -1410,6 +1424,10 @@
   }
 
   function openInlineTextEditor(crys, svg, node, em) {
+    if (typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.openRichInlineEditor) {
+      GlossEditorStudio.openRichInlineEditor(crys, svg, node, { kind: "text", eid: em.element_id });
+      return;
+    }
     var box = document.getElementById("inline-editor");
     var inp = document.getElementById("inline-editor-input");
     if (!box || !inp) return;
@@ -1426,6 +1444,10 @@
   }
 
   function openInlineCalloutEditor(crys, svg, node, co) {
+    if (typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.openRichInlineEditor) {
+      GlossEditorStudio.openRichInlineEditor(crys, svg, node, { kind: "callout", item: co });
+      return;
+    }
     var box = document.getElementById("inline-editor");
     var inp = document.getElementById("inline-editor-input");
     if (!box || !inp) return;
@@ -1442,6 +1464,9 @@
   }
 
   function closeInlineEditor(commit) {
+    if (typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.commitRichInlineEditor && GlossEditorStudio.commitRichInlineEditor(commit)) {
+      return;
+    }
     var box = document.getElementById("inline-editor");
     var inp = document.getElementById("inline-editor-input");
     if (!box) return;
@@ -1692,6 +1717,11 @@
 
     svg.addEventListener("mousedown", function (ev) {
       if (ev.button !== 0 || state.spacePressed) return;
+
+      // Semantic Publication Studio edit-mode tools (Free Text, Bracket, Shape, Inset, Legend Drag, Style-Only Axis Tick, Text Marquee)
+      if (typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.handleStageMouseDown && GlossEditorStudio.handleStageMouseDown(crys, boardEl, svg, ev)) {
+        return;
+      }
 
       // Comment Pin Tool (M): drop a comment anywhere on the SVG canvas!
       if (state.commentTool && !ev.shiftKey) {
@@ -1949,7 +1979,12 @@
           state.selectedTextIds = [eid];
           state.selectedTextEl = { figId: crys.figure_id, elementId: eid };
         }
-        if (state.dockOpen) { state.dockTab = "inspect"; state.inspectSubTab = "selection"; }
+        if (state.dockOpen) {
+          if (state.uiMode === "edit" && typeof GlossEditorStudio !== "undefined") state.dockTab = "studio";
+          else { state.dockTab = "inspect"; state.inspectSubTab = "selection"; }
+        }
+        state.selectedAnnotation = null;
+        state.selectedLegendGuideId = null;
         renderSvgOverlays(crys, svg);
         renderDock();
 
@@ -2230,6 +2265,8 @@
     state.selectedTextEl = null;
     state.selectedTextIds = [];
     state.selectedCalloutId = null;
+    state.selectedAnnotation = null;
+    state.selectedLegendGuideId = null;
     state.activeCommentId = null;
     state.activeClade = null;
     state.hoveredClade = null;

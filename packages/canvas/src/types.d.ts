@@ -100,6 +100,7 @@ interface Window {
   GlossGraphLayout?: any;
   GlossBrowserFS?: any;
   GlossWasmCore?: any;
+  GlossEditorStudio?: any;
 }
 
 declare var state: Record<string, any>;
@@ -107,8 +108,10 @@ declare var GlossDenseScatter: any;
 declare var GlossLayout: any;
 declare var GlossGraphLayout: any;
 declare var GlossBrowserFS: any;
+declare var GlossEditorStudio: any;
 declare function hydrateCrystal(raw: any): any;
 declare function defaultEditDoc(): any;
+declare function ensureEditDocShape(doc: any): any;
 declare function cloneJson(obj: any): any;
 declare function extractArtifactsList(raw: any, scope: string, figId?: string): any[];
 declare function queryCrystalTable(crys: any, tableId: string, opts?: any): any;

@@ -1,6 +1,6 @@
 {
   "name": "@gloss-tools/canvas",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Pure-static Living Figure Container, Scientific UI Kit, Motion Physics Engine & Pluggable Surfaces for .gloss figure objects.",
   "type": "module",

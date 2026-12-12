@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 SUPPORTED_SCHEMA_MAJOR = 1
 
 from .bundle import GlossBundle, load_bundle, write_sparse_feature_sidecar
@@ -15,7 +15,14 @@ from .receipts import aggregate_checks, build_audit_checks, evaluate_views_check
 from .perceptual_gate import audit_perceptual, ciede2000, wcag_contrast_ratio
 from .lineage import diff_lineage
 from .figure_diff import diff_figures
-from .view_compiler import THEME_PROFILES, compile_view, preview_replay_view, replay_view
+from .view_compiler import (
+    THEME_PROFILES,
+    canvas_edits_to_operations,
+    compile_view,
+    preview_replay_view,
+    promote_canvas_edits,
+    replay_view,
+)
 from .visual_gate import check_svg_visual
 from .fidelity_gate import verify_view
 from .focus import focus_decode, focus_locate

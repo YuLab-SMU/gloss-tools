@@ -4,12 +4,76 @@
     return {
       activeViewId: "__original__",
       textOffsets: {},   // { eid: { dx, dy } }
-      textOverrides: {}, // { eid: "new text" }
-      textStyles: {},    // { eid: { fontSize, fontWeight, fill, hidden } }
+      textOverrides: {}, // { eid: "new text (supports *italic*, **bold**, ^sup^, _sub_, \\n)" }
+      textStyles: {},    // { eid: { fontSize, fontWeight, fontStyle, fontFamily, fill, rotation, textAnchor, halo, leader, hidden } }
       translations: {},  // { origNormalizedText: "translated text" } (non-destructive reading overlay, never alters numbers)
       translationActive: false,
-      callouts: [],      // [{ id, elementId, anchorX, anchorY, labelX, labelY, text }]
+      callouts: [],      // [{ id, elementId, anchorX, anchorY, labelX, labelY, text, color, fontSize, lineStyle, arrowHead, elbow, halo }]
+
+      // P0 Semantic Publication Studio
+      physicalSize: null, // { preset, width_mm, height_mm } | null
+      globalTypography: {
+        fontFamily: null,
+        tabularNums: false,
+        roleStyles: {},   // { [role]: { fontSize, fontWeight, fontStyle, fill, rotation } }
+      },
+      paletteOverrides: {
+        preset: null,
+        scales: {},       // { [scale_id]: { palette, mapping, continuousRamp, reverse } }
+      },
+      chrome: {
+        panelBg: null,
+        frameMode: null,
+        minorGrid: null,
+        majorGrid: null,
+        gridOpacity: null,
+        axisStrokeWidth: null,
+        axisColor: null,
+      },
+      marks: {
+        pointScale: 1.0,
+        opacity: null,
+        strokeWidth: null,
+        hollowMarks: false,
+        dualDash: false,
+        spotlightGroups: [],
+      },
+      legend: {
+        dx: 0,
+        dy: 0,
+        hidden: false,
+        directLabels: false,
+        perGuide: {},
+      },
+
+      // P1 Scientific Annotations & Overlays
+      brackets: [],      // [{ id, x1, x2, y, tipH1, tipH2, label, color, strokeWidth, fontSize, style, dashed }]
+      shapes: [],        // [{ id, kind, x, y, w, h, x2, y2, fill, fillOpacity, stroke, strokeWidth, dashed, rx, arrowEnd, arrowStart, label }]
+      freeTexts: [],     // [{ id, x, y, text, fontSize, fontWeight, fontStyle, fontFamily, fill, bgFill, bgOpacity, borderColor, rotation, textAnchor, halo }]
+      insets: [],        // [{ id, panelId, srcBox, dstBox, borderColor, showConnectors }]
+
+      // P2 Multi-Panel Plate Composition
+      plateConfig: null,
     };
+  }
+
+  function ensureEditDocShape(doc) {
+    var base = defaultEditDoc();
+    if (!doc || typeof doc !== "object") return base;
+    Object.keys(base).forEach(function (k) {
+      var bv = base[k], dv = doc[k];
+      if (dv === undefined) { doc[k] = bv; return; }
+      if (Array.isArray(bv)) { if (!Array.isArray(dv)) doc[k] = []; return; }
+      if (bv && typeof bv === "object") {
+        if (!dv || typeof dv !== "object") { doc[k] = bv; return; }
+        Object.keys(bv).forEach(function (sk) {
+          if (dv[sk] === undefined) dv[sk] = bv[sk];
+          else if (Array.isArray(bv[sk]) && !Array.isArray(dv[sk])) dv[sk] = [];
+          else if (bv[sk] && typeof bv[sk] === "object" && (!dv[sk] || typeof dv[sk] !== "object")) dv[sk] = {};
+        });
+      }
+    });
+    return doc;
   }
 
   function cloneJson(obj) {
@@ -45,6 +109,12 @@
     selectedTextEl: null,   // { figId, elementId }
     selectedTextIds: [],    // [eid1, eid2, ...] for Shift+Click batch styling & alignment on activeFigId
     selectedCalloutId: null,
+    editTool: "select",     // "select" | "text" | "callout" | "bracket" | "shape" | "inset" | "legend"
+    shapeKind: "rect",      // "rect" | "ellipse" | "band" | "arrow" | "line"
+    selectedLegendGuideId: null,
+    selectedAnnotation: null, // { kind: "bracket"|"shape"|"freetext"|"inset"|"callout", id: string }
+    studioLastReceipt: null,
+    plateEditMode: false,
     brushedMarks: [],       // [{ figId, elementId, entities, row }]
     brushedBoxPt: null,     // [x0, y0, x1, y1] on activeFigId when marquee-brushed
     brushTool: false,
@@ -391,7 +461,10 @@
   function getLiveDisplayName(crys) {
     if (!crys) return "未载入图表";
     if (crys.titleElementId && crys.editDoc && crys.editDoc.textOverrides && crys.editDoc.textOverrides[crys.titleElementId] !== undefined) {
-      var ov = String(crys.editDoc.textOverrides[crys.titleElementId] || "").split("\n")[0].trim();
+      var rawOv = String(crys.editDoc.textOverrides[crys.titleElementId] || "").split("\n")[0].trim();
+      var ov = (typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.stripRichMarkup)
+        ? GlossEditorStudio.stripRichMarkup(rawOv).trim()
+        : rawOv.replace(/\*\*([^*]+)\*\*|\*([^*]+)\*|\^([^^]+)\^|_([^_]+)_/g, "$1$2$3$4").trim();
       if (ov) return ov.length > 46 ? ov.slice(0, 44) + "…" : ov;
     }
     return crys.displayName || crys.figure_id;
@@ -1390,6 +1463,8 @@
         text: rawText,
         bbox: hasBox ? [x0, y0, x1, y1] : null,
         center: isFinite(cx) && isFinite(cy) ? [cx, cy] : null,
+        anchor_x: isFinite(Number(el.anchor_x)) ? Number(el.anchor_x) : null,
+        anchor_y: isFinite(Number(el.anchor_y)) ? Number(el.anchor_y) : null,
         fill: el.fill || null,
         stroke: el.stroke || null,
         color_token: el.color_token || null,
@@ -1496,17 +1571,9 @@
 
     var titleMeta = resolvePlotTitleMeta(rawEntry.figure_id, rawEntry.title, texts);
     var treeIndex = buildTreeIndex(am, elements, leaves, tables, elMeta, primaryRawTid, widthPt, heightPt);
-    var initEditDoc = defaultEditDoc();
-    if (ws && ws.canvas_edits && typeof ws.canvas_edits === "object") {
-      initEditDoc = Object.assign(initEditDoc, cloneJson(ws.canvas_edits));
-      if (!initEditDoc.textOffsets) initEditDoc.textOffsets = {};
-      if (!initEditDoc.textOverrides) initEditDoc.textOverrides = {};
-      if (!initEditDoc.textStyles) initEditDoc.textStyles = {};
-      if (!initEditDoc.translations) initEditDoc.translations = {};
-      if (!Array.isArray(initEditDoc.callouts)) initEditDoc.callouts = [];
-      if (initEditDoc.activeViewId !== "__original__" && !(rawEntry.views && rawEntry.views[initEditDoc.activeViewId])) {
-        initEditDoc.activeViewId = "__original__";
-      }
+    var initEditDoc = ensureEditDocShape(ws && ws.canvas_edits ? cloneJson(ws.canvas_edits) : null);
+    if (initEditDoc.activeViewId !== "__original__" && !(rawEntry.views && rawEntry.views[initEditDoc.activeViewId])) {
+      initEditDoc.activeViewId = "__original__";
     }
 
     return {
@@ -1526,6 +1593,9 @@
       primaryTableId: primaryRawTid,
       sources: sources,
       rasters: rasters,
+      leafById: leafById,
+      leafToLineage: leafToLineage,
+      layerById: layerById,
       elMeta: elMeta,
       entityToMarks: entityToMarks,
       entityToLabels: entityToLabels,

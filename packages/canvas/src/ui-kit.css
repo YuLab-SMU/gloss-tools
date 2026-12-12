@@ -600,7 +600,8 @@ body[data-surface="figure-graph"] .surface-host.active {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .plate-letter {
   display: inline-flex;

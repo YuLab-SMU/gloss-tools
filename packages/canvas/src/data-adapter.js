@@ -151,7 +151,9 @@
             c.workspace = res.workspace;
             if (!Array.isArray(c.workspace.comments)) c.workspace.comments = [];
             if (res.workspace.canvas_edits && typeof res.workspace.canvas_edits === "object") {
-              c.editDoc = Object.assign(defaultEditDoc(), cloneJson(res.workspace.canvas_edits));
+              c.editDoc = typeof ensureEditDocShape === "function"
+                ? ensureEditDocShape(cloneJson(res.workspace.canvas_edits))
+                : Object.assign(defaultEditDoc(), cloneJson(res.workspace.canvas_edits));
             }
           }
           if (res.artifacts) {

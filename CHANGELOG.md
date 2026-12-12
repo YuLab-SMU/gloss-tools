@@ -4,6 +4,27 @@
 
 ---
 
+## [0.5.0] - 2026-12-12 — 告别 Illustrator：出版级编辑工作台（Publication Studio）、多图拼版工坊与跨版本签名固化闭环
+
+### 1. P0 单图出版级精修工作台 (`packages/canvas/src/editor-studio.js`, `editor-studio.css`)
+- **专属编辑工作区与物理版心**：新增编辑模式底部矢量工具栏与右侧「编辑排版」专属抽屉，内置 6 套期刊一键预设（Nature 单栏 `89 mm`、Nature 双栏 `183 mm`、Cell 全宽 `174 mm`、极简 PoV、组会大字版 `254 mm`、黑白印刷安全）与自定义物理 `mm` 尺寸，导出矢量 SVG 保留精确毫米物理宽/高。
+- **离散/连续色板与图例原子联动**：支持 Okabe-Ito、Nature NPG、Science AAAS、Lancet、黑白印刷与单组调色/分组聚光，及 Viridis / Cividis / Magma / PuOr / RdBu / Blues / Reds 连续色带反转，内置零依赖纯 JS PNG 编码器实时重绘连续 colorbar `<image>`。
+- **全局与分角色排版 + 数据轨道红线**：支持全图字体、`tabular-nums` 等宽数字与按语义角色独立调字阶/配色/加粗；开放 `axis_tick` 样式与锚点旋转（`0° / -30° / -45° / -90°`）以防重叠，同时物理锁死数据图元坐标与刻度数值文本内容；支持面板底色、L 型坐标轴、网格降噪、空心圆环（Hollow）、双通道虚线（Dual-Dash）与整组图例拖拽/四角停靠/直接分组标注。
+
+### 2. P1 科研富文本、矢量标注与无变形局部放大镜
+- **科研富文本排版**：支持 `*斜体*`、`**粗体**`、`^上标^`、`_下标_`、多行换行及 `× ± μ α β ≤ ≥ Δ` 快捷符号栏，编译为跨软件通用的标准 SVG `<tspan>`（含 `dy` 基线偏移与回位）。
+- **科研专属矢量标注**：新增拖拽式显著性门形括号（`S`，带快捷 P 值芯片与独立端/脚柄）、增强引线标注（`C`，直/折/曲线与圆点/箭头端点）、非破坏性高亮图形（`R`，框/圆/阴影带/箭头/直线与缩放柄）、自由富文本框（`T`，可选卡片底框）、实时矢量局部放大插图（`Z`，严格等比例单因子 `scale(s)` 零拉伸变形、剥离克隆图元 `data-gloss-*` 绑定防保真误报），以及框选多选对齐/等距分布、`⌘D` 复制与方向键微调。
+
+### 3. P3 画布精修 ↔ 可回放 `.gloss.view` 签名固化与印刷导出 (`view_compiler.py`, `serve.py`, `cli.py`, `workspace.py`)
+- **语义视图编译器与无损跨版本重放**：新增 `canvas_edits_to_operations` / `promote_canvas_edits` 与 CLI `glt view promote`，将画布精修编译为基于语义选择器的 `gloss-view-spec` 并通过双后端 `fidelity_gate` 签发 `Δ = 0.0000 pt` 保真回执，支持 `glt view replay` 一键迁移到新版 `v2.gloss`；严格拦截任何锁定刻度或数据标签内容篡改（`CONTRACT_LOCKED_VIOLATION`）。
+- **本地服务强化与出版交付**：新增 `/api/promote-canvas-edits`、`/api/verify-canvas-svg`、`/api/export-figure`（自动探测 `rsvg-convert` / `inkscape` / `cairosvg` 输出原生矢量 PDF，离线/缺失转换器时自动走纯净矢量打印流）；补全 `save_canvas_edits` 全字段持久化并抑制自保存 SSE 抖动。
+
+### 4. P2 多图出版拼版工坊与专题用户指南 (`surfaces.js`, `docs/guide/08-publication-studio-editing.md`)
+- **交互式多图拼版（`组图版 → 拼版编辑`）**：支持 5 套期刊版心（89 / 120 / 174 / 183 / 254 mm）、跨子图物理字号统一（`unifyFontPt`）、A/B/C 角标、行列排序与相对宽度权重调节，并通过 `composePlateSvg()` 自动做子图级 SVG ID 命名空间隔离，一键导出整版矢量 SVG / 600 DPI PNG / 矢量 PDF；精简审阅包 `canvas-lite.html` 维持 `443 KB`（`< 460 KB` 门禁）。
+- **完整图文用户文档**：新增专题教程 `docs/guide/08-publication-studio-editing.md` 及 4 份 Playwright 实机高清截图与操作动图（`docs/guide/assets/08..11`），并同步更新总览指南、FAQ 速查卡与 GitHub Pages 文档目录。
+
+---
+
 ## [0.4.0] - 2026-12-12 — Rust/WASM 确定性微内核、双轨 Web App 工作台与 M3 论文修回闭环
 
 ### 1. Rust/WASM 确定性微内核与四端同构 (`packages/core-rs/`, `schemas/v1.4/`)

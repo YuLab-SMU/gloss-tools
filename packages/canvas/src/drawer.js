@@ -1703,10 +1703,17 @@
     var activeOpenCmt = getCommentsForCrystal(crysAct).filter(function (c) { return (c.status || "open") === "open"; }).length;
     var totalOpenCmt = getOpenCommentsSummary().length;
     var openCmtCount = activeOpenCmt || totalOpenCmt;
-    var tabDefs = [
+    var tabDefs = [];
+    if (state.uiMode === "edit" && typeof GlossEditorStudio !== "undefined") {
+      tabDefs.push({ id: "studio", label: "编辑排版", badge: null, amber: false });
+    }
+    tabDefs.push(
       { id: "inspect", label: "数据检视", badge: state.selectedEntities.length || null, amber: false },
-      { id: "comments", label: "批注", badge: openCmtCount || null, amber: openCmtCount > 0 },
-    ];
+      { id: "comments", label: "批注", badge: openCmtCount || null, amber: openCmtCount > 0 }
+    );
+    if (state.dockTab === "studio" && (state.uiMode !== "edit" || typeof GlossEditorStudio === "undefined")) {
+      state.dockTab = "inspect";
+    }
     if (state.figureOrder.length > 1) {
       var diffPair = resolveDefaultDiffPair();
       var diffHub = diffPair ? computeDiffHubSummary(state.crystals[diffPair.oldFid], state.crystals[diffPair.newFid]) : null;
@@ -1744,7 +1751,8 @@
       scrollEl.innerHTML = "";
     }
     scrollEl.setAttribute("data-rendered-tab", state.dockTab);
-    if (state.dockTab === "comments") renderCommentsTab(scrollEl);
+    if (state.dockTab === "studio" && typeof GlossEditorStudio !== "undefined") GlossEditorStudio.renderStudioDock(scrollEl, crysAct);
+    else if (state.dockTab === "comments") renderCommentsTab(scrollEl);
     else if (state.dockTab === "diff") renderDiffTab(scrollEl);
     else if (state.dockTab === "artifacts") renderArtifactsTab(scrollEl);
     else renderInspectTab(scrollEl);
@@ -1914,6 +1922,7 @@
       '<div class="art-card" id="exp-single-html"><div class="art-card-top"><span class="art-card-title">导出单图外部审阅包 (Review · 白名单隔离)</span><span class="mono">单图 _review.gloss.html</span></div><div class="art-card-sum">严格裁去兄弟图、跨图索引、源码脚本、私有工作台记录与未授权列，仅保留本图、获准列与批注。</div></div>' +
       pubCard +
       '<div class="art-card" id="exp-svg"><div class="art-card-top"><span class="art-card-title">导出纯净出版级矢量 SVG</span><span class="mono">.svg</span></div><div class="art-card-sum">自动剔除交互选框与压暗态，无损保留排版、白边与引线标注，可直接用于期刊投稿。</div></div>' +
+      '<div id="exp-studio-slot"></div>' +
       '<div class="art-card" id="exp-png"><div class="art-card-top"><span class="art-card-title">下载 300 DPI 高清位图</span><span class="mono">.png</span></div><div class="art-card-sum">适合插入组会 PPT 或 Word 初稿。</div></div>' +
       '<div class="art-card" id="exp-copy-png"><div class="art-card-top"><span class="art-card-title">复制 300 DPI 高清图到剪贴板</span><span class="mono">Clipboard</span></div><div class="art-card-sum">一键直接粘贴至 PowerPoint / Keynote / Word / 飞书。</div></div>' +
       archiveCard
@@ -1932,6 +1941,10 @@
     mb.querySelector("#exp-review-json").addEventListener("click", function () { closeModal(); downloadReviewReceiptJson(); });
     mb.querySelector("#exp-single-html").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadSingleFigureHtml(); closeModal(); }); });
     mb.querySelector("#exp-svg").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadActiveSvg(); closeModal(); }); });
+    var stSlot = mb.querySelector("#exp-studio-slot");
+    if (stSlot && typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.mountExportCards) {
+      GlossEditorStudio.mountExportCards(stSlot, crys, closeModal);
+    }
     mb.querySelector("#exp-png").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadActivePng(); closeModal(); }); });
     mb.querySelector("#exp-copy-png").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { return copyActivePngToClipboard(); }).then(closeModal); });
     if (!isDerived) {
@@ -1951,6 +1964,8 @@
       ["双击文本 / 引线", "原位改字（主标题实时同步顶栏）"],
       ["Delete / Backspace", "隐藏选中冗余标签或删除选中锚定引线"],
       ["M / B / C", "图面批注图钉 / 框选区域 / 物理锚定引线工具"],
+      ["V / T / S / R / Z / L", "编辑模式：选择 / 自由富文本 / 显著性括号 / 高亮框 / 局部放大 / 图例拖拽"],
+      ["⌘D / Delete", "复制选中标注 / 隐藏选中文本或删除选中标注"],
       ["⌘Z / ⌘⇧Z", "撤销 / 重做直接操纵（自动保存至 canvas_edits.json）"],
       ["] / ? / Esc", "展开收起右侧栏 / 快捷键清单 / 退出当前工具与选中"],
     ];

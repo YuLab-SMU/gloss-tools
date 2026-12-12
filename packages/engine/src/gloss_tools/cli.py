@@ -53,6 +53,7 @@ from . import (
     lookup_project_entities,
     migrate_comments,
     mount_ai_ui,
+    promote_canvas_edits,
     propose_investigation_plan,
     put_artifact,
     query_bundle,
@@ -192,6 +193,13 @@ def build_parser() -> argparse.ArgumentParser:
     pv_ver.add_argument("--tol-pt", type=float, default=0.05, help="Max affine residual tolerance in pt")
     pv_ver.add_argument("--authorize-gate", action="append", default=[], help="Explicitly authorize a gated contract")
     pv_ver.add_argument("--out", help="Optional JSON output file")
+
+    pv_prom = vsub.add_parser("promote", help="Promote Canvas edits (canvas_edits.json) into a fidelity-verified replayable .gloss.view.")
+    pv_prom.add_argument("bundle", help="Source .gloss bundle")
+    pv_prom.add_argument("--view-id", default="studio-custom", help="Identifier for promoted view")
+    pv_prom.add_argument("--edits", help="Optional path to canvas_edits.json (defaults to <fig>.gloss.work/canvas_edits.json)")
+    pv_prom.add_argument("--out-dir", help="Custom .gloss.view output directory")
+    pv_prom.add_argument("--out", help="Optional JSON output file")
 
     pv_vis = vsub.add_parser("check-visual", help="Run optional Chromium perceptual check (clipping, text collisions, colorbar images, PNG snapshot).")
     pv_vis.add_argument("svg_path", help="Compiled SVG file path to visually verify")
@@ -803,6 +811,15 @@ def main(argv: list[str] | None = None) -> int:
                     write_receipt_path=args.write_receipt,
                     authorized_gates=args.authorize_gate,
                     tol_pt=args.tol_pt,
+                )
+                return emit(res, args.out)
+            if args.view_cmd == "promote":
+                ed_doc = _parse_json_arg(args.edits) if args.edits else None
+                res = promote_canvas_edits(
+                    args.bundle,
+                    edit_doc=ed_doc,
+                    view_id=args.view_id,
+                    out_dir=args.out_dir,
                 )
                 return emit(res, args.out)
             if args.view_cmd == "check-visual":

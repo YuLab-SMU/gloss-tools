@@ -170,43 +170,255 @@
         });
       }
       var nFigs = state.figureOrder.length;
+      var hasStudio = typeof GlossEditorStudio !== "undefined";
+      var plateCfg = hasStudio ? GlossEditorStudio.getDefaultPlateConfig() : null;
+      var isPlateEdit = Boolean(hasStudio && state.plateEditMode);
+
       paper.innerHTML =
         '<div class="plate-hdr">' +
           '<div>' +
             '<div class="plate-title">' + escHtml(titleTxt) + "</div>" +
-            '<div class="plate-sub">期刊交互组图模式 · 所有数据坐标物理锁定（零失真），悬停或点击图元/图注胶囊可跨面板同步溯源</div>' +
+            '<div class="plate-sub">' + (isPlateEdit ? "期刊多图拼版工坊 · 调整物理宽/行列权重/跨图字号统一，一键导出单张出版级矢量 SVG / PDF / 600 DPI" : "期刊交互组图模式 · 所有数据坐标物理锁定（零失真），悬停或点击图元/图注胶囊可跨面板同步溯源") + "</div>" +
           "</div>" +
-          '<div style="display:flex;gap:6px;align-items:center;">' +
+          '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +
             '<span class="chip ok" style="font-size:10.5px;">' + nFigs + " 张源图晶核</span>" +
+            (hasStudio ? '<button class="btn sm' + (isPlateEdit ? " ink" : "") + '" id="btn-plate-edit-toggle" type="button">' + (isPlateEdit ? "退出拼版编辑" : "拼版编辑") + "</button>" : "") +
+            (hasStudio ? '<button class="btn sm accent" id="btn-plate-exp-svg" type="button" title="导出单张多面板出版矢量 SVG">导出合版 SVG</button>' : "") +
+            (hasStudio ? '<button class="btn sm" id="btn-plate-exp-png" type="button" title="导出 600 DPI 期刊投稿位图">600 DPI</button>' : "") +
+            (hasStudio ? '<button class="btn sm" id="btn-plate-exp-pdf" type="button" title="导出矢量 PDF">矢量 PDF</button>' : "") +
             (state.selectedEntities.length ? '<button class="btn sm" id="btn-plate-clear" type="button">清除聚光 (' + state.selectedEntities.length + ")</button>" : "") +
           "</div>" +
         "</div>";
 
-      var letterIdx = 0;
-      function buildGridNode(node) {
-        if (!node) return null;
-        if (node.op === "leaf") {
-          var c = state.crystals[node.figure];
-          if (!c) return null;
-          var letter = String.fromCharCode(65 + (letterIdx++ % 26));
-          return _mountInteractiveSurfacePanel(c, letter, _plateSvgMounts, function () {
-            paper.querySelectorAll(".plate-panel").forEach(function (el) {
-              el.classList.toggle("active-panel", el.getAttribute("data-plate-fig") === state.activeFigId);
-            });
-            refreshPlateFocusBar();
-          });
+      // Interactive Publication Plate Composer Toolbar (P2)
+      if (isPlateEdit && plateCfg) {
+        var usedFigs = {};
+        (plateCfg.rows || []).forEach(function (r) { (r || []).forEach(function (c) { usedFigs[c.figId] = true; }); });
+        var availFigs = state.figureOrder.filter(function (f) { return !usedFigs[f]; });
+
+        var compBar = document.createElement("div");
+        compBar.className = "plate-composer-bar";
+        compBar.innerHTML =
+          '<div class="plate-composer-group">' +
+            '<span class="st-lbl">期刊版心</span>' +
+            '<select class="st-select" id="sel-pl-preset">' +
+              GlossEditorStudio.PLATE_PRESETS.map(function (p) {
+                return '<option value="' + p.id + '"' + (plateCfg.preset === p.id ? " selected" : "") + ">" + escHtml(p.label) + "</option>";
+              }).join("") +
+            "</select>" +
+            '<input class="st-num" id="inp-pl-wmm" type="number" min="60" max="420" step="1" value="' + Number(plateCfg.width_mm || 183) + '" title="整版物理宽度 (mm)" />' +
+            '<span class="st-lbl">mm</span>' +
+          "</div>" +
+          '<div class="plate-composer-group">' +
+            '<span class="st-lbl">标号</span>' +
+            '<select class="st-select" id="sel-pl-lbl">' +
+              '<option value="bold-upper"' + (plateCfg.labelStyle === "bold-upper" ? " selected" : "") + ">A, B, C</option>" +
+              '<option value="paren-lower"' + (plateCfg.labelStyle === "paren-lower" ? " selected" : "") + ">(a), (b), (c)</option>" +
+              '<option value="lower"' + (plateCfg.labelStyle === "lower" ? " selected" : "") + ">a, b, c</option>" +
+              '<option value="none"' + (plateCfg.labelStyle === "none" ? " selected" : "") + ">隐藏</option>" +
+            "</select>" +
+            '<span class="st-lbl">统一字号</span>' +
+            '<select class="st-select" id="sel-pl-unify">' +
+              '<option value="0"' + (!plateCfg.unifyFontPt ? " selected" : "") + ">保持各图</option>" +
+              '<option value="6.5"' + (Number(plateCfg.unifyFontPt) === 6.5 ? " selected" : "") + ">统一 6.5 pt</option>" +
+              '<option value="7"' + (Number(plateCfg.unifyFontPt) === 7 ? " selected" : "") + ">统一 7 pt (Nature)</option>" +
+              '<option value="8"' + (Number(plateCfg.unifyFontPt) === 8 ? " selected" : "") + ">统一 8 pt</option>" +
+            "</select>" +
+            '<span class="st-lbl">间距</span>' +
+            '<input class="st-num" id="inp-pl-gap" type="number" min="0" max="16" step="1" value="' + Number(plateCfg.gap_mm !== undefined ? plateCfg.gap_mm : 4) + '" style="width:44px;" />' +
+            '<span class="st-lbl">mm</span>' +
+          "</div>" +
+          '<div class="plate-composer-group">' +
+            (availFigs.length
+              ? '<select class="st-select" id="sel-pl-add"><option value="">+ 添加子图…</option>' +
+                  availFigs.map(function (fid) { return '<option value="' + escHtml(fid) + '">' + escHtml(getLiveDisplayName(state.crystals[fid])) + "</option>"; }).join("") +
+                "</select>"
+              : "") +
+            '<button class="btn sm" id="btn-pl-add-row" type="button">+ 新行</button>' +
+            '<button class="btn sm" id="btn-pl-reset" type="button">默认排布</button>' +
+          "</div>";
+        paper.appendChild(compBar);
+
+        function commitPlateCfg(nextCfg) {
+          nextCfg.rows = (nextCfg.rows || []).filter(function (r) { return Array.isArray(r) && r.length > 0; });
+          if (!nextCfg.rows.length && state.figureOrder.length) {
+            nextCfg.rows = [[{ figId: state.figureOrder[0], weight: 1 }]];
+          }
+          GlossEditorStudio.savePlateConfig(nextCfg);
+          renderActiveSurface();
         }
-        var box = document.createElement("div");
-        box.className = node.op === "row" ? "plate-grid-row" : "plate-grid-col";
-        (node.children || []).forEach(function (ch) {
-          var childEl = buildGridNode(ch);
-          if (childEl) box.appendChild(childEl);
+        compBar.querySelector("#sel-pl-preset").addEventListener("change", function (ev) {
+          var pid = ev.target.value;
+          var p = GlossEditorStudio.PLATE_PRESETS.find(function (x) { return x.id === pid; });
+          if (p) { plateCfg.preset = p.id; plateCfg.width_mm = p.width_mm; commitPlateCfg(plateCfg); }
         });
-        return box;
+        compBar.querySelector("#inp-pl-wmm").addEventListener("change", function (ev) {
+          plateCfg.width_mm = Math.max(60, Math.min(420, parseFloat(ev.target.value) || 183));
+          commitPlateCfg(plateCfg);
+        });
+        compBar.querySelector("#sel-pl-lbl").addEventListener("change", function (ev) {
+          plateCfg.labelStyle = ev.target.value; commitPlateCfg(plateCfg);
+        });
+        compBar.querySelector("#sel-pl-unify").addEventListener("change", function (ev) {
+          plateCfg.unifyFontPt = parseFloat(ev.target.value) || 0; commitPlateCfg(plateCfg);
+        });
+        compBar.querySelector("#inp-pl-gap").addEventListener("change", function (ev) {
+          plateCfg.gap_mm = Math.max(0, Math.min(16, parseFloat(ev.target.value) || 0)); commitPlateCfg(plateCfg);
+        });
+        var selAdd = compBar.querySelector("#sel-pl-add");
+        if (selAdd) selAdd.addEventListener("change", function (ev) {
+          var fid = ev.target.value;
+          if (!fid) return;
+          if (!plateCfg.rows.length) plateCfg.rows.push([]);
+          plateCfg.rows[plateCfg.rows.length - 1].push({ figId: fid, weight: 1 });
+          commitPlateCfg(plateCfg);
+        });
+        compBar.querySelector("#btn-pl-add-row").addEventListener("click", function () {
+          var lastR = plateCfg.rows[plateCfg.rows.length - 1];
+          if (lastR && lastR.length > 1) {
+            var moved = lastR.pop();
+            plateCfg.rows.push([moved]);
+            commitPlateCfg(plateCfg);
+          } else {
+            showToast("请先保证末尾行有 2 张以上子图，或通过面板「↓」将子图移至新行");
+          }
+        });
+        compBar.querySelector("#btn-pl-reset").addEventListener("click", function () {
+          var act = getActiveCrystal();
+          if (act && act.editDoc) act.editDoc.plateConfig = null;
+          scheduleSaveCanvasEdits(act);
+          renderActiveSurface();
+        });
       }
 
-      var gridRoot = buildGridNode(ast);
-      if (gridRoot) paper.appendChild(gridRoot);
+      var letterIdx = 0;
+      function _fmtBadge(idx) {
+        var L = String.fromCharCode(65 + (idx % 26));
+        var st = plateCfg ? plateCfg.labelStyle : "bold-upper";
+        if (st === "none") return "";
+        if (st === "paren-lower") return "(" + L.toLowerCase() + ")";
+        if (st === "lower") return L.toLowerCase();
+        return L;
+      }
+
+      var useCustomPlateRows = Boolean(hasStudio && plateCfg && (isPlateEdit || (getActiveCrystal() && getActiveCrystal().editDoc && getActiveCrystal().editDoc.plateConfig)));
+      if (useCustomPlateRows && plateCfg) {
+        var colWrap = document.createElement("div");
+        colWrap.className = "plate-grid-col";
+        (plateCfg.rows || []).forEach(function (rowArr, rIdx) {
+          var rowDiv = document.createElement("div");
+          rowDiv.className = "plate-grid-row";
+          rowDiv.style.display = "flex";
+          rowDiv.style.gap = Math.max(4, Math.round(Number(plateCfg.gap_mm || 4) * 3)) + "px";
+          (rowArr || []).forEach(function (cell, cIdx) {
+            var c = state.crystals[cell.figId];
+            if (!c) return;
+            var badge = _fmtBadge(letterIdx++);
+            var pEl = _mountInteractiveSurfacePanel(c, badge, _plateSvgMounts, function () {
+              paper.querySelectorAll(".plate-panel").forEach(function (el) {
+                el.classList.toggle("active-panel", el.getAttribute("data-plate-fig") === state.activeFigId);
+              });
+              refreshPlateFocusBar();
+            });
+            pEl.style.flex = String(Math.max(0.3, Number(cell.weight || 1))) + " 1 0%";
+            pEl.style.minWidth = "0";
+            if (isPlateEdit) {
+              var hdrRight = pEl.querySelector(".plate-panel-hdr > div:last-child");
+              if (hdrRight) {
+                // Hide redundant version chips in Plate Edit mode so A/B/C badge & title never collide with layout controls
+                var vBar = hdrRight.querySelector(".board-view-bar");
+                if (vBar) vBar.style.display = "none";
+                var ctrl = document.createElement("div");
+                ctrl.className = "plate-panel-edit-ctrls";
+                ctrl.innerHTML =
+                  '<button class="btn xs" data-pe="left" title="左移" type="button">←</button>' +
+                  '<button class="btn xs" data-pe="right" title="右移" type="button">→</button>' +
+                  '<button class="btn xs" data-pe="up" title="移到上一行" type="button">↑</button>' +
+                  '<button class="btn xs" data-pe="down" title="移到下一行" type="button">↓</button>' +
+                  '<button class="btn xs" data-pe="w-" title="减小占比" type="button">−</button>' +
+                  '<span class="mono" style="font-size:10px;min-width:24px;text-align:center;">' + Number(cell.weight || 1).toFixed(1) + '×</span>' +
+                  '<button class="btn xs" data-pe="w+" title="增大占比" type="button">+</button>' +
+                  '<button class="btn xs danger" data-pe="rm" title="从组图移出" type="button">×</button>';
+                ctrl.querySelectorAll("[data-pe]").forEach(function (eb) {
+                  eb.addEventListener("click", function (ev) {
+                    ev.stopPropagation();
+                    var act = eb.getAttribute("data-pe");
+                    if (act === "left" && cIdx > 0) { var t = rowArr[cIdx - 1]; rowArr[cIdx - 1] = cell; rowArr[cIdx] = t; }
+                    else if (act === "right" && cIdx < rowArr.length - 1) { var t2 = rowArr[cIdx + 1]; rowArr[cIdx + 1] = cell; rowArr[cIdx] = t2; }
+                    else if (act === "up") {
+                      rowArr.splice(cIdx, 1);
+                      if (rIdx > 0) plateCfg.rows[rIdx - 1].push(cell);
+                      else plateCfg.rows.unshift([cell]);
+                    } else if (act === "down") {
+                      rowArr.splice(cIdx, 1);
+                      if (rIdx + 1 < plateCfg.rows.length) plateCfg.rows[rIdx + 1].push(cell);
+                      else plateCfg.rows.push([cell]);
+                    } else if (act === "w-") { cell.weight = Math.max(0.4, Number(((cell.weight || 1) - 0.2).toFixed(1))); }
+                    else if (act === "w+") { cell.weight = Math.min(3.5, Number(((cell.weight || 1) + 0.2).toFixed(1))); }
+                    else if (act === "rm") { rowArr.splice(cIdx, 1); }
+                    plateCfg.rows = plateCfg.rows.filter(function (r) { return r.length > 0; });
+                    GlossEditorStudio.savePlateConfig(plateCfg);
+                    renderActiveSurface();
+                  });
+                });
+                hdrRight.insertBefore(ctrl, hdrRight.firstChild);
+              }
+            }
+            rowDiv.appendChild(pEl);
+          });
+          if (rowDiv.children.length) colWrap.appendChild(rowDiv);
+        });
+        paper.appendChild(colWrap);
+      } else {
+        function buildGridNode(node) {
+          if (!node) return null;
+          if (node.op === "leaf") {
+            var c = state.crystals[node.figure];
+            if (!c) return null;
+            var letter = String.fromCharCode(65 + (letterIdx++ % 26));
+            return _mountInteractiveSurfacePanel(c, letter, _plateSvgMounts, function () {
+              paper.querySelectorAll(".plate-panel").forEach(function (el) {
+                el.classList.toggle("active-panel", el.getAttribute("data-plate-fig") === state.activeFigId);
+              });
+              refreshPlateFocusBar();
+            });
+          }
+          var box = document.createElement("div");
+          box.className = node.op === "row" ? "plate-grid-row" : "plate-grid-col";
+          (node.children || []).forEach(function (ch) {
+            var childEl = buildGridNode(ch);
+            if (childEl) box.appendChild(childEl);
+          });
+          return box;
+        }
+        var gridRoot = buildGridNode(ast);
+        if (gridRoot) paper.appendChild(gridRoot);
+      }
+
+      // Wire header Plate Composer & Publication Export buttons
+      var bEditPl = paper.querySelector("#btn-plate-edit-toggle");
+      if (bEditPl) bEditPl.addEventListener("click", function () {
+        state.plateEditMode = !state.plateEditMode;
+        renderActiveSurface();
+      });
+      var bExpSvg = paper.querySelector("#btn-plate-exp-svg");
+      if (bExpSvg) bExpSvg.addEventListener("click", function () {
+        var svgOut = GlossEditorStudio.composePlateSvg(plateCfg);
+        if (svgOut) {
+          triggerDownload(new Blob([svgOut], { type: "image/svg+xml;charset=utf-8" }), "figure_plate_" + Number((plateCfg && plateCfg.width_mm) || 183) + "mm.svg");
+          showToast("已导出出版级多图合版矢量 SVG (" + Number((plateCfg && plateCfg.width_mm) || 183) + " mm)");
+        }
+      });
+      var bExpPng = paper.querySelector("#btn-plate-exp-png");
+      if (bExpPng) bExpPng.addEventListener("click", function () {
+        var svgOut = GlossEditorStudio.composePlateSvg(plateCfg);
+        if (svgOut) GlossEditorStudio.exportSvgStringAsPng(svgOut, "figure_plate_600dpi.png", 600, false);
+      });
+      var bExpPdf = paper.querySelector("#btn-plate-exp-pdf");
+      if (bExpPdf) bExpPdf.addEventListener("click", function () {
+        var svgOut = GlossEditorStudio.composePlateSvg(plateCfg);
+        if (svgOut) GlossEditorStudio.exportSvgStringAsPdf(svgOut, "figure_plate.pdf");
+      });
 
       // If the living spec defines CutoffGate selections, surface <= 2 compact controls directly in Plate mode
       var specSels = (spec && spec.selections) || {};

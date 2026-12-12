@@ -165,7 +165,11 @@ def read_workspace(bundle_or_path: GlossBundle | str | Path, work_dir: str | Pat
         "agent_inbox": inbox_doc.get("requests") or [],
         "comments": comments_doc.get("items") or [],
         "revisions": revisions,
-        "canvas_edits": canvas_edits_doc.get("edit_doc") if isinstance(canvas_edits_doc, dict) else None,
+        "canvas_edits": (
+            canvas_edits_doc.get("edit_doc")
+            if isinstance(canvas_edits_doc, dict) and isinstance(canvas_edits_doc.get("edit_doc"), dict)
+            else (canvas_edits_doc if isinstance(canvas_edits_doc, dict) and canvas_edits_doc else None)
+        ),
         "artifacts": artifacts_doc.get("items") or [],
         "latest_feedback": latest_fb,
         "convergence": conv_doc,
@@ -1229,7 +1233,7 @@ def save_canvas_edits(
         }
 
     init_workspace(b, work_dir=wdir)
-    clean_doc = {
+    clean_doc: dict[str, Any] = {
         "activeViewId": str(edit_doc.get("activeViewId") or "__original__"),
         "textOffsets": dict(edit_doc.get("textOffsets") or {}),
         "textOverrides": dict(edit_doc.get("textOverrides") or {}),
@@ -1237,6 +1241,17 @@ def save_canvas_edits(
         "translations": dict(edit_doc.get("translations") or {}),
         "translationActive": bool(edit_doc.get("translationActive", False)),
         "callouts": list(edit_doc.get("callouts") or []),
+        "physicalSize": dict(edit_doc.get("physicalSize") or {}),
+        "globalTypography": dict(edit_doc.get("globalTypography") or {}),
+        "paletteOverrides": dict(edit_doc.get("paletteOverrides") or {}),
+        "chrome": dict(edit_doc.get("chrome") or {}),
+        "marks": dict(edit_doc.get("marks") or {}),
+        "legend": dict(edit_doc.get("legend") or {}),
+        "brackets": list(edit_doc.get("brackets") or []),
+        "shapes": list(edit_doc.get("shapes") or []),
+        "freeTexts": list(edit_doc.get("freeTexts") or []),
+        "insets": list(edit_doc.get("insets") or []),
+        "plateConfig": dict(edit_doc["plateConfig"]) if isinstance(edit_doc.get("plateConfig"), dict) else None,
     }
     payload = {
         "format": "gloss-canvas-edits",

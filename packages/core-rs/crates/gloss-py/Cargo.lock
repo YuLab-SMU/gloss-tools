@@ -64,7 +64,7 @@ dependencies = [
 
 [[package]]
 name = "gloss-core"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "miniz_oxide",
  "roxmltree",
@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "gloss-py"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "gloss-core",
  "pyo3",

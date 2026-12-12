@@ -12,6 +12,8 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -25,6 +27,7 @@ from .audit import audit_bundle
 from .bundle import load_bundle
 from .comments import add_comment, delete_comment, import_comments, list_comments, reply_comment, set_comment_status
 from .figure_diff import diff_figures
+from .fidelity_gate import verify_view
 from .living_grammar import load_active_living_spec
 from .living_unit import (
     _build_single_figure_entry,
@@ -37,7 +40,7 @@ from .perceptual_gate import audit_perceptual
 from .project_graph import build_project_index
 from .query import query_bundle
 from .semantic_graph import build_semantic_graph, export_compact_canvas_graph, read_semantic_graph
-from .view_compiler import compile_view
+from .view_compiler import compile_view, promote_canvas_edits
 from .workspace import (
     accrete_context,
     add_evidence,
@@ -83,6 +86,52 @@ def load_webapp_dir() -> Path | None:
     for cand in candidates:
         if (cand / "index.html").is_file():
             return cand
+    return None
+
+
+def _convert_svg_to_pdf_bytes(svg_txt: str) -> bytes | None:
+    """Convert SVG markup to vector PDF via locally installed rsvg-convert / inkscape / cairosvg if available."""
+    rsvg = shutil.which("rsvg-convert")
+    if rsvg:
+        try:
+            proc = subprocess.run(
+                [rsvg, "-f", "pdf"],
+                input=svg_txt.encode("utf-8"),
+                capture_output=True,
+                timeout=20,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.startswith(b"%PDF"):
+                return proc.stdout
+        except Exception:
+            pass
+    ink = shutil.which("inkscape")
+    if ink:
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                in_svg = Path(td) / "fig.svg"
+                out_pdf = Path(td) / "fig.pdf"
+                in_svg.write_text(svg_txt, encoding="utf-8")
+                proc = subprocess.run(
+                    [ink, str(in_svg), "--export-type=pdf", f"--export-filename={out_pdf}"],
+                    capture_output=True,
+                    timeout=30,
+                    check=False,
+                )
+                if proc.returncode == 0 and out_pdf.is_file():
+                    raw = out_pdf.read_bytes()
+                    if raw.startswith(b"%PDF"):
+                        return raw
+        except Exception:
+            pass
+    try:
+        import cairosvg  # type: ignore
+
+        raw = cairosvg.svg2pdf(bytestring=svg_txt.encode("utf-8"))
+        if isinstance(raw, bytes) and raw.startswith(b"%PDF"):
+            return raw
+    except Exception:
+        pass
     return None
 
 
@@ -1133,6 +1182,52 @@ def create_workbench_server(
                 if res.get("ok") and res.get("output_svg"):
                     res["svg"] = Path(res["output_svg"]).read_text(encoding="utf-8")
                 self._send_json(200 if res.get("ok") else 400, res)
+                return
+
+            if path == "/api/promote-canvas-edits":
+                vid_raw = re.sub(r"[^A-Za-z0-9._-]+", "-", str(body.get("view_id") or "studio-custom")).strip("-") or "studio-custom"
+                if body.get("operations"):
+                    res = compile_view(bp, view_id=vid_raw, operations=body.get("operations") or [])
+                else:
+                    res = promote_canvas_edits(bp, edit_doc=body.get("edit_doc"), view_id=vid_raw)
+                if res.get("ok") and res.get("output_svg"):
+                    res["svg"] = Path(res["output_svg"]).read_text(encoding="utf-8")
+                self._send_json(200 if res.get("ok") else 400, res)
+                return
+
+            if path == "/api/verify-canvas-svg":
+                svg_txt = str(body.get("derived_svg") or "")
+                if not svg_txt.strip():
+                    self._send_json(400, {"ok": False, "error": "Missing derived_svg"})
+                    return
+                with tempfile.NamedTemporaryFile("w", suffix=".svg", encoding="utf-8", delete=False) as tf:
+                    tf.write(svg_txt)
+                    tmp_p = Path(tf.name)
+                try:
+                    res = verify_view(bp, tmp_p, allow_label_move=True)
+                finally:
+                    tmp_p.unlink(missing_ok=True)
+                self._send_json(200, res)
+                return
+
+            if path == "/api/export-figure":
+                svg_txt = str(body.get("svg") or "")
+                fmt = str(body.get("format") or "pdf").lower()
+                fname = re.sub(r"[^A-Za-z0-9._-]+", "_", str(body.get("filename") or f"figure.{fmt}"))
+                if not svg_txt.strip():
+                    self._send_json(400, {"ok": False, "error": "Missing svg"})
+                    return
+                if fmt == "pdf":
+                    pdf_bytes = _convert_svg_to_pdf_bytes(svg_txt)
+                    if pdf_bytes:
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/pdf")
+                        self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                        self.send_header("Content-Length", str(len(pdf_bytes)))
+                        self.end_headers()
+                        self.wfile.write(pdf_bytes)
+                        return
+                self._send_json(200, {"ok": False, "fallback": "browser_print", "message": "No local SVG->PDF binary (rsvg-convert/inkscape/cairosvg) found."})
                 return
 
             if path == "/api/accrete":

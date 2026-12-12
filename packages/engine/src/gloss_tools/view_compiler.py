@@ -43,7 +43,163 @@ PALETTES: dict[str, list[str]] = {
     "cividis": ["#00204C", "#31446B", "#666970", "#958F78", "#CBB967", "#FFE945"],
     "magma": ["#000004", "#3B0F70", "#8C2981", "#DE4968", "#FE9F6D", "#FCFDBF"],
     "puor-safe": ["#2D004B", "#542788", "#998EC3", "#F7F7F7", "#FDB863", "#E08214", "#B35806"],
+    "rdbu-safe": ["#2166AC", "#67A9CF", "#D1E5F0", "#F7F7F7", "#FDDBC7", "#EF8A62", "#B2182B"],
+    "blues": ["#F7FBFF", "#C6DBEF", "#6BAED6", "#2171B5", "#08306B"],
+    "reds": ["#FFF5F0", "#FCBBA1", "#FB6A4A", "#CB181D", "#67000D"],
 }
+
+_RICH_TOK_RE = re.compile(r"(\*\*([^*]+)\*\*|\*([^*]+)\*|\^([^^]+)\^|_([^_\s][^_]*)_)")
+
+
+def _has_rich_markup(text: str) -> bool:
+    return ("\n" in text) or bool(_RICH_TOK_RE.search(text))
+
+
+def _set_rich_svg_text(el: ET.Element, raw_text: str, *, x_attr: str | None = None) -> None:
+    """Render scientific rich text (*italic*, **bold**, ^sup^, _sub_, multiline) as standard SVG <tspan>."""
+    s = str(raw_text or "")
+    for ch in list(el):
+        el.remove(ch)
+    if not _has_rich_markup(s):
+        el.text = s
+        return
+    el.text = None
+    x_str = x_attr if x_attr is not None else str(el.attrib.get("x") or "0")
+    lines = s.splitlines() or [""]
+    for l_idx, line in enumerate(lines):
+        tokens: list[tuple[str, str]] = []
+        last = 0
+        for m in _RICH_TOK_RE.finditer(line):
+            if m.start() > last:
+                tokens.append(("plain", line[last : m.start()]))
+            if m.group(2) is not None:
+                tokens.append(("bold", m.group(2)))
+            elif m.group(3) is not None:
+                tokens.append(("italic", m.group(3)))
+            elif m.group(4) is not None:
+                tokens.append(("sup", m.group(4)))
+            elif m.group(5) is not None:
+                tokens.append(("sub", m.group(5)))
+            last = m.end()
+        if last < len(line):
+            tokens.append(("plain", line[last:]))
+        if not tokens:
+            tokens = [("plain", "")]
+        pending_reset = 0.0
+        for t_idx, (tkind, tval) in enumerate(tokens):
+            attrs: dict[str, str] = {}
+            if t_idx == 0:
+                attrs["x"] = x_str
+                if l_idx > 0:
+                    attrs["dy"] = "1.24em"
+            if tkind == "bold":
+                if pending_reset != 0.0:
+                    attrs["dy"] = f"{pending_reset:.2f}em"
+                    pending_reset = 0.0
+                attrs["font-weight"] = "700"
+            elif tkind == "italic":
+                if pending_reset != 0.0:
+                    attrs["dy"] = f"{pending_reset:.2f}em"
+                    pending_reset = 0.0
+                attrs["font-style"] = "italic"
+            elif tkind == "sup":
+                attrs["font-size"] = "0.72em"
+                attrs["dy"] = f"{pending_reset - 0.36:.2f}em"
+                pending_reset = 0.36
+            elif tkind == "sub":
+                attrs["font-size"] = "0.72em"
+                attrs["dy"] = f"{pending_reset + 0.26:.2f}em"
+                pending_reset = -0.26
+            else:
+                if pending_reset != 0.0:
+                    attrs["dy"] = f"{pending_reset:.2f}em"
+                    pending_reset = 0.0
+            sp = ET.SubElement(el, f"{{{SVG_NS}}}tspan", attrs)
+            sp.text = tval
+        if pending_reset != 0.0 and l_idx < len(lines) - 1:
+            rst = ET.SubElement(el, f"{{{SVG_NS}}}tspan", {"dy": f"{pending_reset:.2f}em"})
+            rst.text = ""
+
+
+def _ensure_arrow_marker(svg_root: ET.Element, color: str = "#131822", side: str = "end") -> str:
+    defs = svg_root.find(f"{{{SVG_NS}}}defs")
+    if defs is None:
+        defs = ET.Element(f"{{{SVG_NS}}}defs")
+        svg_root.insert(0, defs)
+    safe = re.sub(r"[^A-Za-z0-9]", "", color or "131822")
+    mid = f"gloss-arr-{side}-{safe}"
+    for child in defs:
+        if child.attrib.get("id") == mid:
+            return f"url(#{mid})"
+    mk = ET.SubElement(
+        defs,
+        f"{{{SVG_NS}}}marker",
+        {
+            "id": mid,
+            "viewBox": "0 0 10 10",
+            "refX": "1.5" if side == "start" else "8.5",
+            "refY": "5",
+            "markerWidth": "6.5",
+            "markerHeight": "6.5",
+            "orient": "auto",
+        },
+    )
+    ET.SubElement(
+        mk,
+        f"{{{SVG_NS}}}path",
+        {"d": "M 9 1.5 L 1 5 L 9 8.5 z" if side == "start" else "M 1 1.5 L 9 5 L 1 8.5 z", "fill": color or "#131822"},
+    )
+    return f"url(#{mid})"
+
+
+def _resolve_semantic_text_element(sg: SemanticSceneGraph, op: dict[str, Any]) -> str:
+    """Resolve a text element by exact element_id first, then stably by (semantic_role, label_text/orig_text/entity) for v2 replay."""
+    eid = str(op.get("element_id") or "")
+    target_role = str(op.get("semantic_role") or "").strip()
+    target_txt = str(op.get("label_text") or op.get("orig_text") or "").strip()
+    target_ent = str(op.get("entity") or "").strip()
+
+    if eid and eid in sg.el_by_id:
+        # On v2 replay, guard against stale element_id accidentally pointing to a totally different text!
+        el_c = sg.el_by_id[eid]
+        if local_tag(el_c) == "text":
+            cur_txt = "".join(el_c.itertext()).strip()
+            lid_c = str(sg.el_meta_by_id.get(eid, {}).get("leaf_id") or "")
+            role_c = str(sg.leaf_by_id.get(lid_c, {}).get("semantic_role") or "")
+            if (not target_txt or cur_txt == target_txt) and (not target_role or role_c == target_role):
+                return eid
+
+    # Semantic fallback: match (semantic_role, label_text) first, then label_text/entity
+    if target_txt or target_ent:
+        for cand_id, cand_el in sg.el_by_id.items():
+            if local_tag(cand_el) != "text":
+                continue
+            lid = str(sg.el_meta_by_id.get(cand_id, {}).get("leaf_id") or "")
+            role = str(sg.leaf_by_id.get(lid, {}).get("semantic_role") or "")
+            if target_role and role != target_role:
+                continue
+            ct = "".join(cand_el.itertext()).strip()
+            if (target_txt and ct == target_txt) or (target_ent and ct == target_ent):
+                return cand_id
+        for cand_id, cand_el in sg.el_by_id.items():
+            if local_tag(cand_el) != "text":
+                continue
+            ct = "".join(cand_el.itertext()).strip()
+            if (target_txt and ct == target_txt) or (target_ent and ct == target_ent):
+                return cand_id
+
+    # Singleton role fallback (e.g. plot_title) when replaying edits across versions
+    if target_role in ("plot_title", "plot_subtitle", "plot_caption"):
+        role_cands = [
+            cid
+            for cid, cel in sg.el_by_id.items()
+            if local_tag(cel) == "text"
+            and str(sg.leaf_by_id.get(str(sg.el_meta_by_id.get(cid, {}).get("leaf_id") or ""), {}).get("semantic_role") or "") == target_role
+        ]
+        if len(role_cands) == 1:
+            return role_cands[0]
+
+    return eid if eid in sg.el_by_id else ""
 
 
 def _normalize_aes_channel(aes_name: str | None) -> str:
@@ -829,6 +985,7 @@ def compile_view(
             fs_abs = op.get("font_size")
             fs_scale = op.get("font_size_scale")
             phys_map: dict[str, float] = op.get("target_physical_pt") or {}
+            role_styles: dict[str, dict[str, Any]] = op.get("role_styles") or {}
             rot_deg = op.get("rotation")
             tabular_nums = bool(op.get("tabular_nums", False))
             italic_roles = {str(r).strip().lower() for r in (op.get("italicize_entities_by_role") or []) if str(r).strip()}
@@ -899,6 +1056,29 @@ def compile_view(
                     el.attrib["transform"] = f"translate({float(ax):.2f},{float(ay):.2f}) rotate({float(rot_deg):.1f})"
                     if float(rot_deg) < 0:
                         set_style_prop(el, "text-anchor", "end")
+                r_ov = role_styles.get(role)
+                if isinstance(r_ov, dict) and r_ov:
+                    if r_ov.get("fontSize") is not None:
+                        set_style_prop(el, "font-size", f"{float(r_ov['fontSize']):.2f}px")
+                        el.attrib.pop("textLength", None)
+                        el.attrib.pop("lengthAdjust", None)
+                    if r_ov.get("fontWeight"):
+                        set_style_prop(el, "font-weight", str(r_ov["fontWeight"]))
+                    if r_ov.get("fontStyle"):
+                        set_style_prop(el, "font-style", str(r_ov["fontStyle"]))
+                    if r_ov.get("fontFamily"):
+                        set_style_prop(el, "font-family", str(r_ov["fontFamily"]))
+                    if r_ov.get("fill"):
+                        set_style_prop(el, "fill", str(r_ov["fill"]))
+                    if r_ov.get("rotation") is not None and abs(float(r_ov["rotation"])) > 0.1:
+                        rdeg = float(r_ov["rotation"])
+                        em_r = sg.el_meta_by_id.get(eid, {})
+                        ax_r = em_r.get("anchor_x") if em_r.get("anchor_x") is not None else parse_svg_num(el.attrib.get("x"))
+                        ay_r = em_r.get("anchor_y") if em_r.get("anchor_y") is not None else parse_svg_num(el.attrib.get("y"))
+                        prev_tf = el.attrib.get("transform", "").strip()
+                        el.attrib["transform"] = f"rotate({rdeg:.1f},{float(ax_r):.2f},{float(ay_r):.2f}) {prev_tf}".strip()
+                        if role == "axis_tick" and rdeg < -5:
+                            set_style_prop(el, "text-anchor", "end")
                 n_changed += 1
             applied_log.append({"op": kind, "n_changed": n_changed, "n_italicized": n_italicized})
 
@@ -907,6 +1087,7 @@ def compile_view(
             grid_op = op.get("grid_opacity")
             panel_bg_fill = op.get("panel_bg_fill")
             minor_grid = str(op.get("minor_grid") or "keep").lower()
+            major_grid = str(op.get("major_grid") or "keep").lower()
             frame_mode = str(op.get("frame_mode") or "keep").lower()
             axis_color = op.get("axis_color")
             tick_color = op.get("tick_color")
@@ -924,9 +1105,10 @@ def compile_view(
                 role = str(lf.get("semantic_role") or "")
                 slot_name = str(lf.get("layout_slot") or lf.get("grob_path") or "").lower()
                 if role in ("panel_bg", "panel_background") and panel_bg_fill:
+                    eff_bg = "none" if str(panel_bg_fill).lower() == "transparent" else str(panel_bg_fill)
                     for el in sg.els_by_leaf.get(lid, []):
                         if local_tag(el) == "rect":
-                            set_style_prop(el, "fill", str(panel_bg_fill))
+                            set_style_prop(el, "fill", eff_bg)
                             n_bg_cleaned += 1
                 elif role == "panel_frame":
                     for el in sg.els_by_leaf.get(lid, []):
@@ -976,7 +1158,13 @@ def compile_view(
                     gnode = sg.g_by_leaf.get(lid)
                     els_g = sg.els_by_leaf.get(lid, [])
                     is_minor_leaf = "minor" in slot_name
-                    if minor_grid == "hide" and is_minor_leaf:
+                    if major_grid == "hide":
+                        if gnode is not None:
+                            gnode.attrib["opacity"] = "0.00"
+                        for el in els_g:
+                            set_style_prop(el, "stroke-opacity", "0")
+                            n_minor_hidden += 1
+                    elif minor_grid == "hide" and is_minor_leaf:
                         if gnode is not None:
                             gnode.attrib["opacity"] = "0.00"
                         for el in els_g:
@@ -1189,10 +1377,12 @@ def compile_view(
                         and float(dom_rng[0]) < 0 < float(dom_rng[1])
                     )
                     is_pval_log = str(sc.get("trans") or "").startswith("log") or "p.adj" in str(sc.get("field") or "").lower()
+                    want_rev = bool(op["reverse"]) if "reverse" in op and op["reverse"] is not None else is_pval_log
                     if pal_name == "okabe-ito":
-                        eff_ramp = PALETTES["puor-safe"] if is_diverging else list(reversed(PALETTES["cividis"])) if is_pval_log else PALETTES["cividis"]
+                        base_r = PALETTES["puor-safe"] if is_diverging else PALETTES["cividis"]
+                        eff_ramp = list(reversed(base_r)) if want_rev else list(base_r)
                     else:
-                        eff_ramp = list(reversed(pal_colors)) if is_pval_log else pal_colors
+                        eff_ramp = list(reversed(pal_colors)) if want_rev else list(pal_colors)
 
                     # Build original color stop curve for accurate t in [0,1] projection
                     orig_stops: list[tuple[float, tuple[int, int, int]]] = []
@@ -1359,21 +1549,20 @@ def compile_view(
             applied_log.append({"op": kind, "n_wrapped": n_wrapped})
 
         elif kind == "translate_label":
-            eid = str(op.get("element_id") or "")
+            raw_eid = str(op.get("element_id") or "")
             dx = float(op.get("dx", 0.0))
             dy = float(op.get("dy", 0.0))
-            if not eid and op.get("label_text"):
-                target_t = str(op["label_text"]).strip()
-                for cand_id, cand_el in sg.el_by_id.items():
-                    if local_tag(cand_el) == "text" and "".join(cand_el.itertext()).strip() == target_t:
-                        eid = cand_id
-                        break
-            if eid not in sg.el_by_id:
+            has_sem_sel = bool(op.get("label_text") or op.get("semantic_role") or op.get("entity"))
+            eid = _resolve_semantic_text_element(sg, op)
+            if not eid:
+                if has_sem_sel:
+                    warnings.append({"code": "UNMATCHED_SEMANTIC_TEXT_REPLAY", "op": kind, "label_text": op.get("label_text"), "semantic_role": op.get("semantic_role")})
+                    continue
                 return {
                     "ok": False,
                     "gate_status": "FAIL",
                     "error_code": "UNKNOWN_ELEMENT_ID",
-                    "summary": f"translate_label could not find element '{eid}'.",
+                    "summary": f"translate_label could not find element '{raw_eid}'.",
                     "retry_guidance": "Call gloss_inspect or check scene/texts.json for valid data_label element_ids.",
                 }
             em = sg.el_meta_by_id.get(eid, {})
@@ -1439,12 +1628,16 @@ def compile_view(
                 else:
                     dy = (sg.height_pt - 8.0) - gb[3]
 
+            hide_guide = bool(op.get("hidden", False))
             for lid in target_lids:
                 gnode = sg.g_by_leaf.get(str(lid))
                 if gnode is not None:
-                    prev = gnode.attrib.get("transform", "").strip()
-                    gnode.attrib["transform"] = f"translate({dx:.2f},{dy:.2f}) {prev}".strip()
-            applied_log.append({"op": kind, "n_leaves": len(target_lids), "dx": round(dx, 2), "dy": round(dy, 2)})
+                    if hide_guide:
+                        set_style_prop(gnode, "display", "none")
+                    elif abs(dx) > 1e-4 or abs(dy) > 1e-4:
+                        prev = gnode.attrib.get("transform", "").strip()
+                        gnode.attrib["transform"] = f"translate({dx:.2f},{dy:.2f}) {prev}".strip()
+            applied_log.append({"op": kind, "n_leaves": len(target_lids), "dx": round(dx, 2), "dy": round(dy, 2), "hidden": hide_guide})
 
         elif kind in ("spotlight_entities", "spotlight_groups"):
             bg_mode = str(op.get("background_mode") or "desaturate").lower()
@@ -1912,30 +2105,52 @@ def compile_view(
                 placed_boxes.append((cand_b[0], ty - 8.0, cand_b[2], ty + 2.0))
 
                 cg = ET.SubElement(overlay_group, f"{{{SVG_NS}}}g", {"data-gloss-callout": "true"})
-                ET.SubElement(
-                    cg,
-                    f"{{{SVG_NS}}}circle",
-                    {"cx": f"{ax:.2f}", "cy": f"{ay:.2f}", "r": "4.60", "fill": "none", "stroke": "#D55E00", "stroke-width": "1.20"},
-                )
-                ET.SubElement(
-                    cg,
-                    f"{{{SVG_NS}}}line",
-                    {"x1": f"{ax:.2f}", "y1": f"{ay:.2f}", "x2": f"{tx:.2f}", "y2": f"{ty - 2.0:.2f}", "stroke": "#444444", "stroke-width": "0.75"},
-                )
+                co_col = str(op.get("color") or "#131822")
+                co_fs = float(op.get("font_size") or 8.0)
+                co_ls = str(op.get("line_style") or "straight").lower()
+                co_ah = str(op.get("arrow_head") or ("dot" if kind == "add_callout" else "ring")).lower()
+
+                if co_ah == "ring":
+                    ET.SubElement(
+                        cg,
+                        f"{{{SVG_NS}}}circle",
+                        {"cx": f"{ax:.2f}", "cy": f"{ay:.2f}", "r": "4.60", "fill": "none", "stroke": "#D55E00", "stroke-width": "1.20"},
+                    )
+                elif co_ah == "dot":
+                    ET.SubElement(
+                        cg,
+                        f"{{{SVG_NS}}}circle",
+                        {"cx": f"{ax:.2f}", "cy": f"{ay:.2f}", "r": "2.20", "fill": co_col},
+                    )
+
+                if co_ls == "elbow":
+                    mid_x = ax + (tx - ax) * 0.55
+                    p_d = f"M {tx:.2f} {ty - 2.0:.2f} L {mid_x:.2f} {ty - 2.0:.2f} L {ax:.2f} {ay:.2f}"
+                elif co_ls == "curved":
+                    qx, qy = 0.5 * (ax + tx), min(ay, ty) - max(10.0, abs(tx - ax) * 0.18)
+                    p_d = f"M {tx:.2f} {ty - 2.0:.2f} Q {qx:.2f} {qy:.2f} {ax:.2f} {ay:.2f}"
+                else:
+                    p_d = f"M {tx:.2f} {ty - 2.0:.2f} L {ax:.2f} {ay:.2f}"
+
+                p_attrs = {"d": p_d, "fill": "none", "stroke": co_col if kind == "add_callout" else "#444444", "stroke-width": "0.85"}
+                if co_ah == "arrow":
+                    p_attrs["marker-end"] = _ensure_arrow_marker(sg.root, co_col, "end")
+                ET.SubElement(cg, f"{{{SVG_NS}}}path", p_attrs)
+
                 t_node = ET.SubElement(
                     cg,
                     f"{{{SVG_NS}}}text",
                     {
                         "x": f"{tx:.2f}",
                         "y": f"{ty - 3.0:.2f}",
-                        "fill": "#111111",
+                        "fill": co_col if kind == "add_callout" else "#111111",
                         "font-family": "Arial, Helvetica, sans-serif",
-                        "font-size": "8.0",
+                        "font-size": f"{co_fs:.1f}",
                         "font-weight": "bold",
                         "text-anchor": "end" if tx < ax else "start",
                     },
                 )
-                t_node.text = lbl_txt
+                _set_rich_svg_text(t_node, lbl_txt, x_attr=f"{tx:.2f}")
 
             applied_log.append({"op": kind, "n_annotated": len(anchors_list), "entities": [a["entity"] for a in anchors_list]})
 
@@ -1943,8 +2158,17 @@ def compile_view(
             pid = str(op.get("panel_id", "P1"))
             pan = sg.panel_by_id.get(pid)
             dbox = op.get("data_box")  # [xmin, ymin, xmax, ymax] in rendered data space
+            src_box_pt = op.get("src_box_pt")
+            dst_box_pt = op.get("dst_box_pt")
             zoom = float(op.get("zoom", 2.2))
-            if pan and dbox and len(dbox) == 4:
+
+            sx0 = sy0 = sw = sh = ix0 = iy0 = iw = ih = None
+            if src_box_pt and len(src_box_pt) == 4 and dst_box_pt and len(dst_box_pt) == 4:
+                sx0, sy0 = min(float(src_box_pt[0]), float(src_box_pt[2])), min(float(src_box_pt[1]), float(src_box_pt[3]))
+                sw, sh = max(6.0, abs(float(src_box_pt[2]) - float(src_box_pt[0]))), max(6.0, abs(float(src_box_pt[3]) - float(src_box_pt[1])))
+                ix0, iy0 = min(float(dst_box_pt[0]), float(dst_box_pt[2])), min(float(dst_box_pt[1]), float(dst_box_pt[3]))
+                iw, ih = max(24.0, abs(float(dst_box_pt[2]) - float(dst_box_pt[0]))), max(24.0, abs(float(dst_box_pt[3]) - float(dst_box_pt[1])))
+            elif pan and dbox and len(dbox) == 4:
                 p_lo = panel_rendered_to_px(pan, float(dbox[0]), float(dbox[1]))
                 p_hi = panel_rendered_to_px(pan, float(dbox[2]), float(dbox[3]))
                 pbb = [float(v) for v in pan["bbox_pt"]]
@@ -1952,52 +2176,248 @@ def compile_view(
                     sx0, sx1 = min(p_lo[0], p_hi[0]), max(p_lo[0], p_hi[0])
                     sy0, sy1 = min(p_lo[1], p_hi[1]), max(p_lo[1], p_hi[1])
                     sw, sh = max(sx1 - sx0, 8.0), max(sy1 - sy0, 8.0)
-                    iw, ih = min(sw * zoom, 0.42 * (pbb[2] - pbb[0])), min(sh * zoom, 0.42 * (pbb[3] - pbb[1]))
+                    z_iso = max(1.2, min(zoom, (0.42 * (pbb[2] - pbb[0])) / sw, (0.42 * (pbb[3] - pbb[1])) / sh))
+                    iw, ih = sw * z_iso, sh * z_iso
                     dock = str(op.get("dock", "top-right"))
                     ix0 = pbb[2] - iw - 8.0 if "right" in dock else pbb[0] + 8.0
                     iy0 = pbb[1] + 8.0 if "top" in dock else pbb[3] - ih - 8.0
 
-                    ig = ET.SubElement(overlay_group, f"{{{SVG_NS}}}g", {"data-gloss-inset": "true"})
-                    # Source window dashed rectangle
-                    ET.SubElement(
-                        ig,
-                        f"{{{SVG_NS}}}rect",
-                        {"x": f"{sx0:.2f}", "y": f"{sy0:.2f}", "width": f"{sw:.2f}", "height": f"{sh:.2f}",
-                         "fill": "none", "stroke": "#555555", "stroke-width": "0.7", "stroke-dasharray": "3,2"},
-                    )
-                    # Connector line
+            if sx0 is not None and sy0 is not None and sw is not None and sh is not None and ix0 is not None and iy0 is not None and iw is not None and ih is not None:
+                bcol = str(op.get("border_color") or "#334155")
+                ig = ET.SubElement(overlay_group, f"{{{SVG_NS}}}g", {"data-gloss-inset": "true"})
+                ET.SubElement(
+                    ig,
+                    f"{{{SVG_NS}}}rect",
+                    {"x": f"{sx0:.2f}", "y": f"{sy0:.2f}", "width": f"{sw:.2f}", "height": f"{sh:.2f}",
+                     "fill": "none", "stroke": bcol, "stroke-width": "0.75", "stroke-dasharray": "3,2"},
+                )
+                if op.get("show_connectors", True):
+                    cx1 = (sx0 + sw) if ix0 > sx0 + sw else (sx0 if ix0 + iw < sx0 else sx0 + 0.5 * sw)
+                    cx2 = ix0 if ix0 > sx0 + sw else ((ix0 + iw) if ix0 + iw < sx0 else ix0 + 0.5 * iw)
                     ET.SubElement(
                         ig,
                         f"{{{SVG_NS}}}line",
-                        {"x1": f"{sx1:.2f}", "y1": f"{sy0:.2f}", "x2": f"{ix0:.2f}", "y2": f"{iy0 + ih:.2f}",
-                         "stroke": "#777777", "stroke-width": "0.6", "stroke-dasharray": "2,2"},
+                        {"x1": f"{cx1:.2f}", "y1": f"{sy0:.2f}", "x2": f"{cx2:.2f}", "y2": f"{iy0 + ih:.2f}",
+                         "stroke": bcol, "stroke-width": "0.65", "stroke-dasharray": "2,2", "opacity": "0.75"},
                     )
-                    # Inset background frame
-                    ET.SubElement(
-                        ig,
-                        f"{{{SVG_NS}}}rect",
-                        {"x": f"{ix0:.2f}", "y": f"{iy0:.2f}", "width": f"{iw:.2f}", "height": f"{ih:.2f}",
-                         "fill": "#FFFFFF", "stroke": "#333333", "stroke-width": "0.85"},
-                    )
-                    # Clone circle marks inside source window into inset box
-                    for lid, lin in sg.lineage_by_leaf.items():
-                        if lin.get("panel_id") != pid or lin.get("layer_id") is None:
-                            continue
-                        if sg.leaf_by_id.get(lid, {}).get("semantic_role") != "data_mark":
-                            continue
-                        for el in sg.els_by_leaf.get(lid, []):
-                            if local_tag(el) == "circle":
-                                cx_m = parse_svg_num(el.attrib.get("cx"))
-                                cy_m = parse_svg_num(el.attrib.get("cy"))
-                                if sx0 <= cx_m <= sx1 and sy0 <= cy_m <= sy1:
-                                    nx = ix0 + (cx_m - sx0) / sw * iw
-                                    ny = iy0 + (cy_m - sy0) / sh * ih
-                                    cloned = copy.deepcopy(el)
-                                    cloned.attrib.pop("data-gloss-el", None)
-                                    cloned.attrib["cx"] = f"{nx:.2f}"
-                                    cloned.attrib["cy"] = f"{ny:.2f}"
-                                    ig.append(cloned)
-                    applied_log.append({"op": kind, "panel_id": pid, "inset_bbox_pt": [round(ix0, 1), round(iy0, 1), round(ix0 + iw, 1), round(iy0 + ih, 1)]})
+                ET.SubElement(
+                    ig,
+                    f"{{{SVG_NS}}}rect",
+                    {"x": f"{ix0:.2f}", "y": f"{iy0:.2f}", "width": f"{iw:.2f}", "height": f"{ih:.2f}",
+                     "fill": "#FFFFFF", "stroke": bcol, "stroke-width": "0.90"},
+                )
+                defs = sg.root.find(f"{{{SVG_NS}}}defs")
+                if defs is None:
+                    defs = ET.Element(f"{{{SVG_NS}}}defs")
+                    sg.root.insert(0, defs)
+                clip_id = f"gloss-inset-clip-{len(applied_log)}"
+                cp = ET.SubElement(defs, f"{{{SVG_NS}}}clipPath", {"id": clip_id})
+                ET.SubElement(cp, f"{{{SVG_NS}}}rect", {"x": f"{ix0 + 0.5:.2f}", "y": f"{iy0 + 0.5:.2f}", "width": f"{max(1.0, iw - 1.0):.2f}", "height": f"{max(1.0, ih - 1.0):.2f}"})
+                cwrap = ET.SubElement(ig, f"{{{SVG_NS}}}g", {"clip-path": f"url(#{clip_id})"})
+                iso_scale = min(iw / sw, ih / sh)
+                src_cx, src_cy = sx0 + 0.5 * sw, sy0 + 0.5 * sh
+                dst_cx, dst_cy = ix0 + 0.5 * iw, iy0 + 0.5 * ih
+                tfg = ET.SubElement(
+                    cwrap,
+                    f"{{{SVG_NS}}}g",
+                    {"transform": f"translate({dst_cx:.2f},{dst_cy:.2f}) scale({iso_scale:.4f}) translate({-src_cx:.2f},{-src_cy:.2f})"},
+                )
+                for lid, lf in sg.leaf_by_id.items():
+                    if lf.get("semantic_role") not in ("data_mark", "panel_grid"):
+                        continue
+                    gnode = sg.g_by_leaf.get(lid)
+                    if gnode is None:
+                        continue
+                    cloned_g = copy.deepcopy(gnode)
+                    cloned_g.attrib.pop("data-gloss-leaf", None)
+                    cloned_g.attrib.pop("id", None)
+                    for sub in cloned_g.iter():
+                        sub.attrib.pop("data-gloss-leaf", None)
+                        sub.attrib.pop("data-gloss-el", None)
+                        sub.attrib.pop("id", None)
+                    tfg.append(cloned_g)
+                ET.SubElement(
+                    ig,
+                    f"{{{SVG_NS}}}rect",
+                    {"x": f"{ix0:.2f}", "y": f"{iy0:.2f}", "width": f"{iw:.2f}", "height": f"{ih:.2f}",
+                     "fill": "none", "stroke": bcol, "stroke-width": "0.90"},
+                )
+                applied_log.append({"op": kind, "panel_id": pid, "inset_bbox_pt": [round(ix0, 1), round(iy0, 1), round(ix0 + iw, 1), round(iy0 + ih, 1)]})
+
+        elif kind == "style_marks":
+            mk_op = op.get("opacity")
+            mk_sw = op.get("stroke_width")
+            n_m = 0
+            for lid, lf in sg.leaf_by_id.items():
+                if lf.get("semantic_role") != "data_mark":
+                    continue
+                for el in sg.els_by_leaf.get(lid, []):
+                    if mk_op is not None:
+                        set_style_prop(el, "opacity", f"{max(0.08, min(1.0, float(mk_op))):.2f}")
+                    if mk_sw is not None and local_tag(el) != "text":
+                        set_style_prop(el, "stroke-width", f"{max(0.2, float(mk_sw)):.2f}")
+                    n_m += 1
+            applied_log.append({"op": kind, "n_marks": n_m})
+
+        elif kind == "style_text":
+            eid = _resolve_semantic_text_element(sg, op)
+            if not eid:
+                warnings.append({"code": "UNMATCHED_SEMANTIC_TEXT_REPLAY", "op": kind, "label_text": op.get("label_text")})
+                continue
+            em = sg.el_meta_by_id.get(eid, {})
+            lid = str(em.get("leaf_id") or "")
+            lmeta = sg.leaf_by_id.get(lid, {})
+            sem_role = str(lmeta.get("semantic_role") or "")
+            is_locked_tick = lmeta.get("edit_policy") == "geometry_locked" or sem_role == "axis_tick"
+            el = sg.el_by_id[eid]
+            st = op.get("style") or {}
+            if st.get("hidden") and not is_locked_tick:
+                set_style_prop(el, "display", "none")
+            if st.get("fontSize") is not None:
+                set_style_prop(el, "font-size", f"{float(st['fontSize']):.2f}px")
+                el.attrib.pop("textLength", None)
+                el.attrib.pop("lengthAdjust", None)
+            if st.get("fontWeight"):
+                set_style_prop(el, "font-weight", str(st["fontWeight"]))
+            if st.get("fontStyle"):
+                set_style_prop(el, "font-style", str(st["fontStyle"]))
+            if st.get("fontFamily"):
+                set_style_prop(el, "font-family", str(st["fontFamily"]))
+            if st.get("fill"):
+                set_style_prop(el, "fill", str(st["fill"]))
+            if st.get("textAnchor"):
+                set_style_prop(el, "text-anchor", str(st["textAnchor"]))
+            if st.get("halo"):
+                set_style_prop(el, "paint-order", "stroke")
+                set_style_prop(el, "stroke", "#FFFFFF")
+                set_style_prop(el, "stroke-width", "2.6px")
+                set_style_prop(el, "stroke-linejoin", "round")
+            if st.get("rotation") is not None and abs(float(st["rotation"])) > 0.1:
+                rdeg = float(st["rotation"])
+                ax_r = em.get("anchor_x") if em.get("anchor_x") is not None else parse_svg_num(el.attrib.get("x"))
+                ay_r = em.get("anchor_y") if em.get("anchor_y") is not None else parse_svg_num(el.attrib.get("y"))
+                prev_tf = el.attrib.get("transform", "").strip()
+                el.attrib["transform"] = f"rotate({rdeg:.1f},{float(ax_r):.2f},{float(ay_r):.2f}) {prev_tf}".strip()
+                if is_locked_tick and rdeg < -5 and not st.get("textAnchor"):
+                    set_style_prop(el, "text-anchor", "end")
+            applied_log.append({"op": kind, "element_id": eid, "semantic_role": sem_role})
+
+        elif kind == "edit_text_content":
+            eid = _resolve_semantic_text_element(sg, op)
+            if not eid:
+                warnings.append({"code": "UNMATCHED_SEMANTIC_TEXT_REPLAY", "op": kind, "orig_text": op.get("orig_text")})
+                continue
+            em = sg.el_meta_by_id.get(eid, {})
+            lid = str(em.get("leaf_id") or "")
+            lmeta = sg.leaf_by_id.get(lid, {})
+            sem_role = str(lmeta.get("semantic_role") or "")
+            if lmeta.get("edit_policy") == "geometry_locked" or sem_role in ("data_mark", "axis_tick", "data_label"):
+                return {
+                    "ok": False,
+                    "gate_status": "FAIL",
+                    "error_code": "CONTRACT_LOCKED_VIOLATION",
+                    "summary": f"Refused to edit text content on locked/data role '{sem_role}' ({eid}).",
+                    "retry_guidance": "Only non-data presentation titles (plot_title, axis_title, guide_title, strip_label) may be edited freely.",
+                }
+            el = sg.el_by_id[eid]
+            el.attrib.pop("textLength", None)
+            el.attrib.pop("lengthAdjust", None)
+            _set_rich_svg_text(el, str(op.get("text") or ""))
+            applied_log.append({"op": kind, "element_id": eid, "semantic_role": sem_role})
+
+        elif kind == "add_significance_bracket":
+            x1, x2 = min(float(op.get("x1", 0)), float(op.get("x2", 40))), max(float(op.get("x1", 0)), float(op.get("x2", 40)))
+            y = float(op.get("y", 20))
+            st_mode = str(op.get("style") or "square")
+            t1 = 0.0 if st_mode == "flat" else float(op.get("tip_h1", 6.0))
+            t2 = 0.0 if st_mode == "flat" else float(op.get("tip_h2", 6.0))
+            col = str(op.get("color") or "#131822")
+            sw = float(op.get("stroke_width", 1.0))
+            fs = float(op.get("font_size", 9.0))
+            lbl = str(op.get("label") or "***")
+            bg = ET.SubElement(overlay_group, f"{{{SVG_NS}}}g", {"data-gloss-bracket": "true"})
+            p_attrs = {
+                "d": f"M {x1:.2f} {y + t1:.2f} L {x1:.2f} {y:.2f} L {x2:.2f} {y:.2f} L {x2:.2f} {y + t2:.2f}",
+                "fill": "none", "stroke": col, "stroke-width": f"{sw:.2f}", "stroke-linecap": "square",
+            }
+            if op.get("dashed"):
+                p_attrs["stroke-dasharray"] = "3,2"
+            ET.SubElement(bg, f"{{{SVG_NS}}}path", p_attrs)
+            cx = 0.5 * (x1 + x2)
+            tn = ET.SubElement(
+                bg,
+                f"{{{SVG_NS}}}text",
+                {"x": f"{cx:.2f}", "y": f"{y - 3.5:.2f}", "text-anchor": "middle", "fill": col,
+                 "font-family": "Arial, Helvetica, sans-serif", "font-size": f"{fs:.1f}", "font-weight": "700"},
+            )
+            _set_rich_svg_text(tn, lbl, x_attr=f"{cx:.2f}")
+            applied_log.append({"op": kind, "label": lbl})
+
+        elif kind == "add_annotation_shape":
+            sk = str(op.get("kind") or "rect").lower()
+            sx, sy = float(op.get("x", 10)), float(op.get("y", 10))
+            sw_box, sh_box = max(4.0, abs(float(op.get("w", 40)))), max(4.0, abs(float(op.get("h", 24))))
+            col_s = str(op.get("stroke") or "#1d4e89")
+            col_f = str(op.get("fill") or "#1d4e89")
+            fop = float(op.get("fillOpacity", 0.10))
+            sw_l = float(op.get("strokeWidth", 1.2))
+            shg = ET.SubElement(overlay_group, f"{{{SVG_NS}}}g", {"data-gloss-shape": sk})
+            if sk == "ellipse":
+                attrs = {"cx": f"{sx + sw_box / 2:.2f}", "cy": f"{sy + sh_box / 2:.2f}", "rx": f"{sw_box / 2:.2f}", "ry": f"{sh_box / 2:.2f}",
+                         "fill": col_f, "fill-opacity": f"{fop:.2f}", "stroke": col_s, "stroke-width": f"{sw_l:.2f}"}
+                if op.get("dashed"):
+                    attrs["stroke-dasharray"] = "4,2.5"
+                ET.SubElement(shg, f"{{{SVG_NS}}}ellipse", attrs)
+            elif sk in ("arrow", "line"):
+                x2_s = float(op.get("x2", sx + sw_box))
+                y2_s = float(op.get("y2", sy))
+                attrs = {"x1": f"{sx:.2f}", "y1": f"{sy:.2f}", "x2": f"{x2_s:.2f}", "y2": f"{y2_s:.2f}",
+                         "stroke": col_s, "stroke-width": f"{sw_l:.2f}"}
+                if op.get("dashed"):
+                    attrs["stroke-dasharray"] = "4,2.5"
+                if sk == "arrow" or op.get("arrowEnd"):
+                    attrs["marker-end"] = _ensure_arrow_marker(sg.root, col_s, "end")
+                if op.get("arrowStart"):
+                    attrs["marker-start"] = _ensure_arrow_marker(sg.root, col_s, "start")
+                ET.SubElement(shg, f"{{{SVG_NS}}}line", attrs)
+            else:
+                attrs = {"x": f"{sx:.2f}", "y": f"{sy:.2f}", "width": f"{sw_box:.2f}", "height": f"{sh_box:.2f}",
+                         "fill": col_f, "fill-opacity": f"{fop:.2f}", "stroke": "none" if sk == "band" else col_s, "stroke-width": f"{sw_l:.2f}"}
+                if op.get("rx"):
+                    attrs["rx"] = str(op["rx"])
+                if op.get("dashed"):
+                    attrs["stroke-dasharray"] = "4,2.5"
+                ET.SubElement(shg, f"{{{SVG_NS}}}rect", attrs)
+            if op.get("label"):
+                lx_s = 0.5 * (sx + float(op.get("x2", sx + sw_box))) if sk in ("arrow", "line") else (sx + 0.5 * sw_box)
+                ly_s = (min(sy, float(op.get("y2", sy))) - 5.0) if sk in ("arrow", "line") else (sy - 4.0)
+                tl = ET.SubElement(shg, f"{{{SVG_NS}}}text", {"x": f"{lx_s:.2f}", "y": f"{ly_s:.2f}", "text-anchor": "middle", "fill": col_s, "font-family": "Arial, Helvetica, sans-serif", "font-size": f"{float(op.get('fontSize', 8.5)):.1f}", "font-weight": "600"})
+                _set_rich_svg_text(tl, str(op["label"]), x_attr=f"{lx_s:.2f}")
+            applied_log.append({"op": kind, "kind": sk})
+
+        elif kind == "add_free_text":
+            fx, fy = float(op.get("x", 40)), float(op.get("y", 40))
+            ftxt = str(op.get("text") or "")
+            fcol = str(op.get("fill") or "#131822")
+            ffs = float(op.get("fontSize", 9.5))
+            fg = ET.SubElement(overlay_group, f"{{{SVG_NS}}}g", {"data-gloss-freetext": "true"})
+            rot_f = float(op.get("rotation", 0.0))
+            if abs(rot_f) > 0.1:
+                fg.attrib["transform"] = f"rotate({rot_f:.1f},{fx:.2f},{fy:.2f})"
+            t_attrs = {
+                "x": f"{fx:.2f}", "y": f"{fy:.2f}", "text-anchor": str(op.get("textAnchor") or "start"),
+                "fill": fcol, "font-size": f"{ffs:.1f}", "font-weight": str(op.get("fontWeight") or "600"),
+                "font-style": str(op.get("fontStyle") or "normal"),
+                "font-family": str(op.get("fontFamily") or "Arial, Helvetica, sans-serif"),
+            }
+            if op.get("halo"):
+                t_attrs["paint-order"] = "stroke"
+                t_attrs["stroke"] = "#FFFFFF"
+                t_attrs["stroke-width"] = "2.6"
+                t_attrs["stroke-linejoin"] = "round"
+            tn = ET.SubElement(fg, f"{{{SVG_NS}}}text", t_attrs)
+            _set_rich_svg_text(tn, ftxt, x_attr=f"{fx:.2f}")
+            applied_log.append({"op": kind, "text": ftxt[:40]})
 
         elif kind == "avoid_label_collisions":
             col_mode = str(op.get("mode") or "radial").lower()
@@ -2257,3 +2677,216 @@ def replay_view(
             except Exception:
                 pass
     return res
+
+
+def canvas_edits_to_operations(bundle: GlossBundle, edit_doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """Translate a Canvas `editDoc` (`canvas_edits.json`) into replayable semantic `gloss-view-spec` operations."""
+    ops: list[dict[str, Any]] = []
+    if not isinstance(edit_doc, dict):
+        return ops
+
+    phys = edit_doc.get("physicalSize")
+    if isinstance(phys, dict) and phys.get("width_mm"):
+        ops.append({"op": "set_canvas_physical_size", "width_mm": float(phys["width_mm"])})
+
+    ch = edit_doc.get("chrome") or {}
+    if isinstance(ch, dict):
+        ch_op: dict[str, Any] = {"op": "style_chrome"}
+        if ch.get("panelBg"):
+            ch_op["panel_bg_fill"] = ch["panelBg"]
+        if ch.get("frameMode"):
+            ch_op["frame_mode"] = ch["frameMode"]
+        if ch.get("minorGrid"):
+            ch_op["minor_grid"] = ch["minorGrid"]
+        if ch.get("majorGrid"):
+            ch_op["major_grid"] = ch["majorGrid"]
+        if ch.get("gridOpacity") is not None:
+            ch_op["grid_opacity"] = float(ch["gridOpacity"])
+        if ch.get("axisStrokeWidth") is not None:
+            ch_op["axis_stroke_width"] = float(ch["axisStrokeWidth"])
+        if ch.get("axisColor"):
+            ch_op["axis_color"] = ch["axisColor"]
+        if len(ch_op) > 1:
+            ops.append(ch_op)
+
+    po = edit_doc.get("paletteOverrides") or {}
+    if isinstance(po, dict):
+        if po.get("preset"):
+            ops.append({"op": "remap_palette", "aesthetic": "colour", "palette": po["preset"]})
+            ops.append({"op": "remap_palette", "aesthetic": "fill", "palette": po["preset"]})
+        scales_meta = {str(s.get("scale_id") or ""): s for s in ((bundle.asset_map.get("ir") or {}).get("scales") or [])}
+        for sid, sc_ov in (po.get("scales") or {}).items():
+            if sid == "__legacy_colors__" or not isinstance(sc_ov, dict):
+                continue
+            sm = scales_meta.get(str(sid)) or {}
+            op_p: dict[str, Any] = {"op": "remap_palette", "scale_id": str(sid)}
+            if sm.get("semantic_key"):
+                op_p["semantic_key"] = sm["semantic_key"]
+            if sc_ov.get("continuousRamp"):
+                op_p["palette"] = sc_ov["continuousRamp"]
+                if "reverse" in sc_ov:
+                    op_p["reverse"] = bool(sc_ov["reverse"])
+                ops.append(op_p)
+            elif sc_ov.get("mapping"):
+                op_p["mapping"] = dict(sc_ov["mapping"])
+                ops.append(op_p)
+
+    mk = edit_doc.get("marks") or {}
+    if isinstance(mk, dict):
+        ps = float(mk.get("pointScale") or 1.0)
+        if abs(ps - 1.0) > 1e-3:
+            ops.append({"op": "resize_points", "scale": ps})
+        if mk.get("opacity") is not None or mk.get("strokeWidth") is not None:
+            sm_op: dict[str, Any] = {"op": "style_marks"}
+            if mk.get("opacity") is not None:
+                sm_op["opacity"] = float(mk["opacity"])
+            if mk.get("strokeWidth") is not None:
+                sm_op["stroke_width"] = float(mk["strokeWidth"])
+            ops.append(sm_op)
+        if mk.get("hollowMarks") or mk.get("dualDash"):
+            chans = []
+            if mk.get("dualDash"):
+                chans.append("dasharray")
+            if mk.get("hollowMarks"):
+                chans.append("hollow_marks")
+            ops.append({"op": "encode_dual_channel", "channels": chans})
+        if mk.get("spotlightGroups"):
+            ops.append({"op": "spotlight_groups", "groups": [str(g) for g in mk["spotlightGroups"]], "background_mode": "desaturate"})
+
+    lg = edit_doc.get("legend") or {}
+    if isinstance(lg, dict):
+        ldx, ldy = float(lg.get("dx") or 0.0), float(lg.get("dy") or 0.0)
+        if abs(ldx) > 0.1 or abs(ldy) > 0.1 or lg.get("hidden"):
+            ops.append({"op": "move_guide", "dx": ldx, "dy": ldy, "hidden": bool(lg.get("hidden"))})
+        if lg.get("directLabels"):
+            ops.append({"op": "direct_label_groups", "align_rail": True, "hide_redundant_guide": bool(lg.get("hidden"))})
+
+    gt = edit_doc.get("globalTypography") or {}
+    if isinstance(gt, dict):
+        if gt.get("fontFamily") or gt.get("tabularNums") or gt.get("roleStyles"):
+            ty_op: dict[str, Any] = {"op": "set_typography"}
+            if gt.get("fontFamily"):
+                ty_op["font_family"] = gt["fontFamily"]
+            if gt.get("tabularNums"):
+                ty_op["tabular_nums"] = True
+            if gt.get("roleStyles"):
+                ty_op["role_styles"] = dict(gt["roleStyles"])
+            ops.append(ty_op)
+
+    el_by_id = {str(e.get("element_id") or ""): e for e in bundle.elements}
+    leaf_by_id = {str(lf.get("leaf_id") or ""): lf for lf in bundle.leaves}
+    text_by_el = {str(t.get("element_id") or ""): t for t in bundle.texts}
+
+    def _el_info(eid: str) -> tuple[str, str, str]:
+        em = el_by_id.get(eid) or {}
+        lf = leaf_by_id.get(str(em.get("leaf_id") or "")) or {}
+        tx = text_by_el.get(eid) or {}
+        role = str(tx.get("semantic_role") or lf.get("semantic_role") or "")
+        pol = str(tx.get("edit_policy") or lf.get("edit_policy") or "")
+        orig_t = str(tx.get("block_text") or tx.get("text") or em.get("text") or "")
+        return role, pol, orig_t
+
+    for eid, off in (edit_doc.get("textOffsets") or {}).items():
+        if not isinstance(off, dict):
+            continue
+        dx, dy = float(off.get("dx") or 0.0), float(off.get("dy") or 0.0)
+        if abs(dx) <= 0.05 and abs(dy) <= 0.05:
+            continue
+        role, pol, orig_t = _el_info(str(eid))
+        if pol == "geometry_locked" or role == "axis_tick":
+            continue
+        ops.append({"op": "translate_label", "element_id": str(eid), "semantic_role": role, "label_text": orig_t, "dx": dx, "dy": dy})
+
+    for eid, st in (edit_doc.get("textStyles") or {}).items():
+        if not isinstance(st, dict) or not st:
+            continue
+        role, pol, orig_t = _el_info(str(eid))
+        st_clean = dict(st)
+        if pol == "geometry_locked" or role == "axis_tick":
+            st_clean.pop("hidden", None)
+            st_clean.pop("leader", None)
+        if st_clean:
+            ops.append({"op": "style_text", "element_id": str(eid), "semantic_role": role, "label_text": orig_t, "style": st_clean})
+
+    for eid, new_txt in (edit_doc.get("textOverrides") or {}).items():
+        role, pol, orig_t = _el_info(str(eid))
+        if pol == "geometry_locked" or role in ("axis_tick", "data_label", "data_mark"):
+            continue
+        ops.append({"op": "edit_text_content", "element_id": str(eid), "semantic_role": role, "orig_text": orig_t, "text": str(new_txt)})
+
+    for co in edit_doc.get("callouts") or []:
+        if not isinstance(co, dict):
+            continue
+        ax, ay = float(co.get("anchorX", 0)), float(co.get("anchorY", 0))
+        lx, ly = float(co.get("labelX", ax + 20)), float(co.get("labelY", ay - 20))
+        ops.append({
+            "op": "add_callout",
+            "anchor_pt": [ax, ay],
+            "offset_pt": [round(lx - ax, 2), round(ly - ay, 2)],
+            "text": str(co.get("text") or ""),
+            "color": co.get("color") or "#131822",
+            "font_size": float(co.get("fontSize") or 8.6),
+            "line_style": co.get("lineStyle") or "straight",
+            "arrow_head": co.get("arrowHead") or "dot",
+        })
+
+    for br in edit_doc.get("brackets") or []:
+        if isinstance(br, dict):
+            ops.append({
+                "op": "add_significance_bracket",
+                "x1": br.get("x1", 0), "x2": br.get("x2", 40), "y": br.get("y", 20),
+                "tip_h1": br.get("tipH1", 6), "tip_h2": br.get("tipH2", 6),
+                "label": br.get("label", "***"), "color": br.get("color", "#131822"),
+                "stroke_width": br.get("strokeWidth", 1.0), "font_size": br.get("fontSize", 9.0),
+                "style": br.get("style", "square"), "dashed": bool(br.get("dashed", False)),
+            })
+
+    for sh in edit_doc.get("shapes") or []:
+        if isinstance(sh, dict):
+            ops.append({"op": "add_annotation_shape", **sh})
+
+    for ft in edit_doc.get("freeTexts") or []:
+        if isinstance(ft, dict):
+            ops.append({"op": "add_free_text", **ft})
+
+    for ins in edit_doc.get("insets") or []:
+        if isinstance(ins, dict) and ins.get("srcBox") and ins.get("dstBox"):
+            ops.append({
+                "op": "add_inset_zoom",
+                "panel_id": ins.get("panelId", "P1"),
+                "src_box_pt": ins["srcBox"],
+                "dst_box_pt": ins["dstBox"],
+                "border_color": ins.get("borderColor", "#334155"),
+                "show_connectors": ins.get("showConnectors", True),
+            })
+
+    return ops
+
+
+def promote_canvas_edits(
+    bundle_or_path: GlossBundle | str | Path,
+    *,
+    edit_doc: dict[str, Any] | None = None,
+    view_id: str = "studio-custom",
+    out_dir: str | Path | None = None,
+    tol_pt: float = 0.05,
+) -> dict[str, Any]:
+    """Promote `.gloss.work/canvas_edits.json` (or an explicit edit_doc) into a fidelity-verified `.gloss.view/`."""
+    b = bundle_or_path if isinstance(bundle_or_path, GlossBundle) else load_bundle(bundle_or_path)
+    doc = edit_doc
+    if doc is None:
+        edits_path = b.default_work_dir() / "canvas_edits.json"
+        if not edits_path.is_file():
+            return {
+                "ok": False,
+                "gate_status": "FAIL",
+                "error_code": "NO_CANVAS_EDITS_FOUND",
+                "summary": f"No canvas_edits.json found at {edits_path}.",
+                "retry_guidance": "Edit the figure in Gloss Canvas first or pass --edits <canvas_edits.json>.",
+            }
+        raw_doc = json.loads(edits_path.read_text(encoding="utf-8"))
+        doc = raw_doc.get("edit_doc") if isinstance(raw_doc, dict) and isinstance(raw_doc.get("edit_doc"), dict) else raw_doc
+    elif isinstance(doc, dict) and isinstance(doc.get("edit_doc"), dict):
+        doc = doc["edit_doc"]
+    ops = canvas_edits_to_operations(b, doc)
+    return compile_view(b, view_id=view_id, operations=ops, out_dir=out_dir, tol_pt=tol_pt)

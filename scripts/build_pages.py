@@ -92,6 +92,14 @@ DOC_CATALOG: list[dict[str, str]] = [
         "title_en": "07 · FAQ & Everyday Prompt Cheat Sheet",
     },
     {
+        "slug": "guide-publication-studio",
+        "path": "docs/guide/08-publication-studio-editing.md",
+        "group_zh": "用户教程",
+        "group_en": "User Guide",
+        "title_zh": "08 · 告别 Illustrator：出版级画布精修与多图拼版",
+        "title_en": "08 · Publication Studio & Multi-Panel Plate Composer",
+    },
+    {
         "slug": "agent-setup",
         "path": "docs/agent-setup.md",
         "group_zh": "接入与实战案例",

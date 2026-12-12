@@ -22,6 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "packages" / "engine" / "src"))
 
 from gloss_tools import capture_r_figure, export_living_unit  # noqa: E402
+from gloss_tools.serve import create_workbench_server  # noqa: E402
 
 OUT_DIR = REPO_ROOT / "docs" / "guide" / "assets"
 
@@ -576,6 +577,386 @@ def capture_all() -> dict[str, Any]:
     return generated
 
 
+def capture_studio_media() -> dict[str, Any]:
+    """Capture real high-DPI screenshots and animated GIF of Publication Studio (P0/P1/P3) and Plate Composer (P2)."""
+    import threading
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    generated: dict[str, Any] = {}
+
+    with tempfile.TemporaryDirectory(prefix="gloss_studio_media_") as td:
+        td_p = Path(td)
+        sc_copy = td_p / "showcase_copy"
+        shutil.copytree(REPO_ROOT / "showcase" / "output", sc_copy)
+
+        # Remove stale pre-baked views/edits on the temp copy so studio edits start crisp from original
+        w_edits = sc_copy / "fig2_store_promo.gloss.work" / "canvas_edits.json"
+        if w_edits.exists():
+            w_edits.unlink()
+
+        srv, ctx = create_workbench_server(sc_copy / "fig2_store_promo.gloss", port=0)
+        ws = ctx["workspaces"][ctx["active_ws_id"]]
+        base_url = f"http://127.0.0.1:{ctx['port']}/?ws={ws['ws_id']}&fig={ws['primary_figure_id']}&token={ctx['session_token']}"
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch()
+                c = browser.new_context(viewport={"width": 1280, "height": 780}, device_scale_factor=1.5)
+                page = c.new_page()
+
+                def snap(name: str) -> Path:
+                    fp = td_p / f"{name}.png"
+                    page.screenshot(path=str(fp))
+                    return fp
+
+                def _svg_panel_rect() -> dict[str, float]:
+                    return page.evaluate("""() => {
+                        const svg = document.querySelector('#board-deck svg');
+                        if (!svg) return { x: 200, y: 120, w: 500, h: 360 };
+                        const sr = svg.getBoundingClientRect();
+                        return { x: sr.left, y: sr.top, w: sr.width, h: sr.height };
+                    }""")
+
+                # =====================================================================
+                # ASSET 8: 08-studio-editing-workflow.gif
+                # Review -> Edit Studio -> Nature Double + Okabe-Ito -> Bracket -> Inset Zoom -> Promote & Δ=0pt PASS
+                # =====================================================================
+                page.goto(base_url, wait_until="domcontentloaded")
+                page.wait_for_selector("#board-deck svg", timeout=15000)
+                page.wait_for_timeout(650)
+                _dismiss_coach(page)
+                page.evaluate(_CURSOR_INJECT_JS)
+                _prepare_clean_workbench(page, dock_open=True, dock_tab="inspect", close_drawer=True)
+
+                # Start in clean Review mode so viewers clearly see toggling into Edit Studio
+                is_edit_now = page.evaluate("() => document.body.getAttribute('data-ui-mode') === 'edit'")
+                if is_edit_now:
+                    page.click("#btn-ui-mode")
+                    page.wait_for_timeout(320)
+
+                frames_8: list[tuple[Path, int]] = []
+                _hide_cursor(page)
+                frames_8.append((snap("s8_00"), 1100))
+
+                # 1. Click topbar mode button to enter Publication Studio ("编辑排版")
+                mx, my = _center_of(page, "#btn-ui-mode")
+                _move_cursor(page, mx - 50, my + 24)
+                frames_8.append((snap("s8_01"), 220))
+                _move_cursor(page, mx, my, pressing=True)
+                frames_8.append((snap("s8_02"), 220))
+                page.click("#btn-ui-mode")
+                page.wait_for_timeout(380)
+                _move_cursor(page, mx, my, pressing=False)
+                frames_8.append((snap("s8_03"), 1100))
+
+                # 2. Apply Nature Double-Column preset + Okabe-Ito colorblind-safe palette
+                px, py = _center_of(page, '[data-st-preset="nature-double"]')
+                _move_cursor(page, px, py, pressing=True)
+                frames_8.append((snap("s8_04"), 240))
+                page.click('[data-st-preset="nature-double"]')
+                page.wait_for_timeout(340)
+                _move_cursor(page, px, py, pressing=False)
+                frames_8.append((snap("s8_05"), 850))
+
+                pal_loc = page.locator('[data-st-pal="okabe-ito"]').first
+                pal_loc.scroll_into_view_if_needed()
+                page.wait_for_timeout(150)
+                cx_p, cy_p = _center_of(page, '[data-st-pal="okabe-ito"]')
+                _move_cursor(page, cx_p, cy_p, pressing=True)
+                frames_8.append((snap("s8_06"), 240))
+                page.click('[data-st-pal="okabe-ito"]')
+                page.wait_for_timeout(380)
+                _move_cursor(page, cx_p, cy_p, pressing=False)
+                frames_8.append((snap("s8_07"), 1000))
+
+                # 3. Draw a real significance bracket using bottom toolbar (S)
+                bx, by = _center_of(page, '[data-st-tool="bracket"]')
+                _move_cursor(page, bx, by, pressing=True)
+                frames_8.append((snap("s8_08"), 220))
+                page.click('[data-st-tool="bracket"]')
+                page.wait_for_timeout(200)
+                sr = _svg_panel_rect()
+                br_x1 = sr["x"] + sr["w"] * 0.24
+                br_x2 = sr["x"] + sr["w"] * 0.56
+                br_y = sr["y"] + sr["h"] * 0.21
+                _move_cursor(page, br_x1, br_y, pressing=True)
+                page.mouse.move(br_x1, br_y)
+                page.mouse.down()
+                frames_8.append((snap("s8_09"), 200))
+                page.mouse.move((br_x1 + br_x2) / 2, br_y, steps=4)
+                _move_cursor(page, (br_x1 + br_x2) / 2, br_y, pressing=True)
+                frames_8.append((snap("s8_10"), 180))
+                page.mouse.move(br_x2, br_y, steps=4)
+                _move_cursor(page, br_x2, br_y, pressing=True)
+                frames_8.append((snap("s8_11"), 200))
+                page.mouse.up()
+                page.wait_for_timeout(320)
+                _move_cursor(page, br_x2, br_y, pressing=False)
+                # Click "*P* < 0.001" quick chip on right inspector
+                if page.locator('[data-br-lbl="*P* < 0.001"]').count() > 0:
+                    page.click('[data-br-lbl="*P* < 0.001"]')
+                    page.wait_for_timeout(260)
+                frames_8.append((snap("s8_12"), 1000))
+
+                # 4. Draw a live vector Inset Zoom (Z) on dense scatter cluster
+                zx, zy = _center_of(page, '[data-st-tool="inset"]')
+                _move_cursor(page, zx, zy, pressing=True)
+                frames_8.append((snap("s8_13"), 220))
+                page.click('[data-st-tool="inset"]')
+                page.wait_for_timeout(200)
+                iz_x1 = sr["x"] + sr["w"] * 0.28
+                iz_y1 = sr["y"] + sr["h"] * 0.42
+                iz_x2 = sr["x"] + sr["w"] * 0.43
+                iz_y2 = sr["y"] + sr["h"] * 0.58
+                page.mouse.move(iz_x1, iz_y1)
+                page.mouse.down()
+                _move_cursor(page, iz_x1, iz_y1, pressing=True)
+                frames_8.append((snap("s8_14"), 200))
+                page.mouse.move(iz_x2, iz_y2, steps=6)
+                _move_cursor(page, iz_x2, iz_y2, pressing=True)
+                frames_8.append((snap("s8_15"), 220))
+                page.mouse.up()
+                page.wait_for_timeout(420)
+                _move_cursor(page, iz_x2, iz_y2, pressing=False)
+                frames_8.append((snap("s8_16"), 1200))
+
+                # 5. Scroll right dock to bottom & click "固化为可重放视图 (.gloss.view)"
+                prom_btn = page.locator("#btn-st-promote")
+                prom_btn.scroll_into_view_if_needed()
+                page.wait_for_timeout(240)
+                prx, pry = _center_of(page, "#btn-st-promote")
+                _move_cursor(page, prx, pry, pressing=True)
+                frames_8.append((snap("s8_17"), 260))
+                page.click("#btn-st-promote")
+                page.wait_for_timeout(1200)
+                # Ensure receipt box is scrolled into view
+                if page.locator(".st-receipt-box").count() > 0:
+                    page.locator(".st-receipt-box").first.scroll_into_view_if_needed()
+                    page.wait_for_timeout(260)
+                _hide_cursor(page)
+                frames_8.append((snap("s8_18"), 2200))
+
+                out_gif_8 = OUT_DIR / "08-studio-editing-workflow.gif"
+                _encode_gif(frames_8, out_gif_8, width=960)
+                generated[out_gif_8.name] = out_gif_8.stat().st_size
+
+                # =====================================================================
+                # ASSET 9: 09-studio-annotations-rich-text.png
+                # Crisp full-view showcase via genuine `.gloss.work/canvas_edits.json` hydration + live Studio UI:
+                # rich title (*R*^2^), rotated ticks, Okabe-Ito, L-axes, significance bracket,
+                # highlight box, curved callout arrow, free text & live vector Inset Zoom!
+                # =====================================================================
+                am_data = json.loads((sc_copy / "fig2_store_promo.gloss" / "asset-map.json").read_text(encoding="utf-8"))
+                els_data = json.loads((sc_copy / "fig2_store_promo.gloss" / "scene" / "elements.json").read_text(encoding="utf-8"))
+                txts_data = json.loads((sc_copy / "fig2_store_promo.gloss" / "scene" / "texts.json").read_text(encoding="utf-8"))
+                leaves_data = json.loads((sc_copy / "fig2_store_promo.gloss" / "scene" / "leaves.json").read_text(encoding="utf-8"))
+                leaf_role = {str(lf.get("leaf_id")): lf.get("semantic_role") for lf in leaves_data}
+                panels = (am_data.get("ir") or {}).get("panels") or []
+                pbb = (panels[0] or {}).get("bbox_pt") if panels else [55.0, 36.0, 390.0, 230.0]
+                px0, py0, px1, py1 = [float(v) for v in pbb]
+                pw, ph = px1 - px0, py1 - py0
+
+                title_rec = next((t for t in txts_data if t.get("semantic_role") == "plot_title"), None)
+                pts = [e for e in els_data if e.get("tag") == "circle" and leaf_role.get(str(e.get("leaf_id"))) == "data_mark"]
+                pts.sort(key=lambda e: float(e.get("bbox_x0") or 0) + float(e.get("bbox_y0") or 0), reverse=True)
+                if pts:
+                    best = pts[0]
+                    out_x = (float(best["bbox_x0"]) + float(best["bbox_x1"])) / 2.0
+                    out_y = (float(best["bbox_y0"]) + float(best["bbox_y1"])) / 2.0
+                else:
+                    out_x, out_y = px0 + pw * 0.84, py0 + ph * 0.78
+
+                rich_doc = {
+                    "schema_version": "1.3.0",
+                    "activeViewId": "__original__",
+                    "physicalSize": {"preset": "nature-double", "width_mm": 183, "height_mm": 112},
+                    "paletteOverrides": {"preset": "okabe-ito", "scales": {}},
+                    "chrome": {
+                        "panelBg": "#FFFFFF",
+                        "frameMode": "l_axes",
+                        "minorGrid": "hide",
+                        "majorGrid": None,
+                        "gridOpacity": 0.16,
+                        "axisStrokeWidth": 0.75,
+                        "axisColor": "#1E293B",
+                    },
+                    "globalTypography": {
+                        "fontFamily": "Arial, Helvetica, sans-serif",
+                        "tabularNums": True,
+                        "roleStyles": {
+                            "plot_title": {"fontSize": 13.0, "fontWeight": "700", "fill": "#0F172A"},
+                            "axis_title": {"fontSize": 10.0, "fontWeight": "600", "fill": "#1E293B"},
+                            "axis_tick": {"fontSize": 8.5, "rotation": -25, "fill": "#334155"},
+                            "guide_label": {"fontSize": 8.8, "fill": "#1E293B"},
+                        },
+                    },
+                    "marks": {"pointScale": 1.08, "opacity": 0.88, "strokeWidth": None, "hollowMarks": False, "dualDash": False, "spotlightGroups": []},
+                    "legend": {"dx": 0, "dy": 0, "hidden": False, "directLabels": False},
+                    "textOffsets": {},
+                    "textOverrides": ({title_rec["element_id"]: "**Store Promo vs. Rating Lift** (*R*^2^ = 0.84, *n* = 50)"} if title_rec else {}),
+                    "textStyles": {},
+                    "brackets": [{
+                        "id": "br_demo_1",
+                        "x1": round(px0 + pw * 0.14, 1),
+                        "x2": round(px0 + pw * 0.52, 1),
+                        "y": round(py0 + ph * 0.15, 1),
+                        "tipH1": 7,
+                        "tipH2": 7,
+                        "label": "*P* = 1.2 × 10^-4^ (***)",
+                        "color": "#0F172A",
+                        "strokeWidth": 1.0,
+                        "fontSize": 9.0,
+                        "style": "square",
+                        "dashed": False,
+                    }],
+                    "shapes": [{
+                        "id": "sh_demo_1",
+                        "kind": "rect",
+                        "x": round(out_x - 24, 1),
+                        "y": round(out_y - 18, 1),
+                        "w": 48,
+                        "h": 36,
+                        "stroke": "#D55E00",
+                        "fill": "#D55E00",
+                        "fillOpacity": 0.10,
+                        "strokeWidth": 1.2,
+                        "dashed": True,
+                        "label": "Low-lift cluster",
+                    }],
+                    "callouts": [{
+                        "id": "co_demo_1",
+                        "anchorX": round(out_x, 1),
+                        "anchorY": round(out_y, 1),
+                        "labelX": round(out_x - 108, 1),
+                        "labelY": round(out_y - 38, 1),
+                        "text": "Outlier **S50** (*z* = -2.8)",
+                        "color": "#B91C1C",
+                        "fontSize": 8.6,
+                        "lineStyle": "curved",
+                        "arrowHead": "arrow",
+                    }],
+                    "freeTexts": [{
+                        "id": "ft_demo_1",
+                        "x": round(px0 + pw * 0.04, 1),
+                        "y": round(py0 + ph * 0.86, 1),
+                        "text": "Linear fit: *y* = 0.42*x* + 3.1\nData rail locked (Δ = 0.000 pt)",
+                        "fontSize": 8.0,
+                        "fill": "#1E293B",
+                        "bgFill": "#FFFFFF",
+                        "bgOpacity": 0.92,
+                        "borderColor": "#CBD5E1",
+                    }],
+                    # Exact 1.9x isotropic inset box matching srcBox aspect ratio (zero distortion!)
+                    "insets": [{
+                        "id": "in_demo_1",
+                        "panelId": "P1",
+                        "srcBox": [round(px0 + pw * 0.22, 1), round(py0 + ph * 0.37, 1), round(px0 + pw * 0.41, 1), round(py0 + ph * 0.56, 1)],
+                        "dstBox": [
+                            round(px0 + pw * 0.61, 1),
+                            round(py0 + ph * 0.06, 1),
+                            round(px0 + pw * 0.61 + (pw * 0.19) * 1.9, 1),
+                            round(py0 + ph * 0.06 + (ph * 0.19) * 1.9, 1),
+                        ],
+                        "borderColor": "#0072B2",
+                        "showConnectors": True,
+                    }],
+                }
+                w_edits.parent.mkdir(parents=True, exist_ok=True)
+                w_edits.write_text(json.dumps(rich_doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+                page.set_viewport_size({"width": 1280, "height": 780})
+                page.goto(base_url, wait_until="domcontentloaded")
+                page.wait_for_selector("#board-deck svg", timeout=15000)
+                page.wait_for_timeout(650)
+                _dismiss_coach(page)
+                _prepare_clean_workbench(page, dock_open=True, dock_tab="studio", close_drawer=True)
+                if page.evaluate("() => document.body.getAttribute('data-ui-mode') !== 'edit'"):
+                    page.click("#btn-ui-mode")
+                    page.wait_for_timeout(320)
+                # Click our significance bracket so its live handles + right inspector card are highlighted
+                if page.locator('[data-studio-bracket="br_demo_1"]').count() > 0:
+                    page.locator('[data-studio-bracket="br_demo_1"]').first.click()
+                    page.wait_for_timeout(320)
+                page.evaluate("() => { const db = document.getElementById('dock-body'); if (db) db.scrollTop = 0; }")
+                page.wait_for_timeout(200)
+                out_png_9 = OUT_DIR / "09-studio-annotations-rich-text.png"
+                _save_crisp_png(snap("s9_annotations"), out_png_9, max_width=1280)
+                generated[out_png_9.name] = out_png_9.stat().st_size
+
+                # =====================================================================
+                # ASSET 10: 10-plate-composer-multi-panel.png
+                # Multi-panel Figure Plate Composer (P2) via genuine UI clicks: Nature 183mm, unified 7pt, A/B/C/D!
+                # =====================================================================
+                page.set_viewport_size({"width": 1320, "height": 840})
+                page.evaluate("() => window.glossContainer.setSurface('manuscript-plate')")
+                page.wait_for_selector(".plate-panel svg", timeout=15000)
+                page.wait_for_timeout(1600)
+                if page.locator("#btn-plate-edit-toggle").count() > 0:
+                    page.click("#btn-plate-edit-toggle")
+                    page.wait_for_timeout(500)
+                # Remove panels beyond 4 (bounded loop) so the 2x2 A/B/C/D journal plate fits generously with zero vertical clipping
+                for _ in range(4):
+                    if page.locator('[data-pe="rm"]').count() <= 4:
+                        break
+                    rm_btn = page.locator('[data-pe="rm"]').last
+                    rm_btn.scroll_into_view_if_needed()
+                    rm_btn.click()
+                    page.wait_for_timeout(200)
+                if page.locator("#sel-pl-preset").count() > 0:
+                    page.select_option("#sel-pl-preset", "nature-double")
+                    page.wait_for_timeout(280)
+                if page.locator("#sel-pl-unify").count() > 0:
+                    page.select_option("#sel-pl-unify", "7")
+                    page.wait_for_timeout(280)
+                if page.locator('[data-pe="w+"]').count() > 0:
+                    page.locator('[data-pe="w+"]').first.click()
+                    page.wait_for_timeout(420)
+                out_png_10 = OUT_DIR / "10-plate-composer-multi-panel.png"
+                _save_crisp_png(snap("s10_plate"), out_png_10, max_width=1280)
+                generated[out_png_10.name] = out_png_10.stat().st_size
+
+                # =====================================================================
+                # ASSET 11: 11-studio-verify-and-export.png
+                # Back to Workbench Studio: Promote -> PASS Δ=0.0000 pt receipt + Export Modal (PDF / 600 DPI / Plate SVG / spec)
+                # =====================================================================
+                page.set_viewport_size({"width": 1280, "height": 780})
+                page.evaluate("() => window.glossContainer.setSurface('workbench')")
+                page.wait_for_timeout(520)
+                if page.locator("#btn-st-promote").count() > 0:
+                    page.locator("#btn-st-promote").scroll_into_view_if_needed()
+                    page.wait_for_timeout(150)
+                    page.click("#btn-st-promote")
+                    page.wait_for_timeout(1100)
+                if page.locator(".st-receipt-box").count() > 0:
+                    page.locator(".st-receipt-box").first.scroll_into_view_if_needed()
+                    page.wait_for_timeout(200)
+                # Open Export modal to show all 4 publication delivery options alongside live verified canvas
+                page.click("#btn-export-open")
+                page.wait_for_timeout(360)
+                # Scroll modal slightly so studio publication export cards are clearly framed
+                page.evaluate("""() => {
+                    const slot = document.getElementById('exp-studio-slot');
+                    if (slot) slot.scrollIntoView({ block: 'center' });
+                }""")
+                page.wait_for_timeout(200)
+                out_png_11 = OUT_DIR / "11-studio-verify-and-export.png"
+                _save_crisp_png(snap("s11_export"), out_png_11, max_width=1280)
+                generated[out_png_11.name] = out_png_11.stat().st_size
+
+                browser.close()
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    return generated
+
+
 if __name__ == "__main__":
-    res = capture_all()
+    if "--studio-only" in sys.argv:
+        res = capture_studio_media()
+    else:
+        res = capture_all()
+        res.update(capture_studio_media())
     print(json.dumps({k: f"{v / 1024:.1f} KB" for k, v in res.items()}, indent=2, ensure_ascii=False))

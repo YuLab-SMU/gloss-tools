@@ -52,6 +52,7 @@ CSS_ORDER = [
     "workspace.css",
     "motion.css",
     "ux-polish.css",
+    "editor-studio.css",
 ]
 
 JS_CORE_ORDER = [
@@ -107,6 +108,7 @@ JS_WEBAPP_CORE_ORDER = [
     "capability-packs.js",
     "surfaces.js",
     "stage.js",
+    "editor-studio.js",
     "runtime.js",
     "drawer.js",
     "workspace-shell.js",
@@ -131,6 +133,7 @@ JS_ORDER = [
     "capability-packs.js",
     "surfaces.js",
     "stage.js",
+    "editor-studio.js",
     "runtime.js",
     "drawer.js",
     "workspace-shell.js",

@@ -180,10 +180,14 @@
     }
 
     var modeBtn = document.getElementById("btn-ui-mode");
+    document.body.setAttribute("data-ui-mode", state.uiMode || "review");
     if (modeBtn) {
       var isEdit = state.uiMode === "edit";
       modeBtn.textContent = isEdit ? "编辑排版" : "审阅模式";
       modeBtn.classList.toggle("active", isEdit);
+    }
+    if (typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.syncStudioToolbar) {
+      GlossEditorStudio.syncStudioToolbar();
     }
 
     var fsBtn = document.getElementById("btn-focus-fullscreen");
@@ -508,7 +512,7 @@
       prepareSafeSvgViewport(crys, clone);
       applyEditDocToSvg(crys, clone);
     }
-    ["#gloss-ui-overlay", "#gloss-comments-overlay", "#gloss-snap-guides", "#gloss-grammar-overlay", "#gloss-grammar-hover-layer", "#gloss-coach-beacon"].forEach(function (sel) {
+    ["#gloss-ui-overlay", "#gloss-comments-overlay", "#gloss-snap-guides", "#gloss-grammar-overlay", "#gloss-grammar-hover-layer", "#gloss-coach-beacon", "#gloss-studio-handles", "#gloss-studio-draw-preview"].forEach(function (sel) {
       var n = clone.querySelector(sel);
       if (n) n.remove();
     });
@@ -535,16 +539,33 @@
       if (node.style.opacity) node.style.opacity = "";
       if (em && em.tag === "text" && !isWhiteHaloText(node)) {
         var uSty = (crys.editDoc && crys.editDoc.textStyles && crys.editDoc.textStyles[eid]) || null;
-        node.style.fontWeight = (uSty && uSty.fontWeight) ? uSty.fontWeight : (node.getAttribute("data-orig-fw") || "");
-        node.style.fill = (uSty && uSty.fill) ? uSty.fill : (node.getAttribute("data-orig-fill") || "");
+        var rSty = (crys.editDoc && crys.editDoc.globalTypography && crys.editDoc.globalTypography.roleStyles && crys.editDoc.globalTypography.roleStyles[em.semantic_role]) || null;
+        node.style.fontWeight = (uSty && uSty.fontWeight) || (rSty && rSty.fontWeight) || (node.getAttribute("data-orig-fw") || "");
+        node.style.fill = (uSty && uSty.fill) || (rSty && rSty.fill) || (node.getAttribute("data-orig-fill") || "");
       }
     });
+    if (typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.applyToSvg) {
+      GlossEditorStudio.applyToSvg(crys, clone);
+      ["#gloss-studio-handles", "#gloss-studio-draw-preview"].forEach(function (sel) {
+        var hn = clone.querySelector(sel);
+        if (hn) hn.remove();
+      });
+    }
     var vbParts = String(clone.getAttribute("viewBox") || "").trim().split(/\s+/).map(Number);
     var outW = (vbParts.length === 4 && isFinite(vbParts[2]) && vbParts[2] > 0) ? vbParts[2] : crys.widthPt;
     var outH = (vbParts.length === 4 && isFinite(vbParts[3]) && vbParts[3] > 0) ? vbParts[3] : crys.heightPt;
     clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-    clone.setAttribute("width", outW.toFixed(2) + "pt");
-    clone.setAttribute("height", outH.toFixed(2) + "pt");
+    clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+    var phys = crys.editDoc && crys.editDoc.physicalSize;
+    if (phys && phys.width_mm > 10) {
+      var pWmm = Number(phys.width_mm);
+      var pHmm = Number(phys.height_mm || (pWmm * outH / Math.max(1, outW)));
+      clone.setAttribute("width", pWmm.toFixed(2) + "mm");
+      clone.setAttribute("height", pHmm.toFixed(2) + "mm");
+    } else {
+      clone.setAttribute("width", outW.toFixed(2) + "pt");
+      clone.setAttribute("height", outH.toFixed(2) + "pt");
+    }
     return new XMLSerializer().serializeToString(clone);
   }
 
@@ -1312,6 +1333,10 @@
     }
     var figs = delta.changed_figures || [];
     var doms = delta.domains || [];
+    // Skip self-triggered canvas_edits SSE echo so active Studio drags/clicks are never interrupted
+    if (doms.length === 1 && doms[0] === "canvas_edits" && Date.now() < (state._suppressSseToastUntil || 0)) {
+      return;
+    }
     var needsScene = doms.indexOf("views") >= 0 || doms.indexOf("bundle") >= 0;
     var tasks = figs.map(function (fid) {
       if (!state.crystals[fid]) return Promise.resolve(false);
@@ -1437,10 +1462,22 @@
       state._uiModeUserSet = true;
       state.uiMode = state.uiMode === "edit" ? "review" : "edit";
       if (state.uiMode === "edit" && !state.dockOpen) state.dockOpen = true;
-      if (state.uiMode === "edit") { state.dockTab = "inspect"; state.inspectSubTab = "selection"; }
+      if (state.uiMode === "edit") {
+        state.dockTab = (typeof GlossEditorStudio !== "undefined") ? "studio" : "inspect";
+        state.inspectSubTab = "selection";
+        if (typeof GlossEditorStudio !== "undefined") GlossEditorStudio.setEditTool("select");
+      } else {
+        if (state.dockTab === "studio") state.dockTab = "inspect";
+        if (typeof GlossEditorStudio !== "undefined") GlossEditorStudio.setEditTool("select");
+      }
       renderAll();
-      showToast(state.uiMode === "edit" ? "已切换至「编辑排版模式」（可拖拽微调标签或一键避让）" : "已切换至简洁「审阅看图模式」");
+      showToast(state.uiMode === "edit" ? "已进入「出版级编辑工作台」（配色/字体/图例/显著性括号/局部放大 · 数据坐标锁死）" : "已切换至简洁「审阅看图模式」");
     });
+
+    // Studio edit toolbar & rich inline editor mount (zero overhead in canvas-lite)
+    if (typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.mountShellChrome) {
+      GlossEditorStudio.mountShellChrome();
+    }
     var fsFocusBtn = document.getElementById("btn-focus-fullscreen");
     if (fsFocusBtn) fsFocusBtn.addEventListener("click", function () {
       var anyOpen = state.dockOpen || state.drawerOpen;
@@ -1507,7 +1544,7 @@
     document.getElementById("inline-editor-ok").addEventListener("click", function () { closeInlineEditor(true); });
     document.getElementById("inline-editor-cancel").addEventListener("click", function () { closeInlineEditor(false); });
     document.getElementById("inline-editor-input").addEventListener("keydown", function (ev) {
-      if (ev.key === "Enter") closeInlineEditor(true);
+      if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); closeInlineEditor(true); }
       else if (ev.key === "Escape") closeInlineEditor(false);
     });
 
@@ -1641,6 +1678,14 @@
         if (ev.shiftKey) redoEdit(); else undoEdit();
         return;
       }
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "d" && tag !== "input" && tag !== "textarea") {
+        if (state.selectedAnnotation && typeof GlossEditorStudio !== "undefined") {
+          ev.preventDefault();
+          var dc = getActiveCrystal();
+          if (dc) GlossEditorStudio.duplicateSelected(dc, _svgMountCache[dc.figure_id]);
+          return;
+        }
+      }
       if (tag === "input" || tag === "textarea" || tag === "select") return;
       if (ev.code === "Space" && !ev.repeat) {
         ev.preventDefault();
@@ -1648,19 +1693,35 @@
         applyViewportTransform();
         return;
       }
-      if (state.selectedTextEl && (ev.key === "ArrowUp" || ev.key === "ArrowDown" || ev.key === "ArrowLeft" || ev.key === "ArrowRight")) {
+      if ((state.selectedTextEl || state.selectedAnnotation || state.selectedLegendGuideId) && (ev.key === "ArrowUp" || ev.key === "ArrowDown" || ev.key === "ArrowLeft" || ev.key === "ArrowRight")) {
         ev.preventDefault();
         var step = ev.shiftKey ? 5 : 1;
         var dx = ev.key === "ArrowLeft" ? -step : (ev.key === "ArrowRight" ? step : 0);
         var dy = ev.key === "ArrowUp" ? -step : (ev.key === "ArrowDown" ? step : 0);
-        nudgeSelectedText(dx, dy);
+        if (state.selectedTextEl) {
+          nudgeSelectedText(dx, dy);
+        } else if (typeof GlossEditorStudio !== "undefined") {
+          var nc = getActiveCrystal();
+          if (nc) GlossEditorStudio.nudgeSelectedStudioItem(nc, _svgMountCache[nc.figure_id], dx, dy);
+        }
         return;
       }
-      if ((ev.key === "Delete" || ev.key === "Backspace") && (state.selectedTextEl || state.selectedCalloutId)) {
+      if ((ev.key === "Delete" || ev.key === "Backspace") && (state.selectedTextEl || state.selectedCalloutId || state.selectedAnnotation)) {
         ev.preventDefault();
         var actC = getActiveCrystal();
+        if (state.selectedAnnotation && actC && typeof GlossEditorStudio !== "undefined") {
+          GlossEditorStudio.deleteSelectedAnnotation(actC, _svgMountCache[actC.figure_id]);
+          return;
+        }
         if (state.selectedTextEl && actC && state.selectedTextEl.figId === actC.figure_id) {
-          var delIds = getSelectedTextIds(actC);
+          var delIds = getSelectedTextIds(actC).filter(function (id) {
+            var emD = actC.elMeta[id];
+            return emD && emD.edit_policy !== "geometry_locked" && emD.semantic_role !== "axis_tick";
+          });
+          if (!delIds.length) {
+            showToast("Data-Rail 锁定：坐标轴刻度不可隐藏删除");
+            return;
+          }
           pushEditHistory(actC);
           if (!actC.editDoc.textStyles) actC.editDoc.textStyles = {};
           delIds.forEach(function (eid) {
@@ -1687,15 +1748,27 @@
         }
         return;
       }
+      if (state.uiMode === "edit" && typeof GlossEditorStudio !== "undefined") {
+        var ek = ev.key.toLowerCase();
+        if (ek === "v") { GlossEditorStudio.setEditTool("select"); return; }
+        if (ek === "t") { GlossEditorStudio.setEditTool("text"); return; }
+        if (ek === "s") { GlossEditorStudio.setEditTool("bracket"); return; }
+        if (ek === "r") { GlossEditorStudio.setEditTool("shape", { shapeKind: "rect" }); return; }
+        if (ek === "z") { GlossEditorStudio.setEditTool("inset"); return; }
+        if (ek === "l") { GlossEditorStudio.setEditTool("legend"); return; }
+      }
       if (ev.key === "m" || ev.key === "M") { state.commentTool = !state.commentTool; state.brushTool = false; state.calloutTool = false; updateStageToolButtons(); }
       else if (ev.key === "b" || ev.key === "B") { state.brushTool = !state.brushTool; state.calloutTool = false; state.commentTool = false; updateStageToolButtons(); }
-      else if (ev.key === "c" || ev.key === "C") { state.calloutTool = !state.calloutTool; state.brushTool = false; state.commentTool = false; updateStageToolButtons(); }
+      else if (ev.key === "c" || ev.key === "C") {
+        if (state.uiMode === "edit" && typeof GlossEditorStudio !== "undefined") GlossEditorStudio.setEditTool(state.editTool === "callout" ? "select" : "callout");
+        else { state.calloutTool = !state.calloutTool; state.brushTool = false; state.commentTool = false; updateStageToolButtons(); }
+      }
       else if (ev.key === "]") { state.dockOpen = !state.dockOpen; state._dockUserOpenedNarrow = state.dockOpen; renderDock(); renderTopbar(); reflowActiveView(); }
       else if (ev.key === "=" || ev.key === "+") { setZoom(state.zoom + 0.15); }
       else if (ev.key === "-") { setZoom(state.zoom - 0.15); }
       else if (ev.key === "0" || ev.key === "1") { state.panX = 0; state.panY = 0; setZoom(1.0); }
       else if (ev.key === "?") { openShortcutsModal(); }
-      else if (ev.key === "Escape") { state.commentTool = false; updateStageToolButtons(); closeCmdPalette(); closeModal(); closeAllMenus(); closeInlineEditor(false); clearSelection(); }
+      else if (ev.key === "Escape") { state.commentTool = false; if (typeof GlossEditorStudio !== "undefined") GlossEditorStudio.setEditTool("select"); updateStageToolButtons(); closeCmdPalette(); closeModal(); closeAllMenus(); closeInlineEditor(false); clearSelection(); }
     });
     document.addEventListener("keyup", function (ev) {
       if (ev.code === "Space" && state.spacePressed) {
@@ -1857,6 +1930,7 @@
     dataAdapter: typeof GlossDataAdapter !== "undefined" ? GlossDataAdapter : null,
     browserFS: typeof GlossBrowserFS !== "undefined" ? GlossBrowserFS : null,
     chunkLoader: typeof GlossChunkLoader !== "undefined" ? GlossChunkLoader : null,
+    editorStudio: typeof GlossEditorStudio !== "undefined" ? GlossEditorStudio : null,
     openFullscreenTable: function (tid, opts) {
       var crys = getActiveCrystal();
       if (crys && typeof GlossDataGrid !== "undefined") {

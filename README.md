@@ -48,15 +48,16 @@
 
 ## 新手用户教程（认识 → 5 分钟上手 → 日常使用）
 
-不知道从哪里开始？按顺序看这 7 篇零黑话短指南（每篇 3–5 分钟）：
+不知道从哪里开始？按顺序看这 8 篇零黑话短指南（每篇 3–5 分钟）：
 
 1. **[01 · 3 分钟认识 Gloss](docs/guide/01-what-is-gloss.md)** — 为什么 AI 画的图不能只是 PNG？（装前 vs 装后 4 组对照）
 2. **[02 · 5 分钟上手](docs/guide/02-quickstart-5min.md)** — 一句话接入 AI Agent，画出第一张会主动抓丢点的活图
 3. **[03 · 日常画图与自动排雷](docs/guide/03-plotting-and-auditing.md)** — 从零出图、接管存量 `.R` 脚本与越界点透视
 4. **[04 · 圈选破案与交互探索](docs/guide/04-point-and-investigate.md)** — 框选点「问 AI」、插图钉批注与 5 种自适应视图
 5. **[05 · 投稿改版与审稿修回](docs/guide/05-publication-and-revision.md)** — 零失真换期刊风格、卷帘对比与逐句核对过期论文原句
-6. **[06 · 导师与审稿人免装指南 & 安全分享](docs/guide/06-reviewer-and-sharing.md)** — 可直接连同 `.gloss.html` 转发给导师的 1 分钟看图批注说明
-7. **[07 · 常见问题与人话指令速查卡](docs/guide/07-faq-and-prompts.md)** — `.gloss*` 目录分工、排障清单与 15 句常用科研人话配方
+6. **[06 · 导师与审稿人免装指南 & 安全分享](docs/guide/06-reviewer-and-sharing.md)** — 可直接转发给导师的 1 分钟免装看图指南（单文件 `.gloss.html` + 零上传在线 PWA）
+7. **[07 · 常见问题与人话指令速查卡](docs/guide/07-faq-and-prompts.md)** — `.gloss*` 目录分工、本地工作台与 Rust/WASM 内核排障及 20 句科研人话配方
+8. **[08 · 告别 Illustrator：出版级画布精修与多图拼版完全指南](docs/guide/08-publication-studio-editing.md)** — 单图出版级精修（期刊 mm 版心、色板联动、科研富文本、显著性括号、实时矢量放大镜）、多图 A–D 拼版、`glt view promote` 固化重放与 SVG / 600 DPI / 矢量 PDF 交付
 
 ---
 
