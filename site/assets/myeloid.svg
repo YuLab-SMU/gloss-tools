@@ -1,0 +1,20 @@
+<svg viewBox="0 0 360 160" xmlns="http://www.w3.org/2000/svg">
+  <!-- nm3_gbm_cnetplot · 5 pathways and their linked genes -->
+  <path d="M132 99L174 49 M132 99L84 45 M132 99L181 65 M132 99L59 81 M132 99L202 115 M132 99L188 94 M132 99L71 115 M132 99L109 136 M115 73L174 49 M115 73L84 45 M115 73L181 65 M115 73L59 81 M115 73L188 94 M115 73L71 115 M115 73L109 136 M128 88L174 49 M128 88L84 45 M128 88L181 65 M128 88L59 81 M128 88L202 115 M128 88L188 94 M128 88L71 115 M128 88L109 136 M247 78L174 49 M247 78L181 65 M247 78L202 115 M247 78L188 94 M247 78L299 105 M247 78L273 23 M247 78L310 60 M242 64L174 49 M242 64L181 65 M242 64L202 115 M242 64L188 94 M242 64L299 105 M242 64L273 23 M242 64L310 60" stroke="#70abae" stroke-width="1.35" stroke-opacity=".65"/>
+  <circle cx="132" cy="99" r="6.32" fill="#079e91" stroke="white" stroke-width="1.5"/>
+  <circle cx="115" cy="73" r="5.53" fill="#079e91" stroke="white" stroke-width="1.5"/>
+  <circle cx="128" cy="88" r="6.32" fill="#079e91" stroke="white" stroke-width="1.5"/>
+  <circle cx="247" cy="78" r="5.53" fill="#079e91" stroke="white" stroke-width="1.5"/>
+  <circle cx="242" cy="64" r="5.53" fill="#079e91" stroke="white" stroke-width="1.5"/>
+  <circle cx="174" cy="49" r="7" fill="#5495ec" stroke="white" stroke-width="1.5"/>
+  <circle cx="84" cy="45" r="5" fill="#61c9b0" stroke="white" stroke-width="1.5"/>
+  <circle cx="181" cy="65" r="7" fill="#5495ec" stroke="white" stroke-width="1.5"/>
+  <circle cx="59" cy="81" r="5" fill="#61c9b0" stroke="white" stroke-width="1.5"/>
+  <circle cx="202" cy="115" r="6" fill="#5495ec" stroke="white" stroke-width="1.5"/>
+  <circle cx="188" cy="94" r="7" fill="#5495ec" stroke="white" stroke-width="1.5"/>
+  <circle cx="71" cy="115" r="5" fill="#61c9b0" stroke="white" stroke-width="1.5"/>
+  <circle cx="109" cy="136" r="5" fill="#61c9b0" stroke="white" stroke-width="1.5"/>
+  <circle cx="299" cy="105" r="4" fill="#61c9b0" stroke="white" stroke-width="1.5"/>
+  <circle cx="273" cy="23" r="4" fill="#61c9b0" stroke="white" stroke-width="1.5"/>
+  <circle cx="310" cy="60" r="4" fill="#61c9b0" stroke="white" stroke-width="1.5"/>
+</svg>
