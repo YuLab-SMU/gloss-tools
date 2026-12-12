@@ -1,11 +1,11 @@
 {
-  "generated_at": "2026-12-12T18:30:36Z",
+  "generated_at": "2026-12-12T19:34:21Z",
   "version": "0.2.0",
   "schema_version": "1.3.0",
   "python_requires": ">=3.11",
   "external_python_deps": 0,
-  "canvas_bytes": 995753,
-  "tools_count": 19,
+  "canvas_bytes": 1929370,
+  "tools_count": 20,
   "prompts_count": 5,
   "resources_count": 3,
   "skills_count": 9,
@@ -90,7 +90,13 @@
     },
     {
       "name": "gloss_open_canvas",
-      "description": "Export a self-contained .gloss.html Living Research Unit (embedding immutable crystal, views, epistemic work, and persisted artifacts) and mount the MCP App container UI.",
+      "description": "Open a `.gloss` figure/project in the local single-instance Gloss Web App (`127.0.0.1`, default interactive mode — fast streaming, zero disk clutter) OR export a self-contained `.gloss.html` when `mode='export_html'` or export options (`out_html_path`, `share_mode`, `preview_only`, `claims`) are passed.",
+      "read_only": false,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_export_living",
+      "description": "Dedicated sharing & archival exporter producing a capability-shaken, unpack-verified single-file `.gloss.html` (`review` / `public` / `archive`) for advisors, reviewers, or manuscript supplementary files.",
       "read_only": false,
       "idempotent": true
     },
