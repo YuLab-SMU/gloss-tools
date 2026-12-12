@@ -707,6 +707,7 @@
   min-width: 0;
   overflow: hidden;
   display: flex;
+  flex-direction: column;
 }
 
 /* Infinite dotted canvas viewport (Rho `web/graph.css` aesthetic) */

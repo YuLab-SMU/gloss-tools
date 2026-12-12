@@ -40,6 +40,24 @@
 | **“我更新数据重跑了图 2，帮我核对正文和图注哪些数字过期了”** | 肉眼读图凑数字，极易漏改样本量或误差棒口径 | 自动对比新旧两版底层数据账本（`gloss_diff`），逐句标出 `manuscript.md` 里必须修改的数字与结论 |
 | **“把这组图打包发给导师审阅”** | 发几十兆 PDF / 文件夹，导师看不见原始数也没法锚点批注 | 导出单文件离线 `.gloss.html`，导师双击浏览器即可点图查数、卷帘对比版本并插钉导回审改意见 |
 
+![实机演示：透视被 R 静默裁切的越界样本、查看核验边界并点图读取原始数据](docs/guide/assets/01-silent-drop-xray.gif)
+
+![实机演示：在活图上框选离群点并一键「问 AI」，告别截图画红圈](docs/guide/assets/02-point-and-ask-ai.gif)
+
+---
+
+## 新手用户教程（认识 → 5 分钟上手 → 日常使用）
+
+不知道从哪里开始？按顺序看这 7 篇零黑话短指南（每篇 3–5 分钟）：
+
+1. **[01 · 3 分钟认识 Gloss](docs/guide/01-what-is-gloss.md)** — 为什么 AI 画的图不能只是 PNG？（装前 vs 装后 4 组对照）
+2. **[02 · 5 分钟上手](docs/guide/02-quickstart-5min.md)** — 一句话接入 AI Agent，画出第一张会主动抓丢点的活图
+3. **[03 · 日常画图与自动排雷](docs/guide/03-plotting-and-auditing.md)** — 从零出图、接管存量 `.R` 脚本与越界点透视
+4. **[04 · 圈选破案与交互探索](docs/guide/04-point-and-investigate.md)** — 框选点「问 AI」、插图钉批注与 5 种自适应视图
+5. **[05 · 投稿改版与审稿修回](docs/guide/05-publication-and-revision.md)** — 零失真换期刊风格、卷帘对比与逐句核对过期论文原句
+6. **[06 · 导师与审稿人免装指南 & 安全分享](docs/guide/06-reviewer-and-sharing.md)** — 可直接连同 `.gloss.html` 转发给导师的 1 分钟看图批注说明
+7. **[07 · 常见问题与人话指令速查卡](docs/guide/07-faq-and-prompts.md)** — `.gloss*` 目录分工、排障清单与 15 句常用科研人话配方
+
 ---
 
 ## 三、 核心架构哲学：窄核只读 × 空间生长 × 极简主容器
@@ -107,6 +125,7 @@ gloss-tools/
 ├── AGENTS.md                          # 工程协作红线与目录所有权
 ├── pyproject.toml                     # 根仓库一键安装配置（glt + gloss-tools + gloss-mcp）
 ├── docs/
+│   ├── guide/                         # 面向科研作者与导师的 7 篇零黑话用户教程（01..07）
 │   ├── agent-setup.md                 # 面向 Agent 的全自动安装、R 捕获配置与上手手册
 │   ├── README.md                      # 文档全景导航与核心术语表
 │   ├── product-vision.md              # 顶层愿景：语义锚点、智能呈现与离线交互图

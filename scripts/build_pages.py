@@ -36,18 +36,98 @@ for p in (str(ENGINE_SRC), str(MCP_SRC)):
 
 DOC_CATALOG: list[dict[str, str]] = [
     {
+        "slug": "guide-what-is-gloss",
+        "path": "docs/guide/01-what-is-gloss.md",
+        "group_zh": "用户教程",
+        "group_en": "User Guide",
+        "title_zh": "01 · 3 分钟认识 Gloss",
+        "title_en": "01 · What is Gloss (3-Min Intro)",
+    },
+    {
+        "slug": "guide-quickstart",
+        "path": "docs/guide/02-quickstart-5min.md",
+        "group_zh": "用户教程",
+        "group_en": "User Guide",
+        "title_zh": "02 · 5 分钟上手：一句话接入 AI",
+        "title_en": "02 · 5-Minute Quickstart",
+    },
+    {
+        "slug": "guide-plotting-audit",
+        "path": "docs/guide/03-plotting-and-auditing.md",
+        "group_zh": "用户教程",
+        "group_en": "User Guide",
+        "title_zh": "03 · 日常画图与自动排雷",
+        "title_en": "03 · Everyday Plotting & Silent-Drop Audit",
+    },
+    {
+        "slug": "guide-point-investigate",
+        "path": "docs/guide/04-point-and-investigate.md",
+        "group_zh": "用户教程",
+        "group_en": "User Guide",
+        "title_zh": "04 · 圈选破案与交互探索",
+        "title_en": "04 · Point-to-Ask Investigation",
+    },
+    {
+        "slug": "guide-publication-revision",
+        "path": "docs/guide/05-publication-and-revision.md",
+        "group_zh": "用户教程",
+        "group_en": "User Guide",
+        "title_zh": "05 · 投稿改版与审稿修回",
+        "title_en": "05 · Publication Styling & Revision Diff",
+    },
+    {
+        "slug": "guide-reviewer-sharing",
+        "path": "docs/guide/06-reviewer-and-sharing.md",
+        "group_zh": "用户教程",
+        "group_en": "User Guide",
+        "title_zh": "06 · 导师/审稿人免装指南与安全分享",
+        "title_en": "06 · Reviewer Guide & Safe Sharing",
+    },
+    {
+        "slug": "guide-faq-prompts",
+        "path": "docs/guide/07-faq-and-prompts.md",
+        "group_zh": "用户教程",
+        "group_en": "User Guide",
+        "title_zh": "07 · 常见问题与人话指令速查",
+        "title_en": "07 · FAQ & Everyday Prompt Cheat Sheet",
+    },
+    {
         "slug": "agent-setup",
         "path": "docs/agent-setup.md",
-        "group_zh": "快速接入",
-        "group_en": "Onboarding",
-        "title_zh": "Agent 一键接入与自动化配置手册",
-        "title_en": "Agent Automated Setup & Onboarding",
+        "group_zh": "接入与实战案例",
+        "group_en": "Setup & Stories",
+        "title_zh": "Agent 自动接入执行手册",
+        "title_en": "Agent Automated Setup Manual",
+    },
+    {
+        "slug": "story-h5n1-phylogeny",
+        "path": "docs/stories/01-lin-che-h5n1-phylogeny.md",
+        "group_zh": "接入与实战案例",
+        "group_en": "Setup & Stories",
+        "title_zh": "实战一 · H5N1 进化树破案与跨年重放",
+        "title_en": "Story 01 · H5N1 Phylogeny Investigation",
+    },
+    {
+        "slug": "story-hcc-revision",
+        "path": "docs/stories/02-dr-lin-hcc-multiomics-revision.md",
+        "group_zh": "接入与实战案例",
+        "group_en": "Setup & Stories",
+        "title_zh": "实战二 · Cancer Cell 十四天修回夜战",
+        "title_en": "Story 02 · Cancer Cell Multi-Omics Revision",
+    },
+    {
+        "slug": "story-prof-zhou-redteam",
+        "path": "docs/stories/03-prof-zhou-gloss-redteam-critique.md",
+        "group_zh": "接入与实战案例",
+        "group_en": "Setup & Stories",
+        "title_zh": "实战三 · 博导审稿人 30 分钟红队实测",
+        "title_en": "Story 03 · Advisor Red-Team Critique",
     },
     {
         "slug": "docs-overview",
         "path": "docs/README.md",
-        "group_zh": "快速接入",
-        "group_en": "Onboarding",
+        "group_zh": "架构设计与开发参考",
+        "group_en": "Architecture & Specs",
         "title_zh": "文档全景导航与核心术语表",
         "title_en": "Documentation Map & Glossary",
     },
@@ -303,8 +383,33 @@ def _resolve_md_href(href: str, source_path: str) -> tuple[str, bool]:
     return h, False
 
 
+_REFERENCED_DOC_ASSETS: set[str] = set()
+
+
+def _resolve_md_img_src(src: str, source_path: str) -> str:
+    """Resolve local Markdown image paths into `./docs-assets/<repo-rel>` and register them for copying."""
+    s = src.strip()
+    if not s or s.startswith(("http://", "https://", "data:")):
+        return s
+    src_dir = Path(source_path).parent
+    resolved = (src_dir / s).as_posix()
+    parts: list[str] = []
+    for seg in resolved.split("/"):
+        if seg in ("", "."):
+            continue
+        if seg == ".." and parts:
+            parts.pop()
+        elif seg != "..":
+            parts.append(seg)
+    norm = "/".join(parts)
+    if norm and (REPO_ROOT / norm).is_file():
+        _REFERENCED_DOC_ASSETS.add(norm)
+        return f"./docs-assets/{norm}"
+    return s
+
+
 def _render_inline(text: str, source_path: str) -> str:
-    """Render inline Markdown (code spans, bold, italic, links, safe <br>)."""
+    """Render inline Markdown (code spans, images, bold, italic, links, safe <br>)."""
     placeholders: dict[str, str] = {}
 
     def stash(html_snippet: str) -> str:
@@ -320,6 +425,14 @@ def _render_inline(text: str, source_path: str) -> str:
         return stash(f"<code>{html_lib.escape(m.group(1))}</code>")
 
     text = re.sub(r"`([^`]+)`", repl_code, text)
+
+    # Images ![alt](src) BEFORE links so leading `!` is never left behind
+    def repl_img(m: re.Match[str]) -> str:
+        alt_txt = html_lib.escape(m.group(1).strip(), quote=True)
+        resolved_src = html_lib.escape(_resolve_md_img_src(m.group(2), source_path), quote=True)
+        return stash(f'<img class="doc-inline-img" src="{resolved_src}" alt="{alt_txt}" loading="lazy" />')
+
+    text = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", repl_img, text)
 
     # Links [label](url)
     def repl_link(m: re.Match[str]) -> str:
@@ -533,6 +646,21 @@ def render_markdown(md_text: str, source_path: str) -> tuple[str, list[dict[str,
                     break
             li_html = "".join(f"<li>{_render_inline(it, source_path)}</li>" for it in items)
             out.append(f"<{tag}>{li_html}</{tag}>")
+            continue
+
+        # Standalone block image `![caption](src)` -> clean semantic <figure>
+        img_block_m = re.match(r"^!\[([^\]]*)\]\(([^)]+)\)\s*$", stripped)
+        if img_block_m:
+            alt_raw = img_block_m.group(1).strip()
+            resolved_src = html_lib.escape(_resolve_md_img_src(img_block_m.group(2), source_path), quote=True)
+            alt_esc = html_lib.escape(alt_raw, quote=True)
+            cap_html = f"<figcaption>{html_lib.escape(alt_raw)}</figcaption>" if alt_raw else ""
+            out.append(
+                f'<figure class="doc-figure">'
+                f'<img src="{resolved_src}" alt="{alt_esc}" loading="lazy" />'
+                f"{cap_html}</figure>"
+            )
+            i += 1
             continue
 
         # Paragraph
@@ -751,7 +879,8 @@ def build_pages(
     canvas_dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(CANVAS_DIR / "index.html", canvas_dst)
 
-    # 4. Compile docs/ Markdown specs -> `docs-data/`
+    # 4. Compile docs/ Markdown specs -> `docs-data/` (plus referenced local images -> `docs-assets/`)
+    _REFERENCED_DOC_ASSETS.clear()
     docs_out = out_dir / "docs-data"
     docs_out.mkdir(parents=True, exist_ok=True)
     doc_index: list[dict[str, Any]] = []
@@ -787,6 +916,12 @@ def build_pages(
         json.dumps({"docs": doc_index}, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
+    for rel_asset in sorted(_REFERENCED_DOC_ASSETS):
+        src_asset = REPO_ROOT / rel_asset
+        if src_asset.is_file():
+            dst_asset = out_dir / "docs-assets" / rel_asset
+            dst_asset.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_asset, dst_asset)
 
     # 5. Copy evaluation scorecard & introspected ecosystem metadata -> `data/`
     data_out = out_dir / "data"
