@@ -40,16 +40,69 @@ LAZY_CHUNK_BYTE_THRESHOLD = 350_000
 AUTO_COMPRESS_THRESHOLD_BYTES = 4_200_000
 
 
-def load_canvas_template() -> str:
-    """Locate the zero-backend `packages/canvas/index.html` template."""
+VALID_TEMPLATE_PROFILES = ("lite", "lite-accel", "multi", "full")
+
+
+def load_canvas_template(profile: str = "full") -> str:
+    """Locate a built pure-static Canvas HTML template (`lite` | `lite-accel` | `multi` | `full`)."""
+    prof = profile if profile in VALID_TEMPLATE_PROFILES else "full"
+    pkg_dir = Path(__file__).resolve().parent
+    repo_canvas = pkg_dir.parents[2] / "canvas"
     candidates = [
-        Path(__file__).resolve().parent / "_assets" / "canvas.html",
-        Path(__file__).resolve().parents[3] / "canvas" / "index.html",
+        pkg_dir / "_assets" / "templates" / f"canvas-{prof}.html",
+        repo_canvas / "dist" / "templates" / f"canvas-{prof}.html",
+        pkg_dir / "_assets" / "canvas.html",
+        repo_canvas / "index.html",
     ]
     for cand in candidates:
         if cand.is_file():
             return cand.read_text(encoding="utf-8")
-    raise FileNotFoundError("Could not locate packages/canvas/index.html template.")
+    raise FileNotFoundError(f"Could not locate canvas template for profile '{prof}'.")
+
+
+def select_canvas_template_profile(
+    envelope: dict[str, Any],
+    *,
+    share_mode: str = "archive",
+    include_project_crystals: bool = True,
+    surface: str | None = None,
+    full_grid: bool = False,
+) -> str:
+    """Choose the leanest capability-matched single-file template without sacrificing required figure features."""
+    if full_grid:
+        return "full"
+    pcs = envelope.get("project_crystals") or {}
+    n_figs = len(pcs) if pcs else 1
+    caps = envelope.get("capabilities") or {}
+    lg_surf = (((envelope.get("living_grammar") or {}).get("spec") or {}).get("surface") or {}).get("type")
+    eff_surf = surface or lg_surf
+
+    # Detect large tables (>5,000 rows) only when exporting a full archive
+    if share_mode == "archive":
+        bf = envelope.get("bundle_files") or {}
+        for rel, entry in bf.items():
+            if rel.startswith("tables/") and rel.endswith(".csv") and isinstance(entry, dict):
+                if entry.get("lazy_chunk") and int(entry.get("bytes") or 0) > 600_000:
+                    return "full"
+
+    if n_figs > 1 or (include_project_crystals and envelope.get("semantic_graph") is not None):
+        return "multi"
+    if eff_surf and eff_surf not in ("workbench",):
+        return "multi"
+
+    # Single figure: decide between ultra-lite and lite-accel (dense scatter / trees / 2D matrix / grouped facets)
+    needs_accel = bool(
+        caps.get("has_trees")
+        or caps.get("has_matrix_2d")
+        or caps.get("has_rasters_meta")
+        or caps.get("has_discrete_groups")
+    )
+    if not needs_accel:
+        el_entry = (envelope.get("bundle_files") or {}).get("scene/elements.json")
+        if isinstance(el_entry, dict):
+            if el_entry.get("lazy_chunk") or len(str(el_entry.get("text") or "")) > 240_000:
+                needs_accel = True
+    return "lite-accel" if needs_accel else "lite"
 
 
 def _serialize_raw_entry(
@@ -406,6 +459,7 @@ def _build_single_figure_entry(
     include_evidence: bool = False,
     include_comments: bool = False,
     public_summary_values: dict[str, Any] | None = None,
+    full_grid: bool = False,
 ) -> dict[str, Any]:
     wdir = Path(work_dir).resolve() if work_dir else b.default_work_dir()
     eff_claims = claims
@@ -1230,6 +1284,7 @@ def export_living_unit(
     include_evidence: bool = False,
     include_comments: bool = False,
     public_summary_values: dict[str, Any] | None = None,
+    full_grid: bool = False,
 ) -> dict[str, Any]:
     """Export a self-contained `.gloss.html` with strict single-figure isolation, share modes, preview & unpack verification."""
     b = bundle_or_path if isinstance(bundle_or_path, GlossBundle) else load_bundle(bundle_or_path)
@@ -1404,7 +1459,14 @@ def export_living_unit(
     }
 
     raw_json = json.dumps(envelope, separators=(",", ":"))
-    tmpl = load_canvas_template()
+    template_profile = select_canvas_template_profile(
+        envelope,
+        share_mode=eff_mode,
+        include_project_crystals=include_project_crystals,
+        surface=surface,
+        full_grid=full_grid,
+    )
+    tmpl = load_canvas_template(profile=template_profile)
     marker = '<script id="gloss-crystal-payload" type="application/gloss+json"></script>'
     if marker not in tmpl:
         raise ValueError("Canvas HTML template is missing #gloss-crystal-payload placeholder.")
@@ -1480,6 +1542,7 @@ def export_living_unit(
         "capture_id": b.capture_id,
         "output_html": str(out_p),
         "bytes": out_p.stat().st_size,
+        "template_profile": template_profile,
         "embedded_bundle_files": len(envelope["bundle_files"]),
         "lazy_chunk_files": [f"{c['crystal']}:{c['rel']}" for c in lazy_chunks],
         "embedded_views": sorted(envelope["views"].keys()),

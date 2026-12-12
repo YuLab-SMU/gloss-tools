@@ -24,12 +24,14 @@ from . import (
     compile_feedback_packet,
     compile_view,
     confirm_comment_migration,
+    daemon_status,
     delete_artifact,
     delete_comment,
     detect_capabilities,
     diff_figures,
     diff_lineage,
     drive_workbench,
+    ensure_webapp_daemon,
     evaluate_convergence,
     export_living_unit,
     focus_decode,
@@ -69,6 +71,7 @@ from . import (
     run_user_prompt_hook,
     serve_workbench,
     set_comment_status,
+    stop_daemon,
     upsert_hypothesis,
     validate_living_spec,
     verify_view,
@@ -359,14 +362,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("--surface", choices=["workbench", "manuscript-plate", "scrolly-story", "figure-graph"], help="Default presentation surface on open")
     p_exp.add_argument("--compress", action="store_true", help="Force gzip-base64 payload compression regardless of size")
     p_exp.add_argument("--no-compress", action="store_true", help="Force uncompressed JSON payload")
+    p_exp.add_argument("--full-grid", action="store_true", help="Inline the full ~1.1 MB offline AG Grid + Driver.js bundle inside the exported HTML")
     p_exp.add_argument("--out", help="Optional JSON receipt output file")
 
-    # 9. open (live interactive workbench)
-    p_open = sub.add_parser("open", help="Launch interactive Dual-Mode Canvas Workbench in browser.")
+    # 9. open (live local Web App — single-instance daemon by default, or --foreground)
+    p_open = sub.add_parser("open", help="Launch or reuse local Gloss Web App daemon and mount target project/figure.")
     p_open.add_argument("target", help="Path to a .gloss bundle or a project directory containing .gloss figures")
     p_open.add_argument("--host", default="127.0.0.1")
     p_open.add_argument("--port", type=int, default=8765)
+    p_open.add_argument("--surface", choices=["workspace", "workbench", "manuscript-plate", "scrolly-story", "figure-graph"], help="Optional default surface")
+    p_open.add_argument("--foreground", action="store_true", help="Run server in the foreground (blocking) instead of reusing background single-instance daemon")
     p_open.add_argument("--no-browser", action="store_true", help="Do not auto-open system browser")
+    p_open.add_argument("--out", help="Optional JSON receipt output file (daemon mode)")
+
+    # 9b. server (local Web App daemon lifecycle)
+    p_srv = sub.add_parser("server", help="Manage the local single-instance Gloss Web App background daemon.")
+    ssub = p_srv.add_subparsers(dest="server_cmd", required=True)
+    ps_st = ssub.add_parser("status", help="Show status of the local Gloss Web App daemon.")
+    ps_st.add_argument("--out", help="Optional JSON output file")
+    ps_sp = ssub.add_parser("stop", help="Stop the local Gloss Web App daemon gracefully.")
+    ps_sp.add_argument("--out", help="Optional JSON output file")
 
     # 10. graph (Multi-Level Semantic Graph v2.0 + SessionStart Digest)
     p_grp = sub.add_parser("graph", help="Build, query, or emit SessionStart digest for the Multi-Level Semantic Graph.")
@@ -971,17 +986,33 @@ def main(argv: list[str] | None = None) -> int:
                 allowed_columns=eff_cols,
                 include_comments=bool(args.include_comments),
                 include_evidence=bool(args.include_evidence),
+                full_grid=bool(args.full_grid),
             )
             return emit(res, args.out)
 
         if args.cmd == "open":
-            serve_workbench(
+            if args.foreground:
+                serve_workbench(
+                    args.target,
+                    host=args.host,
+                    port=args.port,
+                    open_browser=not args.no_browser,
+                )
+                return 0
+            res = ensure_webapp_daemon(
                 args.target,
                 host=args.host,
                 port=args.port,
+                surface=args.surface,
                 open_browser=not args.no_browser,
             )
-            return 0
+            return emit(res, args.out)
+
+        if args.cmd == "server":
+            if args.server_cmd == "status":
+                return emit(daemon_status(), args.out)
+            if args.server_cmd == "stop":
+                return emit(stop_daemon(), args.out)
 
         if args.cmd == "graph":
             if args.graph_cmd == "build":

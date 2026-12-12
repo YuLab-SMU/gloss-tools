@@ -30,7 +30,7 @@ Ensure manuscript prose, figure legends, sample sizes, statistical interval desc
    - Always disclose `coverage_gaps` (checked vs total claims and unbound quantitative/causal sentences in the manuscript).
 4. **Run 4-Gate + Gate E Perceptual Audit (`gloss_audit` / `glt audit --perceptual --fail-on-warn`)**:
    - Inspect the unified 5-slot `checks` (`bundle_integrity`, `data_completeness`, `claims`, `view_fidelity`, `share_scope`). Note that when no claims are passed, `claims` is `NOT_RUN` (never `PASS`).
-5. **Preview & Export Boundary-Verified `.gloss.html` (`glt export-living` / `gloss_open_canvas`)**:
+5. **Preview & Export Boundary-Verified Slim `.gloss.html` (`glt export-living` / `gloss_export_living`)**:
    - Always separate figure scope (`--single-figure`) from sharing policy (`--share-mode review|archive|public`).
    - Run `--preview` first to inspect exact included figures, files, columns, comments, evidence, and visible text labels.
    - Use `--share-mode review --single-figure` for external collaborators/reviewers (allowlist-only; strips source scripts, private notes, unmapped columns, agent inbox, and sibling figures).

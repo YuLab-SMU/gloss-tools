@@ -22,8 +22,8 @@ Whenever the user asks you to generate or update a scientific figure in R (`ggpl
    - If any rows were silently omitted (`NA`, `ylim`/`xlim` out-of-bounds, or pre-plot exclusions), report them immediately in plain research terms (e.g., *"9 of 32 samples fell outside the y-axis range and were silently omitted, including X, Y, Z — should I adjust the limits or cap them?"*).
    - **Never expose internal jargon** ("Gloss Object Space", "Epistemic Ledger", "Data-Rail", "Fidelity Gate") to the user unless they explicitly ask about internals.
 3. **Deliver an Interactive View by Default**:
-   - Launch or refresh the live interactive canvas (`glt open <dir_or_bundle>` or `gloss_open_canvas`) so the user can click any point to inspect raw values, brush outlier groups, or drop spatial comments directly on the figure.
-   - Export a standalone `.gloss.html` (`gloss_open_canvas` / `glt export-living`) when the user wants to send a clickable figure to a PI, collaborator, or reviewer.
+   - Launch or reuse the local single-instance Gloss Web App (`glt open <dir_or_bundle>` or `gloss_open_canvas`) so the user can inspect raw values, brush outlier groups, or drop spatial comments directly on the figure with fast streaming and zero disk clutter (`glt server status|stop` manages the background daemon).
+   - Export a slim capability-shaken standalone `.gloss.html` (`gloss_export_living` / `glt export-living`) when the user wants to send a clickable figure to a PI, collaborator, or reviewer.
 
 ## Core Invariants
 

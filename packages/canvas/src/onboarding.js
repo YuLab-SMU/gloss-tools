@@ -568,6 +568,12 @@
     function startTour() {
       markCoached();
       var driverFn = (typeof window !== "undefined" && window.__glossVendor && window.__glossVendor.driver) || null;
+      if (!driverFn && typeof GlossChunkLoader !== "undefined" && GlossChunkLoader.hasChunk("driver") && !GlossChunkLoader.isLoaded("driver")) {
+        GlossChunkLoader.ensure("driver").then(function (ok) {
+          if (ok) startTour();
+        });
+        return true;
+      }
       var steps = buildTourSteps();
       if (!driverFn || !steps.length) {
         if (typeof showToast === "function") {

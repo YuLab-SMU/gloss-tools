@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
-"""Hybrid bundler for `packages/canvas/src/*` -> standalone pure-static `packages/canvas/index.html`.
+"""Dual-track bundler for `packages/canvas/src/*`.
 
-When Bun + `packages/canvas/node_modules` are present, automatically bundles & tree-shakes
-`motion/mini` + `@floating-ui/dom` (`dist/vendor.bundle.js`) and minifies CSS & JS whitespace/syntax
-(preserving readable identifiers such as `updateTableResultsDom`). Falls back gracefully to pure-Python
-concatenation when Node/Bun are absent, guaranteeing 100% offline zero-backend compatibility.
+Builds three synchronized output families in one command:
+1. Full standalone single-file `packages/canvas/index.html` (100% backward compatible with all tests & `--full-grid`).
+2. Capability-shaken single-file templates (`dist/templates/canvas-{lite,lite-accel,multi,full}.html`,
+   synced into `packages/engine/src/gloss_tools/_assets/templates/` for wheel packaging) so single-figure
+   `review`/`public` `.gloss.html` exports drop the 1+ MB AG Grid & unused heavy modules automatically.
+3. Multi-file modular Web App (`dist/webapp/`, synced into `packages/engine/src/gloss_tools/_webapp/`)
+   serving a lean initial core + on-demand lazy chunks (`ag-grid`, `driver`, `dense-scatter`, `layout-engine`)
+   for `glt open` local engine hosting and zero-upload GitHub Pages PWA hosting.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -17,9 +23,27 @@ import tempfile
 CANVAS_DIR = Path(__file__).resolve().parent
 SRC_DIR = CANVAS_DIR / "src"
 DIST_DIR = CANVAS_DIR / "dist"
-VENDOR_BUNDLE = DIST_DIR / "vendor.bundle.js"
+TEMPLATES_DIR = DIST_DIR / "templates"
+WEBAPP_DIR = DIST_DIR / "webapp"
+
+ENGINE_PKG_DIR = CANVAS_DIR.parent / "engine" / "src" / "gloss_tools"
+ENGINE_ASSETS_TEMPLATES_DIR = ENGINE_PKG_DIR / "_assets" / "templates"
+ENGINE_WEBAPP_DIR = ENGINE_PKG_DIR / "_webapp"
+
+VENDOR_FULL_BUNDLE = DIST_DIR / "vendor.bundle.js"
+VENDOR_CORE_BUNDLE = DIST_DIR / "vendor-core.bundle.js"
+VENDOR_AG_GRID_BUNDLE = DIST_DIR / "vendor-ag-grid.bundle.js"
+VENDOR_DRIVER_BUNDLE = DIST_DIR / "vendor-driver.bundle.js"
 DRIVER_CSS_BUNDLE = DIST_DIR / "driver.bundle.css"
 OUT_HTML = CANVAS_DIR / "index.html"
+
+CSS_CORE_ORDER = [
+    "tokens.css",
+    "layout.css",
+    "ui-kit.css",
+    "motion.css",
+    "ux-polish.css",
+]
 
 CSS_ORDER = [
     "tokens.css",
@@ -30,7 +54,67 @@ CSS_ORDER = [
     "ux-polish.css",
 ]
 
+JS_CORE_ORDER = [
+    "chunk-loader.js",
+    "data-adapter.js",
+    "icons.js",
+    "motion.js",
+    "kernel.js",
+    "humanizer.js",
+    "data-grid.js",
+    "ui-kit.js",
+    "plugin-host.js",
+    "stage.js",
+    "runtime.js",
+    "drawer.js",
+    "shell.js",
+]
+
+JS_LITE_ACCEL_ORDER = [
+    "chunk-loader.js",
+    "data-adapter.js",
+    "icons.js",
+    "motion.js",
+    "kernel.js",
+    "dense-scatter.js",
+    "humanizer.js",
+    "data-grid.js",
+    "ui-kit.js",
+    "plugin-host.js",
+    "capability-packs.js",
+    "stage.js",
+    "runtime.js",
+    "drawer.js",
+    "shell.js",
+]
+
+# Multi-file Web App initial app.js excludes standalone lazy chunks (`dense-scatter.js`, `layout-engine.js`)
+# and heavy vendors (`vendor-ag-grid.js`, `vendor-driver.js`).
+JS_WEBAPP_CORE_ORDER = [
+    "chunk-loader.js",
+    "data-adapter.js",
+    "browser-fs.js",
+    "icons.js",
+    "motion.js",
+    "kernel.js",
+    "humanizer.js",
+    "data-grid.js",
+    "onboarding.js",
+    "ui-kit.js",
+    "plugin-host.js",
+    "capability-packs.js",
+    "surfaces.js",
+    "stage.js",
+    "runtime.js",
+    "drawer.js",
+    "workspace-shell.js",
+    "shell.js",
+]
+
 JS_ORDER = [
+    "chunk-loader.js",
+    "data-adapter.js",
+    "browser-fs.js",
     "icons.js",
     "motion.js",
     "kernel.js",
@@ -53,15 +137,18 @@ JS_ORDER = [
 PAYLOAD_MARKER = '<script id="gloss-crystal-payload" type="application/gloss+json"></script>'
 
 
-def _ensure_vendor_bundle() -> str:
-    """Build or load the tree-shaken `motion` + `@floating-ui/dom` vendor IIFE when Bun is available."""
+def _sha8(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()[:10]
+
+
+def _build_vendor_bundle(entry_name: str, out_path: Path) -> str:
     bun = shutil.which("bun")
-    vendor_entry = SRC_DIR / "vendor-entry.js"
+    vendor_entry = SRC_DIR / entry_name
     has_nm = (CANVAS_DIR / "node_modules").is_dir()
     if bun and has_nm and vendor_entry.is_file():
         need_build = (
-            not VENDOR_BUNDLE.is_file()
-            or vendor_entry.stat().st_mtime > VENDOR_BUNDLE.stat().st_mtime
+            not out_path.is_file()
+            or vendor_entry.stat().st_mtime > out_path.stat().st_mtime
         )
         if need_build:
             DIST_DIR.mkdir(parents=True, exist_ok=True)
@@ -71,7 +158,7 @@ def _ensure_vendor_bundle() -> str:
                     "build",
                     str(vendor_entry),
                     "--outfile",
-                    str(VENDOR_BUNDLE),
+                    str(out_path),
                     "--target=browser",
                     "--format=iife",
                     "--minify",
@@ -81,14 +168,30 @@ def _ensure_vendor_bundle() -> str:
                 text=True,
             )
             if res.returncode != 0:
-                raise RuntimeError(f"Bun vendor build failed:\n{res.stderr}")
-    if VENDOR_BUNDLE.is_file():
-        return VENDOR_BUNDLE.read_text(encoding="utf-8").strip()
+                raise RuntimeError(f"Bun vendor build failed ({entry_name}):\n{res.stderr}")
+    if out_path.is_file():
+        return out_path.read_text(encoding="utf-8").strip()
     return ""
 
 
-def _minify_with_bun(content: str, ext: str) -> str:
-    """Run safe whitespace + syntax minification via Bun (preserves function identifiers!)."""
+def _ensure_vendor_bundle() -> str:
+    return _build_vendor_bundle("vendor-entry.js", VENDOR_FULL_BUNDLE)
+
+
+def _ensure_vendor_core() -> str:
+    return _build_vendor_bundle("vendor-core-entry.js", VENDOR_CORE_BUNDLE)
+
+
+def _ensure_vendor_ag_grid() -> str:
+    return _build_vendor_bundle("vendor-ag-grid-entry.js", VENDOR_AG_GRID_BUNDLE)
+
+
+def _ensure_vendor_driver() -> str:
+    return _build_vendor_bundle("vendor-driver-entry.js", VENDOR_DRIVER_BUNDLE)
+
+
+def _minify_with_bun(content: str, ext: str, *, mangle_identifiers: bool = False) -> str:
+    """Run Bun minification. `mangle_identifiers=False` preserves internal identifiers for test compatibility."""
     bun = shutil.which("bun")
     if not bun:
         return content
@@ -104,9 +207,11 @@ def _minify_with_bun(content: str, ext: str) -> str:
                 "--outfile",
                 str(out_p),
                 "--target=browser",
-                "--minify-whitespace",
-                "--minify-syntax",
             ]
+            if mangle_identifiers:
+                cmd.append("--minify")
+            else:
+                cmd.extend(["--minify-whitespace", "--minify-syntax"])
             res = subprocess.run(cmd, capture_output=True, text=True)
             if res.returncode == 0 and out_p.is_file():
                 minified = out_p.read_text(encoding="utf-8").strip()
@@ -135,50 +240,263 @@ def _ensure_driver_css() -> str:
     return ""
 
 
-def build_canvas(write: bool = True, *, minify: bool = True) -> str:
-    template = (SRC_DIR / "template.html").read_text(encoding="utf-8")
+def _concat_css(css_files: list[str], *, include_driver_css: bool = False) -> str:
     css_chunks = []
-    driver_css = _ensure_driver_css()
-    if driver_css:
-        css_chunks.append("/* === driver.bundle.css === */\n" + driver_css)
-    for name in CSS_ORDER:
+    if include_driver_css:
+        driver_css = _ensure_driver_css()
+        if driver_css:
+            css_chunks.append("/* === driver.bundle.css === */\n" + driver_css)
+    for name in css_files:
         css_chunks.append(f"/* === {name} === */\n" + (SRC_DIR / name).read_text(encoding="utf-8").strip())
-    css_raw = "\n\n".join(css_chunks)
-    css_bundle = _minify_with_bun(css_raw, ".css") if minify else css_raw
+    return "\n\n".join(css_chunks)
 
-    vendor_js = _ensure_vendor_bundle()
+
+def _concat_iife_js(js_files: list[str]) -> str:
     js_parts = []
-    for name in JS_ORDER:
-        body = (SRC_DIR / name).read_text(encoding="utf-8").strip()
+    for name in js_files:
+        p = SRC_DIR / name
+        if not p.is_file():
+            continue
+        body = p.read_text(encoding="utf-8").strip()
         js_parts.append(f"  /* === {name} === */\n{body}")
-    app_js = '(function () {\n  "use strict";\n\n' + "\n\n".join(js_parts) + "\n})();"
-    if minify:
-        app_js = _minify_with_bun(app_js, ".js")
+    return '(function () {\n  "use strict";\n\n' + "\n\n".join(js_parts) + "\n})();"
 
+
+def _assemble_single_file(
+    template: str,
+    *,
+    css_files: list[str],
+    js_files: list[str],
+    vendor_js: str,
+    include_driver_css: bool = False,
+    minify: bool = True,
+    mangle_identifiers: bool = False,
+) -> str:
+    css_raw = _concat_css(css_files, include_driver_css=include_driver_css)
+    css_bundle = _minify_with_bun(css_raw, ".css") if minify else css_raw
+    app_js = _concat_iife_js(js_files)
+    if minify:
+        app_js = _minify_with_bun(app_js, ".js", mangle_identifiers=mangle_identifiers)
     js_bundle = (vendor_js + "\n" + app_js) if vendor_js else app_js
     if "</script" in js_bundle.lower():
         js_bundle = js_bundle.replace("</script", "<\\/script").replace("</SCRIPT", "<\\/SCRIPT")
-
     html = template.replace("/*__GLOSS_CSS__*/", css_bundle, 1)
     html = html.replace("/*__GLOSS_JS__*/", js_bundle, 1)
-
     if PAYLOAD_MARKER not in html:
         raise RuntimeError(f"Built canvas HTML is missing required marker: {PAYLOAD_MARKER}")
     if "/*__GLOSS_CSS__*/" in html or "/*__GLOSS_JS__*/" in html:
         raise RuntimeError("Template placeholders were not fully substituted.")
-
-    if write:
-        OUT_HTML.write_text(html, encoding="utf-8")
     return html
 
 
+def build_single_file_templates(*, write: bool = True, minify: bool = True) -> dict[str, str]:
+    """Build capability-shaken single-file HTML templates (`lite`, `lite-accel`, `multi`, `full`)."""
+    template = (SRC_DIR / "template.html").read_text(encoding="utf-8")
+    vendor_full = _ensure_vendor_bundle()
+    vendor_core = _ensure_vendor_core()
+
+    full_html = _assemble_single_file(
+        template,
+        css_files=CSS_ORDER,
+        js_files=JS_ORDER,
+        vendor_js=vendor_full,
+        include_driver_css=True,
+        minify=minify,
+        mangle_identifiers=False,
+    )
+    lite_html = _assemble_single_file(
+        template,
+        css_files=CSS_CORE_ORDER,
+        js_files=JS_CORE_ORDER,
+        vendor_js=vendor_core,
+        include_driver_css=False,
+        minify=minify,
+        mangle_identifiers=True,
+    )
+    lite_accel_html = _assemble_single_file(
+        template,
+        css_files=CSS_CORE_ORDER,
+        js_files=JS_LITE_ACCEL_ORDER,
+        vendor_js=vendor_core,
+        include_driver_css=False,
+        minify=minify,
+        mangle_identifiers=True,
+    )
+    multi_html = _assemble_single_file(
+        template,
+        css_files=CSS_ORDER,
+        js_files=JS_ORDER,
+        vendor_js=vendor_core,
+        include_driver_css=False,
+        minify=minify,
+        mangle_identifiers=True,
+    )
+
+    variants = {
+        "lite": lite_html,
+        "lite-accel": lite_accel_html,
+        "multi": multi_html,
+        "full": full_html,
+    }
+    if write:
+        OUT_HTML.write_text(full_html, encoding="utf-8")
+        out_dirs = [TEMPLATES_DIR]
+        if ENGINE_PKG_DIR.is_dir():
+            out_dirs.append(ENGINE_ASSETS_TEMPLATES_DIR)
+        for out_dir in out_dirs:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            for name, html_str in variants.items():
+                (out_dir / f"canvas-{name}.html").write_text(html_str, encoding="utf-8")
+    return variants
+
+
+def build_webapp_bundle(*, write: bool = True, minify: bool = True) -> dict[str, object]:
+    """Build multi-file modular Web App (`dist/webapp/` & `packages/engine/src/gloss_tools/_webapp/`)."""
+    template = (SRC_DIR / "template.html").read_text(encoding="utf-8")
+
+    vendor_core = _ensure_vendor_core()
+    vendor_ag_grid = _ensure_vendor_ag_grid()
+    vendor_driver = _ensure_vendor_driver()
+    driver_css_raw = _ensure_driver_css()
+    driver_css = _minify_with_bun(driver_css_raw, ".css") if (minify and driver_css_raw) else driver_css_raw
+
+    core_css_raw = _concat_css(CSS_ORDER, include_driver_css=False)
+    core_css = _minify_with_bun(core_css_raw, ".css") if minify else core_css_raw
+
+    app_js_raw = _concat_iife_js(JS_WEBAPP_CORE_ORDER)
+    app_js = _minify_with_bun(app_js_raw, ".js", mangle_identifiers=True) if minify else app_js_raw
+
+    dense_chunk_raw = (
+        '(function(){"use strict";\n'
+        + (SRC_DIR / "dense-scatter.js").read_text(encoding="utf-8").strip()
+        + "\nwindow.GlossDenseScatter=GlossDenseScatter;\n})();"
+    )
+    dense_chunk_js = _minify_with_bun(dense_chunk_raw, ".js", mangle_identifiers=True) if minify else dense_chunk_raw
+
+    layout_chunk_raw = (
+        '(function(){"use strict";\n'
+        + (SRC_DIR / "layout-engine.js").read_text(encoding="utf-8").strip()
+        + "\nwindow.GlossLayout=GlossLayout;\nwindow.GlossGraphLayout=GlossGraphLayout;\n})();"
+    )
+    layout_chunk_js = _minify_with_bun(layout_chunk_raw, ".js", mangle_identifiers=True) if minify else layout_chunk_raw
+
+    files_map: dict[str, bytes] = {
+        "assets/core.css": core_css.encode("utf-8"),
+        "assets/vendor-core.js": vendor_core.encode("utf-8"),
+        "assets/app.js": app_js.encode("utf-8"),
+        "assets/chunks/vendor-ag-grid.js": vendor_ag_grid.encode("utf-8"),
+        "assets/chunks/vendor-driver.js": vendor_driver.encode("utf-8"),
+        "assets/chunks/driver.css": driver_css.encode("utf-8"),
+        "assets/chunks/dense-scatter.js": dense_chunk_js.encode("utf-8"),
+        "assets/chunks/layout-engine.js": layout_chunk_js.encode("utf-8"),
+    }
+
+    # Include optional worker-compute.js / sw.js / pwa manifest when present in src/
+    for extra_src, extra_dst in (
+        ("worker-compute.js", "assets/worker-compute.js"),
+        ("sw.js", "sw.js"),
+        ("manifest.webmanifest", "manifest.webmanifest"),
+    ):
+        ep = SRC_DIR / extra_src
+        if ep.is_file():
+            raw_e = ep.read_text(encoding="utf-8")
+            if extra_src.endswith(".js") and minify:
+                raw_e = _minify_with_bun(raw_e, ".js", mangle_identifiers=False)
+            files_map[extra_dst] = raw_e.encode("utf-8")
+
+    hashes = {rel: _sha8(raw) for rel, raw in files_map.items()}
+    build_hash = _sha8("".join(f"{k}:{v}" for k, v in sorted(hashes.items())).encode("utf-8"))
+
+    chunks_cfg: dict[str, dict[str, str]] = {}
+    if files_map["assets/chunks/vendor-ag-grid.js"]:
+        chunks_cfg["ag-grid"] = {"js": f"assets/chunks/vendor-ag-grid.js?v={hashes['assets/chunks/vendor-ag-grid.js']}"}
+    if files_map["assets/chunks/vendor-driver.js"]:
+        chunks_cfg["driver"] = {
+            "js": f"assets/chunks/vendor-driver.js?v={hashes['assets/chunks/vendor-driver.js']}",
+            "css": f"assets/chunks/driver.css?v={hashes['assets/chunks/driver.css']}",
+        }
+    chunks_cfg["dense-scatter"] = {"js": f"assets/chunks/dense-scatter.js?v={hashes['assets/chunks/dense-scatter.js']}"}
+    chunks_cfg["layout-engine"] = {"js": f"assets/chunks/layout-engine.js?v={hashes['assets/chunks/layout-engine.js']}"}
+
+    webapp_cfg = {
+        "mode": "webapp",
+        "version": build_hash,
+        "chunks": chunks_cfg,
+        "workerUrl": (
+            f"assets/worker-compute.js?v={hashes['assets/worker-compute.js']}"
+            if "assets/worker-compute.js" in hashes
+            else None
+        ),
+    }
+
+    css_tag = f'<link rel="stylesheet" href="assets/core.css?v={hashes["assets/core.css"]}" />'
+    if "manifest.webmanifest" in hashes:
+        css_tag = f'<link rel="manifest" href="manifest.webmanifest?v={hashes["manifest.webmanifest"]}" />\n{css_tag}'
+
+    cfg_json = json.dumps(webapp_cfg, separators=(",", ":"))
+    js_tags = (
+        f'<script>window.__GLOSS_WEBAPP_CONFIG__=Object.assign({cfg_json},window.__GLOSS_WEBAPP_CONFIG__||{{}});</script>\n'
+        f'<!--__GLOSS_WEBAPP_BOOT__-->\n'
+        f'<script src="assets/vendor-core.js?v={hashes["assets/vendor-core.js"]}"></script>\n'
+        f'<script src="assets/app.js?v={hashes["assets/app.js"]}"></script>'
+    )
+
+    webapp_html = template.replace("<style>\n/*__GLOSS_CSS__*/\n</style>", css_tag, 1)
+    webapp_html = webapp_html.replace("<script>\n/*__GLOSS_JS__*/\n</script>", js_tags, 1)
+    if "/*__GLOSS_CSS__*/" in webapp_html or "/*__GLOSS_JS__*/" in webapp_html:
+        raise RuntimeError("WebApp HTML template placeholders were not fully substituted.")
+
+    files_map["index.html"] = webapp_html.encode("utf-8")
+    hashes["index.html"] = _sha8(files_map["index.html"])
+
+    manifest_doc = {
+        "format": "gloss-webapp-manifest",
+        "version": build_hash,
+        "initial_bytes": (
+            len(files_map["index.html"])
+            + len(files_map["assets/core.css"])
+            + len(files_map["assets/vendor-core.js"])
+            + len(files_map["assets/app.js"])
+        ),
+        "files": {
+            rel: {"bytes": len(raw), "sha8": hashes[rel]}
+            for rel, raw in sorted(files_map.items())
+        },
+        "chunks": chunks_cfg,
+    }
+    files_map["manifest.json"] = (json.dumps(manifest_doc, indent=2) + "\n").encode("utf-8")
+
+    if write:
+        out_dirs = [WEBAPP_DIR]
+        if ENGINE_PKG_DIR.is_dir():
+            out_dirs.append(ENGINE_WEBAPP_DIR)
+        for out_dir in out_dirs:
+            if out_dir.exists():
+                shutil.rmtree(out_dir)
+            for rel, raw in files_map.items():
+                dst = out_dir / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(raw)
+    return manifest_doc
+
+
+def build_canvas(write: bool = True, *, minify: bool = True) -> str:
+    variants = build_single_file_templates(write=write, minify=minify)
+    build_webapp_bundle(write=write, minify=minify)
+    return variants["full"]
+
+
 def main() -> int:
-    html = build_canvas(write=True)
-    lines = html.count("\n") + 1
-    vendor_tag = "+ motion/floating-ui vendor" if VENDOR_BUNDLE.is_file() else "(pure-python mode)"
+    variants = build_single_file_templates(write=True, minify=True)
+    wa_manifest = build_webapp_bundle(write=True, minify=True)
     print(
-        f"Built {OUT_HTML} ({len(html):,} bytes, {lines:,} lines) "
-        f"from {len(CSS_ORDER)} CSS + {len(JS_ORDER)} JS modules {vendor_tag}."
+        f"Built single-file templates: "
+        + ", ".join(f"{k}={len(v):,} B" for k, v in variants.items())
+    )
+    print(
+        f"Built modular Web App -> {WEBAPP_DIR} & {ENGINE_WEBAPP_DIR} "
+        f"(initial={wa_manifest['initial_bytes']:,} B, "
+        f"ag-grid chunk={wa_manifest['files']['assets/chunks/vendor-ag-grid.js']['bytes']:,} B)."
     )
     return 0
 

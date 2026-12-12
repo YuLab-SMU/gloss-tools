@@ -86,7 +86,8 @@ from .living_grammar import (
     validate_living_spec,
 )
 from .living_unit import export_living_unit, preview_share_package, verify_exported_living_unit
-from .serve import serve_workbench
+from .serve import create_workbench_server, load_webapp_dir, serve_workbench
+from .daemon import daemon_status, ensure_webapp_daemon, stop_daemon
 from .plugins import (
     DomainPlugin,
     PerturbationPlugin,
@@ -195,6 +196,11 @@ __all__ = [
     "preview_share_package",
     "verify_exported_living_unit",
     "serve_workbench",
+    "create_workbench_server",
+    "load_webapp_dir",
+    "ensure_webapp_daemon",
+    "daemon_status",
+    "stop_daemon",
     "DomainPlugin",
     "PluginRegistry",
     "SurvivalPlugin",

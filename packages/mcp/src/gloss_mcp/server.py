@@ -30,6 +30,7 @@ from gloss_tools import (
     detect_capabilities,
     diff_figures,
     drive_workbench,
+    ensure_webapp_daemon,
     evaluate_convergence,
     export_living_unit,
     focus_decode,
@@ -423,14 +424,16 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     },
     {
         "name": "gloss_open_canvas",
-        "title": "Open Gloss Interactive Container & Export Living Unit",
-        "description": "Export a self-contained .gloss.html Living Research Unit (embedding immutable crystal, views, epistemic work, and persisted artifacts) and mount the MCP App container UI.",
+        "title": "Open Gloss Local Web App or Export Living Unit",
+        "description": "Open a `.gloss` figure/project in the local single-instance Gloss Web App (`127.0.0.1`, default interactive mode — fast streaming, zero disk clutter) OR export a self-contained `.gloss.html` when `mode='export_html'` or export options (`out_html_path`, `share_mode`, `preview_only`, `claims`) are passed.",
         "annotations": _MUTATING_SAFE_ANNOTATIONS,
         "_meta": {"ui": {"resourceUri": CANVAS_RESOURCE_URI}},
         "inputSchema": {
             "type": "object",
             "properties": {
                 "bundle_path": {"type": "string"},
+                "mode": {"type": "string", "enum": ["auto", "webapp", "export_html"], "default": "auto", "description": "'webapp' reuses/starts local single-instance Web App daemon; 'export_html' writes a self-contained .gloss.html; 'auto' opens Web App unless export options are given."},
+                "open_browser": {"type": "boolean", "default": False, "description": "When mode resolves to 'webapp', optionally auto-open the system browser tab."},
                 "out_html_path": {"type": "string"},
                 "project_dir": {"type": "string"},
                 "work_dir": {"type": "string"},
@@ -441,7 +444,33 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 "allow_public": {"type": "boolean", "default": False, "description": "Confirm human review before exporting share_mode='public'."},
                 "include_comments": {"type": "boolean", "default": False},
                 "include_evidence": {"type": "boolean", "default": False},
+                "full_grid": {"type": "boolean", "default": False, "description": "Force embedding the ~1.1 MB offline AG Grid bundle in exported .gloss.html."},
                 "surface": {"type": "string", "enum": ["workspace", "workbench", "manuscript-plate", "scrolly-story", "figure-graph"], "description": "Optional default presentation surface ('workspace' opens the composable Split+Tabs layout canvas)."},
+            },
+            "required": ["bundle_path"],
+        },
+    },
+    {
+        "name": "gloss_export_living",
+        "title": "Preview or Export Slim Self-Contained .gloss.html",
+        "description": "Dedicated sharing & archival exporter producing a capability-shaken, unpack-verified single-file `.gloss.html` (`review` / `public` / `archive`) for advisors, reviewers, or manuscript supplementary files.",
+        "annotations": _MUTATING_SAFE_ANNOTATIONS,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "bundle_path": {"type": "string"},
+                "out_html_path": {"type": "string"},
+                "project_dir": {"type": "string"},
+                "work_dir": {"type": "string"},
+                "claims": {"type": "array", "items": {"type": "object"}},
+                "single_figure": {"type": "boolean", "default": True},
+                "share_mode": {"type": "string", "enum": ["archive", "review", "public"], "default": "review"},
+                "preview_only": {"type": "boolean", "default": False},
+                "allow_public": {"type": "boolean", "default": False},
+                "include_comments": {"type": "boolean", "default": False},
+                "include_evidence": {"type": "boolean", "default": False},
+                "full_grid": {"type": "boolean", "default": False},
+                "surface": {"type": "string", "enum": ["workspace", "workbench", "manuscript-plate", "scrolly-story", "figure-graph"]},
             },
             "required": ["bundle_path"],
         },
@@ -992,21 +1021,50 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
             else:
                 payload = {"ok": False, "gate_status": "FAIL", "error_code": "UNKNOWN_WORK_ACTION", "summary": f"Unknown action: {act}"}
         elif name == "gloss_open_canvas":
+            req_mode = str(args.get("mode") or "auto").strip().lower()
+            has_export_args = any(
+                args.get(k) is not None
+                for k in ("out_html_path", "share_mode", "claims")
+            ) or bool(args.get("preview_only") or args.get("allow_public") or args.get("full_grid"))
+            if req_mode == "export_html" or (req_mode == "auto" and has_export_args):
+                payload = export_living_unit(
+                    args["bundle_path"],
+                    out_html_path=args.get("out_html_path"),
+                    work_dir=args.get("work_dir"),
+                    project_dir=args.get("project_dir"),
+                    claims=args.get("claims"),
+                    include_project_crystals=not bool(args.get("single_figure", False)),
+                    surface=args.get("surface"),
+                    share_mode=args.get("share_mode"),
+                    preview_only=bool(args.get("preview_only", False)),
+                    allow_public=bool(args.get("allow_public", False)),
+                    include_comments=bool(args.get("include_comments", False)),
+                    include_evidence=bool(args.get("include_evidence", False)),
+                    full_grid=bool(args.get("full_grid", False)),
+                )
+            else:
+                payload = ensure_webapp_daemon(
+                    args["bundle_path"],
+                    surface=args.get("surface"),
+                    open_browser=bool(args.get("open_browser", False)),
+                )
+            meta = {"ui": {"resourceUri": CANVAS_RESOURCE_URI}}
+        elif name == "gloss_export_living":
             payload = export_living_unit(
                 args["bundle_path"],
                 out_html_path=args.get("out_html_path"),
                 work_dir=args.get("work_dir"),
                 project_dir=args.get("project_dir"),
                 claims=args.get("claims"),
-                include_project_crystals=not bool(args.get("single_figure", False)),
+                include_project_crystals=not bool(args.get("single_figure", True)),
                 surface=args.get("surface"),
-                share_mode=args.get("share_mode"),
+                share_mode=args.get("share_mode") or "review",
                 preview_only=bool(args.get("preview_only", False)),
                 allow_public=bool(args.get("allow_public", False)),
                 include_comments=bool(args.get("include_comments", False)),
                 include_evidence=bool(args.get("include_evidence", False)),
+                full_grid=bool(args.get("full_grid", False)),
             )
-            meta = {"ui": {"resourceUri": CANVAS_RESOURCE_URI}}
         elif name == "gloss_accrete_context":
             payload = accrete_context(
                 args["bundle_path"],

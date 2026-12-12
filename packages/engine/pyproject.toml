@@ -24,3 +24,6 @@ glt = "gloss_tools.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+gloss_tools = ["_webapp/**/*", "_webapp/*", "_assets/**/*", "_assets/*"]

@@ -478,6 +478,12 @@
 
   function setActiveSurface(surfId) {
     if (surfId !== "workbench" && !GlossPluginHost.surfaces[surfId]) return;
+    if ((surfId === "workspace" || surfId === "figure-graph") && typeof GlossLayout === "undefined" && typeof GlossChunkLoader !== "undefined" && GlossChunkLoader.hasChunk("layout-engine")) {
+      GlossChunkLoader.ensure("layout-engine").then(function (ok) {
+        if (ok) setActiveSurface(surfId);
+      });
+      return;
+    }
     var prevIdx = SURFACE_ORDER.indexOf(state.activeSurface);
     var nextIdx = SURFACE_ORDER.indexOf(surfId);
     var dir = nextIdx >= prevIdx ? 1 : -1;
@@ -486,6 +492,11 @@
     GlossMotion.runDirectionalTransition(dir, function () { renderAll(); }, function () {
       return surfId === "workbench" ? document.getElementById("container-shell") : document.getElementById("surface-host");
     });
+    if (surfId !== "workbench" && typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.ensureAllFiguresLoaded) {
+      GlossDataAdapter.ensureAllFiguresLoaded().then(function (loadedAny) {
+        if (loadedAny && state.activeSurface === surfId) renderAll();
+      });
+    }
   }
 
   function renderActiveSurface() {

@@ -147,11 +147,17 @@
           : ('<div class="pop-item-sub">图 ' + (idx + 1) + " · " + escHtml(engLbl) + "</div>");
         return '<button class="pop-item' + (fid === state.activeFigId ? " active" : "") + '" data-pick-fig="' + escHtml(fid) + '" type="button"><div class="pop-item-main"><div class="pop-item-title">' + escHtml(getLiveDisplayName(fc)) + "</div>" + subLine + "</div></button>";
       }).join("");
-      items += '<div class="pop-divider"></div><button class="pop-item" data-pick-import="1" type="button"><div class="pop-item-main"><div class="pop-item-title" style="display:flex;align-items:center;gap:6px;">' + ico("folderPlus", "sm") + "<span>导入本地 .gloss 目录…</span></div></div></button>";
+      items += '<div class="pop-divider"></div>';
+      if (typeof GlossBrowserFS !== "undefined" && GlossBrowserFS.isDirectoryPickerSupported && GlossBrowserFS.isDirectoryPickerSupported() && !state.liveServer) {
+        items += '<button class="pop-item" data-pick-fs-dir="1" type="button"><div class="pop-item-main"><div class="pop-item-title" style="display:flex;align-items:center;gap:6px;">' + ico("folderPlus", "sm") + "<span>挂载本地课题文件夹（⌘S 原位保存）…</span></div></div></button>";
+      }
+      items += '<button class="pop-item" data-pick-import="1" type="button"><div class="pop-item-main"><div class="pop-item-title" style="display:flex;align-items:center;gap:6px;">' + ico("folderPlus", "sm") + "<span>导入本地 .gloss 目录 / .gloss.zip…</span></div></div></button>";
       fMenu.innerHTML = items;
       fMenu.querySelectorAll("[data-pick-fig]").forEach(function (b) {
         b.addEventListener("click", function () { closeAllMenus(); setActiveFigure(b.getAttribute("data-pick-fig"), false); });
       });
+      var fsDirBtn = fMenu.querySelector("[data-pick-fs-dir]");
+      if (fsDirBtn) fsDirBtn.addEventListener("click", function () { closeAllMenus(); mountLocalDirectoryViaPicker(); });
       var imp = fMenu.querySelector("[data-pick-import]");
       if (imp) imp.addEventListener("click", function () { closeAllMenus(); var inp = document.getElementById("inp-dir-import"); if (inp) inp.click(); });
     }
@@ -204,13 +210,14 @@
       surfSw.style.display = hasAnyFig ? "inline-flex" : "none";
       surfSw.querySelectorAll("[data-surface]").forEach(function (sb) {
         var sid = sb.getAttribute("data-surface");
-        var showThis = sid === "figure-graph" ? hasGraph : ((sid === "manuscript-plate" || sid === "scrolly-story") ? hasRichSurf : true);
+        var registered = sid === "workbench" || Boolean(GlossPluginHost.surfaces[sid]);
+        var showThis = registered && (sid === "figure-graph" ? hasGraph : ((sid === "manuscript-plate" || sid === "scrolly-story") ? hasRichSurf : true));
         sb.style.display = showThis ? "inline-flex" : "none";
         if (hasAnyFig && showThis) visibleSurfs.push(sid);
         sb.classList.toggle("active", state.activeSurface === sid);
         if (!sb._surfWired) {
           sb._surfWired = true;
-          sb.addEventListener("click", function () { setActiveSurface(sid); });
+          sb.addEventListener("click", function () { if (typeof setActiveSurface === "function") setActiveSurface(sid); });
         }
       });
       if (hasAnyFig) {
@@ -230,7 +237,7 @@
           return '<button class="pop-item' + (sid === state.activeSurface ? " active" : "") + '" data-pick-surf="' + escHtml(sid) + '" type="button"><div class="pop-item-main"><div class="pop-item-title">' + escHtml(SURFACE_LABELS[sid] || sid) + '</div></div></button>';
         }).join("");
         surfPickMenu.querySelectorAll("[data-pick-surf]").forEach(function (b) {
-          b.addEventListener("click", function () { closeAllMenus(); setActiveSurface(b.getAttribute("data-pick-surf")); });
+          b.addEventListener("click", function () { closeAllMenus(); if (typeof setActiveSurface === "function") setActiveSurface(b.getAttribute("data-pick-surf")); });
         });
       }
     }
@@ -251,6 +258,9 @@
       moreItems.push('<button class="pop-item" data-more-act="chrome-toggle" type="button"><div class="pop-item-main"><div class="pop-item-title">' + (effChrome === "minimal" ? "展开完整顶栏" : "切换极简视图容器模式") + '</div></div></button>');
       moreItems.push('<button class="pop-item" data-more-act="chrome-none" type="button"><div class="pop-item-main"><div class="pop-item-title">隐藏顶栏（纯净视口）</div></div></button>');
       moreItems.push('<button class="pop-item" data-more-act="tour" type="button"><div class="pop-item-main"><div class="pop-item-title">3 步快速引导</div></div></button>');
+      if (typeof GlossDataAdapter === "undefined" || GlossDataAdapter.isInline()) {
+        moreItems.push('<div class="pop-divider"></div><button class="pop-item" data-more-act="open-webapp" type="button"><div class="pop-item-main"><div class="pop-item-title">在 Web 工作台打开（本地算力 · 零上传）</div><div class="pop-item-sub">解锁多图联动、大表宽屏与本地目录直读写</div></div></button>');
+      }
       moreMenu.innerHTML = moreItems.join("");
       moreMenu.querySelectorAll("[data-more-act]").forEach(function (b) {
         b.addEventListener("click", function () {
@@ -264,6 +274,10 @@
           else if (act === "chrome-toggle") { applyChromeMode(resolveEffectiveChromeMode() === "minimal" ? "full" : "minimal"); renderTopbar(); }
           else if (act === "chrome-none") { applyChromeMode("none"); renderTopbar(); }
           else if (act === "tour" && typeof GlossOnboarding !== "undefined") GlossOnboarding.startTour();
+          else if (act === "open-webapp") {
+            window.open("https://yulab-smu.github.io/gloss-tools/app/", "_blank", "noopener");
+            showToast("已打开零上传 Web 工作台，直接将当前 .gloss.html 或课题文件夹拖入即可");
+          }
         });
       });
     }
@@ -298,15 +312,22 @@
       bDock.addEventListener("click", function () {
         state.dockOpen = true;
         state.dockTab = "comments";
-        setActiveSurface("workbench");
+        if (typeof setActiveSurface === "function") setActiveSurface("workbench");
+        else renderAll();
       });
     }
   }
 
   function renderAll() {
     renderTopbar();
-    renderActiveSurface();
-    if (state.activeSurface === "workbench") {
+    if (typeof renderActiveSurface === "function") {
+      renderActiveSurface();
+    } else {
+      var wbShell = document.getElementById("container-shell");
+      if (wbShell) wbShell.style.display = "flex";
+      document.body.setAttribute("data-surface", "workbench");
+    }
+    if (state.activeSurface === "workbench" || typeof renderActiveSurface !== "function") {
       renderStage();
       renderDrawerSlot();
       renderOverlaySlot();
@@ -411,7 +432,7 @@
 
     // 5. Quick Canvas Commands
     var cmds = [
-      { title: "切换到自由分屏画布（自定义布局语法）", kw: "workspace split tabs layout 自由画布 分屏 布局语法", meta: "Workspace", run: function () { setActiveSurface("workspace"); } },
+      { title: "切换到自由分屏画布（自定义布局语法）", kw: "workspace split tabs layout 自由画布 分屏 布局语法", meta: "Workspace", run: function () { if (typeof setActiveSurface === "function") setActiveSurface("workspace"); } },
       { title: "一键智能避让防重叠", kw: "deoverlap layout 避让 防重叠 排版", meta: "矢量排版", run: function () { var c = getActiveCrystal(); var svg = c ? _svgMountCache[c.figure_id] : null; if (c && svg) autoDeoverlapEditableLabels(c, svg); } },
       { title: "复制 300 DPI 高清图到剪贴板", kw: "copy png clipboard 复制 高清图", meta: "PNG", run: copyActivePngToClipboard },
       { title: "导出纯净出版级矢量 SVG", kw: "export svg download 导出 矢量", meta: ".svg", run: downloadActiveSvg },
@@ -901,6 +922,30 @@
   function downloadShareHtml(mode, opts) {
     var crys = getActiveCrystal();
     if (!crys) return;
+    if (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.isLocalEngine()) {
+      var o = opts || {};
+      GlossDataAdapter.downloadVerifiedExport({
+        figure_id: crys.figure_id,
+        share_mode: mode || "review",
+        single_figure: o.singleFigure !== false,
+        allow_public: Boolean(o.allowPublic || mode === "public"),
+        include_comments: Boolean(o.includeComments),
+        include_evidence: Boolean(o.includeEvidence),
+        full_grid: Boolean(o.fullGrid),
+      }).then(function (res) {
+        if (!res || !res.ok || !res.blob) {
+          showToast((res && (res.summary || res.error)) || "导出失败，请检查审计状态与权限设置");
+          return;
+        }
+        state.hasUnsavedOfflineComments = false;
+        triggerDownload(res.blob, res.filename);
+        var kb = Math.round((res.bytes || 0) / 1024);
+        showToast("已通过本地引擎校验并导出瘦身活图：" + res.filename + "（" + kb + " KB · " + (res.template_profile || "lite") + "）");
+      }).catch(function (err) {
+        showToast("导出失败：" + String(err));
+      });
+      return;
+    }
     var envObj = buildShareEnvelope(mode, opts);
     if (!envObj) return;
     if (envObj.error) { showToast(envObj.error); return; }
@@ -1004,11 +1049,15 @@
   function mergeReviewReceiptObject(payload) {
     if (!payload || typeof payload !== "object") return 0;
     if (state.liveServer) {
-      fetch("/api/comments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "import", scope: "project", receipt: payload }),
-      }).then(function (r) { return r.json(); }).then(function (res) {
+      var impBody = { action: "import", scope: "project", receipt: payload };
+      var impReq = (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.apiPostJson)
+        ? GlossDataAdapter.apiPostJson("/api/comments", impBody)
+        : fetch("/api/comments", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(impBody),
+          }).then(function (r) { return r.json(); });
+      impReq.then(function (res) {
         showToast("已合并审阅批注回执：新增 " + (res.added_threads || 0) + " 条，更新 " + (res.updated_threads || 0) + " 条");
       }).catch(function () {});
     }
@@ -1123,10 +1172,50 @@
     return out;
   }
 
-  /* ===== LOCAL .gloss/ FOLDER, .gloss.html & .gloss-comments.json DROP-IN LOADER ===== */
+  function mountLocalDirectoryViaPicker() {
+    if (typeof GlossBrowserFS === "undefined" || !GlossBrowserFS.openDirectoryPicker) {
+      var inp = document.getElementById("inp-dir-import");
+      if (inp) inp.click();
+      return;
+    }
+    GlossBrowserFS.openDirectoryPicker()
+      .then(function (envObj) {
+        if (!envObj) return;
+        state.activeFigId = null;
+        state.stageFigIds = [];
+        state.crystals = {};
+        hydrateEnvelope(envObj);
+        renderAll();
+        var n = state.figureOrder.length;
+        var rw = GlossBrowserFS.canWrite() ? "（支持 ⌘S 原位保存至 .gloss.work/ · 零上传）" : "（本地只读模式 · 零上传）";
+        showToast("已本地挂载 " + n + " 张图表" + rw);
+      })
+      .catch(function (err) {
+        showToast("打开本地目录失败：" + String(err && err.message ? err.message : err));
+      });
+  }
+
+  /* ===== LOCAL .gloss/ FOLDER, .gloss.zip, .gloss.html & .gloss-comments.json DROP-IN LOADER ===== */
   function importLocalFiles(fileList) {
     var files = Array.prototype.slice.call(fileList || []);
     if (!files.length) return;
+    if (files.length === 1 && /\.zip$/i.test(files[0].name) && typeof GlossBrowserFS !== "undefined" && GlossBrowserFS.importZipFile) {
+      GlossBrowserFS.importZipFile(files[0])
+        .then(function (envObj) {
+          if (!envObj) return;
+          state.activeFigId = null;
+          state.stageFigIds = [];
+          state.crystals = {};
+          hydrateEnvelope(envObj);
+          renderAll();
+          var okHash = envObj.audit_summary && envObj.audit_summary.manifest_valid;
+          showToast("已纯本地解压载入 " + files[0].name + (okHash ? "（Web Crypto SHA-256 校验通过）" : "（哈希校验告警）"));
+        })
+        .catch(function (err) {
+          showToast("解压 .gloss.zip 失败：" + String(err && err.message ? err.message : err));
+        });
+      return;
+    }
     if (files.length === 1 && /\.json$/i.test(files[0].name)) {
       files[0].text().then(function (txt) {
         try {
@@ -1185,21 +1274,78 @@
 
   function switchLiveProject(pid) {
     if (!state.liveServer) return;
-    fetch("/api/switch-project", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ project_id: pid }),
-    }).then(function (r) { return r.json(); }).then(function (env) {
+    var req = (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.apiPostJson)
+      ? GlossDataAdapter.apiPostJson("/api/switch-project", { project_id: pid })
+      : fetch("/api/switch-project", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ project_id: pid }),
+        }).then(function (r) { return r.json(); });
+    req.then(function (env) {
       state.activeFigId = null;
       state.stageFigIds = [];
+      state.crystals = {};
       hydrateEnvelope(env);
       renderAll();
+      connectLiveSse();
       showToast("已切换对象空间：" + pid);
     }).catch(function () {});
   }
 
+  function applyLiveDeltaEvent(delta) {
+    if (!delta || typeof GlossDataAdapter === "undefined") return;
+    if (delta.project_changed) {
+      var prevFig = state.activeFigId;
+      GlossDataAdapter.bootstrap({ figId: prevFig || "" })
+        .then(function (envObj) {
+          hydrateEnvelope(envObj);
+          renderAll();
+          broadcastRuntimeState();
+          if (delta.figures_added && delta.figures_added.length) {
+            showToast("检测到新图表加入工作区：" + delta.figures_added.join(", "));
+          } else if (Date.now() > (state._suppressSseToastUntil || 0)) {
+            showToast("对象空间已增量同步");
+          }
+        })
+        .catch(function () {});
+      return;
+    }
+    var figs = delta.changed_figures || [];
+    var doms = delta.domains || [];
+    var needsScene = doms.indexOf("views") >= 0 || doms.indexOf("bundle") >= 0;
+    var tasks = figs.map(function (fid) {
+      if (!state.crystals[fid]) return Promise.resolve(false);
+      if (needsScene) return GlossDataAdapter.reloadFigureScene(fid);
+      return GlossDataAdapter.refreshFigureWorkspace(fid);
+    });
+    Promise.all(tasks).then(function (results) {
+      if (results.some(Boolean)) {
+        renderAll();
+        broadcastRuntimeState();
+        if (Date.now() > (state._suppressSseToastUntil || 0)) {
+          showToast("对象空间已增量热更新");
+        }
+      }
+    });
+  }
+
   function connectLiveSse() {
     if (!state.liveServer || typeof EventSource === "undefined") return;
+    if (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.connectEvents) {
+      GlossDataAdapter.connectEvents(applyLiveDeltaEvent, function (envObj) {
+        var prevFig = state.activeFigId, prevStage = state.stageFigIds.slice();
+        hydrateEnvelope(envObj);
+        if (prevFig && state.crystals[prevFig]) state.activeFigId = prevFig;
+        var validStage = prevStage.filter(function (f) { return Boolean(state.crystals[f]); });
+        if (validStage.length) state.stageFigIds = validStage;
+        renderAll();
+        broadcastRuntimeState();
+        if (Date.now() > (state._suppressSseToastUntil || 0)) {
+          showToast("对象空间已热同步更新");
+        }
+      });
+      return;
+    }
     try {
       var es = new EventSource("/api/events");
       es.addEventListener("crystal_update", function (ev) {
@@ -1338,7 +1484,7 @@
       state.theme = state.theme === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", state.theme);
       th.innerHTML = ico(state.theme === "dark" ? "sun" : "moon");
-      if (state.activeSurface === "workspace") renderActiveSurface();
+      if (state.activeSurface === "workspace" && typeof renderActiveSurface === "function") renderActiveSurface();
       else if (state.dockOpen && state.dockTab === "inspect" && state.inspectSubTab === "table") renderDock();
       broadcastRuntimeState();
     });
@@ -1440,7 +1586,13 @@
     // File import triggers
     var inpImp = document.getElementById("inp-dir-import");
     inpImp.addEventListener("change", function () { importLocalFiles(inpImp.files); });
-    document.getElementById("btn-empty-import").addEventListener("click", function () { inpImp.click(); });
+    document.getElementById("btn-empty-import").addEventListener("click", function () {
+      if (typeof GlossBrowserFS !== "undefined" && GlossBrowserFS.isDirectoryPickerSupported && GlossBrowserFS.isDirectoryPickerSupported() && !state.liveServer) {
+        mountLocalDirectoryViaPicker();
+      } else {
+        inpImp.click();
+      }
+    });
     var btnEmptySetup = document.getElementById("btn-empty-copy-setup");
     if (btnEmptySetup) {
       btnEmptySetup.addEventListener("click", function () {
@@ -1457,12 +1609,31 @@
       });
     }
     var btnEmptyEx = document.getElementById("btn-empty-examples");
-    if (btnEmptyEx && typeof location !== "undefined" && /^https?:$/.test(location.protocol) && /\/canvas\/?/.test(location.pathname || "")) {
+    if (btnEmptyEx && typeof location !== "undefined" && /^https?:$/.test(location.protocol) && /\/(canvas|app)\/?/.test(location.pathname || "")) {
       btnEmptyEx.style.display = "inline-flex";
     }
 
-    // Global keyboard shortcuts (Spacebar pan, Arrow precision nudging, Delete hide/remove, Undo/Redo, Tools)
+    // Global keyboard shortcuts (Spacebar pan, Arrow precision nudging, Delete hide/remove, Undo/Redo, Save, Tools)
     document.addEventListener("keydown", function (ev) {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "s") {
+        if (typeof GlossBrowserFS !== "undefined" && GlossBrowserFS.canWrite && GlossBrowserFS.canWrite()) {
+          ev.preventDefault();
+          var sc = getActiveCrystal();
+          if (sc) {
+            Promise.all([
+              GlossBrowserFS.writeWorkJson(sc.figure_id, "canvas_edits.json", sc.editDoc),
+              GlossBrowserFS.writeWorkJson(sc.figure_id, "comments.json", { comments: getCommentsForCrystal(sc) }),
+            ]).then(function () {
+              state.hasUnsavedOfflineComments = false;
+              renderOfflineReviewBar();
+              showToast("已原位保存排版与批注至本地 " + sc.figure_id + ".gloss.work/（零云端上传）");
+            }).catch(function (err) {
+              showToast("原位保存失败：" + String(err && err.message ? err.message : err));
+            });
+          }
+          return;
+        }
+      }
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") { ev.preventDefault(); openCmdPalette(); return; }
       var tag = ev.target && ev.target.tagName ? ev.target.tagName.toLowerCase() : "";
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "z" && tag !== "input" && tag !== "textarea") {
@@ -1613,6 +1784,39 @@
         });
       return;
     }
+    if (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.isLocalEngine()) {
+      GlossDataAdapter.bootstrap({ figId: state._urlRequestedFig || "" })
+        .then(function (envObj) {
+          if (envObj) {
+            hydrateEnvelope(envObj);
+            if (state._urlRequestedFig && state.crystals[state._urlRequestedFig]) {
+              state.activeFigId = state._urlRequestedFig;
+              state.stageFigIds = [state._urlRequestedFig];
+            }
+            if (state._urlRequestedSurface && (state._urlRequestedSurface === "workbench" || GlossPluginHost.surfaces[state._urlRequestedSurface])) {
+              state.activeSurface = state._urlRequestedSurface;
+              state._surfaceUserSet = true;
+            }
+            renderAll();
+            connectLiveSse();
+          }
+        })
+        .catch(function (e) {
+          console.error("Failed to bootstrap Gloss local Web App:", e);
+          renderAll();
+        });
+      return;
+    }
+    if (
+      typeof navigator !== "undefined" &&
+      navigator.serviceWorker &&
+      typeof location !== "undefined" &&
+      location.protocol === "https:" &&
+      typeof GlossChunkLoader !== "undefined" &&
+      GlossChunkLoader.isWebAppMode()
+    ) {
+      navigator.serviceWorker.register("./sw.js").catch(function () {});
+    }
     renderAll();
   }
 
@@ -1627,15 +1831,19 @@
     buildSharePreview: buildSharePreview,
     buildShareEnvelope: buildShareEnvelope,
     computeOfflineDiff: computeOfflineFigureDiff,
-    setSurface: function (sid) { setActiveSurface(sid); },
+    setSurface: function (sid) { if (typeof setActiveSurface === "function") setActiveSurface(sid); },
     setChrome: function (mode) { applyChromeMode(mode); renderTopbar(); },
     reflow: function () { updateViewportTier(); reflowActiveView(); },
-    getLayoutAlgebra: function () { return GlossLayout.serializeAlgebra(ensureWorkspaceLayout()); },
+    getLayoutAlgebra: function () {
+      if (typeof GlossLayout === "undefined" || typeof ensureWorkspaceLayout !== "function") return state.activeFigId || "";
+      return GlossLayout.serializeAlgebra(ensureWorkspaceLayout());
+    },
     applyLayoutAlgebra: function (expr) {
+      if (typeof GlossLayout === "undefined" || typeof _commitWorkspaceLayout !== "function") return { ok: false, algebra: "" };
       var parsed = GlossLayout.parseAlgebra(expr);
       if (!parsed.ok) return parsed;
       var comp = GlossLayout.compileAlgebra(parsed.ast, { primaryFigureId: state.activeFigId || state.figureOrder[0], figureOrder: state.figureOrder });
-      if (comp) { _commitWorkspaceLayout(comp); if (state.activeSurface !== "workspace") setActiveSurface("workspace"); }
+      if (comp) { _commitWorkspaceLayout(comp); if (state.activeSurface !== "workspace" && typeof setActiveSurface === "function") setActiveSurface("workspace"); }
       return { ok: Boolean(comp), algebra: comp ? GlossLayout.serializeAlgebra(comp) : "" };
     },
     setTechFields: function (flag) {
@@ -1646,6 +1854,9 @@
     startTour: function () {
       return typeof GlossOnboarding !== "undefined" ? GlossOnboarding.startTour() : false;
     },
+    dataAdapter: typeof GlossDataAdapter !== "undefined" ? GlossDataAdapter : null,
+    browserFS: typeof GlossBrowserFS !== "undefined" ? GlossBrowserFS : null,
+    chunkLoader: typeof GlossChunkLoader !== "undefined" ? GlossChunkLoader : null,
     openFullscreenTable: function (tid, opts) {
       var crys = getActiveCrystal();
       if (crys && typeof GlossDataGrid !== "undefined") {

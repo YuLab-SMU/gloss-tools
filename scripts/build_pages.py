@@ -862,8 +862,9 @@ def build_pages(
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Ensure fresh single-file Canvas container
-    if rebuild_canvas and (CANVAS_DIR / "build.py").is_file():
+    # 1. Ensure fresh Canvas & Web App bundles when Bun + node_modules are installed locally
+    #    (In headless CI without node_modules, preserve committed prebuilt `index.html` & `_webapp/`.)
+    if rebuild_canvas and (CANVAS_DIR / "build.py").is_file() and (CANVAS_DIR / "node_modules").is_dir():
         sys.path.insert(0, str(CANVAS_DIR))
         import build as canvas_build  # type: ignore
 
@@ -878,6 +879,18 @@ def build_pages(
     canvas_dst = out_dir / "canvas" / "index.html"
     canvas_dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(CANVAS_DIR / "index.html", canvas_dst)
+
+    # 3b. Copy modular zero-upload Web App (PWA) -> `app/`
+    webapp_candidates = [
+        CANVAS_DIR / "dist" / "webapp",
+        ENGINE_SRC / "gloss_tools" / "_webapp",
+    ]
+    webapp_src = next((c for c in webapp_candidates if (c / "index.html").is_file()), None)
+    if webapp_src is not None:
+        app_dst = out_dir / "app"
+        if app_dst.exists():
+            shutil.rmtree(app_dst)
+        shutil.copytree(webapp_src, app_dst)
 
     # 4. Compile docs/ Markdown specs -> `docs-data/` (plus referenced local images -> `docs-assets/`)
     _REFERENCED_DOC_ASSETS.clear()

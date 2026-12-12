@@ -19,6 +19,7 @@
   var state = {
     envelope: null,
     liveServer: false,
+    wsId: null,
     shareMode: "archive",      // "archive" | "review" | "public"
     derivedPackage: false,
     derivedManifest: null,
@@ -150,16 +151,29 @@
     if (!crys.workspace) crys.workspace = {};
     crys.workspace.canvas_edits = cloneJson(crys.editDoc);
     syncEnvelopeFromState();
-    if (!state.liveServer) return;
+    if (!state.liveServer) {
+      if (typeof GlossBrowserFS !== "undefined" && GlossBrowserFS.canWrite && GlossBrowserFS.canWrite()) {
+        var bfid = crys.figure_id;
+        clearTimeout(_saveEditsTimers[bfid]);
+        _saveEditsTimers[bfid] = setTimeout(function () {
+          GlossBrowserFS.writeWorkJson(bfid, "canvas_edits.json", crys.editDoc).catch(function () {});
+        }, 320);
+      }
+      return;
+    }
     var fid = crys.figure_id;
     clearTimeout(_saveEditsTimers[fid]);
     _saveEditsTimers[fid] = setTimeout(function () {
       state._suppressSseToastUntil = Date.now() + 1800;
-      fetch("/api/canvas-edits", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ figure_id: fid, edit_doc: crys.editDoc }),
-      }).catch(function () {});
+      if (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.apiPostJson) {
+        GlossDataAdapter.apiPostJson("/api/canvas-edits", { figure_id: fid, edit_doc: crys.editDoc }).catch(function () {});
+      } else {
+        fetch("/api/canvas-edits", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ figure_id: fid, edit_doc: crys.editDoc }),
+        }).catch(function () {});
+      }
     }, 320);
   }
 
@@ -945,11 +959,21 @@
         var tid = rel.slice(7, -4);
         if (bf[rel].text) {
           tables[tid] = parseCsv(bf[rel].text);
+          if (bf[rel].remote_stream) {
+            tables[tid].remoteStream = true;
+            tables[tid]._fullBytes = bf[rel].bytes || 0;
+            tables[tid]._totalRowsEst = bf[rel].total_rows_est || tables[tid].rows.length;
+          }
         } else if (bf[rel].lazy_chunk) {
           tables[tid] = bf[rel].preview_text ? parseCsv(bf[rel].preview_text) : { cols: [], rows: [] };
           tables[tid]._lazy = true;
           tables[tid]._fullBytes = bf[rel].bytes || 0;
           lazyTables[tid] = rel;
+        } else if (bf[rel].remote_stream) {
+          tables[tid] = bf[rel].preview_text ? parseCsv(bf[rel].preview_text) : { cols: [], rows: [] };
+          tables[tid].remoteStream = true;
+          tables[tid]._fullBytes = bf[rel].bytes || 0;
+          tables[tid]._totalRowsEst = bf[rel].total_rows_est || tables[tid].rows.length;
         }
       }
     });
@@ -1516,6 +1540,7 @@
       editDoc: initEditDoc,
       editUndo: [],
       editRedo: [],
+      _sceneLoaded: rawEntry.scene_loaded !== false,
     };
   }
 
@@ -1558,6 +1583,7 @@
     var prevCrystals = state.crystals || {};
     state.envelope = env;
     state.liveServer = Boolean(env.live_server);
+    if (env.ws_id) state.wsId = env.ws_id;
     state.derivedPackage = Boolean(env.derived_package || env.format === "gloss-derived-review" || env.format === "gloss-derived-public");
     state.shareMode = env.share_mode || (env.format === "gloss-derived-public" ? "public" : (state.derivedPackage ? "review" : "archive"));
     state.derivedManifest = env.derived_manifest || null;
@@ -1615,6 +1641,11 @@
         };
       }
       var entry = Object.assign({ figure_id: fid }, rawPcs);
+      if (entry.scene_loaded === false && prevCrystals[fid] && prevCrystals[fid]._sceneLoaded !== false) {
+        state.crystals[fid] = prevCrystals[fid];
+        state.figureOrder.push(fid);
+        return;
+      }
       var hydrated = hydrateCrystal(entry);
       // Preserve in-memory user direct edits & activeViewId across live SSE hot-syncs
       if (prevCrystals[fid]) {
@@ -1719,12 +1750,14 @@
 
     if (state.liveServer) {
       state._suppressSseToastUntil = Date.now() + 1800;
-      return fetch("/api/comments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "add", figure_id: crys.figure_id, body: text, author: "user", anchor: normAnchor }),
-      })
-        .then(function (r) { return r.json(); })
+      var addReq = (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.apiPostJson)
+        ? GlossDataAdapter.apiPostJson("/api/comments", { action: "add", figure_id: crys.figure_id, body: text, author: "user", anchor: normAnchor })
+        : fetch("/api/comments", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "add", figure_id: crys.figure_id, body: text, author: "user", anchor: normAnchor }),
+          }).then(function (r) { return r.json(); });
+      return addReq
         .then(function (res) {
           var saved = (res && res.comment) || localItem;
           var idx = list.findIndex(function (x) { return x.comment_id === saved.comment_id; });
@@ -1750,6 +1783,23 @@
 
     list.push(localItem);
     state.activeCommentId = localItem.comment_id;
+    if (typeof GlossBrowserFS !== "undefined" && GlossBrowserFS.canWrite && GlossBrowserFS.canWrite()) {
+      GlossBrowserFS.writeWorkJson(crys.figure_id, "comments.json", { comments: list })
+        .then(function () {
+          state.hasUnsavedOfflineComments = false;
+          syncEnvelopeFromState();
+          updateAllStageHighlights();
+          renderDock();
+          if (typeof renderOfflineReviewBar === "function") renderOfflineReviewBar();
+          broadcastRuntimeState();
+          showToast("已直接写回本地 .gloss.work/comments.json（批注 #" + localItem.number + " · 零云端上传）");
+        })
+        .catch(function () {
+          state.hasUnsavedOfflineComments = true;
+          persistOfflineCommentsDraft();
+        });
+      return Promise.resolve({ ok: true, browser_fs: true, comment: localItem });
+    }
     state.hasUnsavedOfflineComments = true;
     persistOfflineCommentsDraft();
     syncEnvelopeFromState();
@@ -1788,12 +1838,14 @@
 
     if (state.liveServer) {
       state._suppressSseToastUntil = Date.now() + 1800;
-      return fetch("/api/comments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "reply", figure_id: crys.figure_id, comment_id: commentId, body: text, author: o.author || "user", resolve: Boolean(o.resolve) }),
-      })
-        .then(function (r) { return r.json(); })
+      var repReq = (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.apiPostJson)
+        ? GlossDataAdapter.apiPostJson("/api/comments", { action: "reply", figure_id: crys.figure_id, comment_id: commentId, body: text, author: o.author || "user", resolve: Boolean(o.resolve) })
+        : fetch("/api/comments", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "reply", figure_id: crys.figure_id, comment_id: commentId, body: text, author: o.author || "user", resolve: Boolean(o.resolve) }),
+          }).then(function (r) { return r.json(); });
+      return repReq
         .then(function (res) { applyLocal(res && res.comment); return res; })
         .catch(function () { applyLocal(null); return { ok: true, offline: true }; });
     }
@@ -1828,12 +1880,14 @@
 
     if (state.liveServer) {
       state._suppressSseToastUntil = Date.now() + 1800;
-      return fetch("/api/comments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: act, figure_id: crys.figure_id, comment_id: commentId }),
-      })
-        .then(function (r) { return r.json(); })
+      var stReq = (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.apiPostJson)
+        ? GlossDataAdapter.apiPostJson("/api/comments", { action: act, figure_id: crys.figure_id, comment_id: commentId })
+        : fetch("/api/comments", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: act, figure_id: crys.figure_id, comment_id: commentId }),
+          }).then(function (r) { return r.json(); });
+      return stReq
         .then(function (res) { applyLocal(res && res.comment); return res; })
         .catch(function () { applyLocal(null); return { ok: true }; });
     }
@@ -1856,11 +1910,14 @@
     }
     if (state.liveServer) {
       state._suppressSseToastUntil = Date.now() + 1800;
-      return fetch("/api/comments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "delete", figure_id: crys.figure_id, comment_id: commentId }),
-      }).then(function (r) { return r.json(); }).then(function (res) { applyLocal(); return res; }).catch(function () { applyLocal(); return { ok: true }; });
+      var delReq = (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.apiPostJson)
+        ? GlossDataAdapter.apiPostJson("/api/comments", { action: "delete", figure_id: crys.figure_id, comment_id: commentId })
+        : fetch("/api/comments", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "delete", figure_id: crys.figure_id, comment_id: commentId }),
+          }).then(function (r) { return r.json(); });
+      return delReq.then(function (res) { applyLocal(); return res; }).catch(function () { applyLocal(); return { ok: true }; });
     }
     applyLocal();
     return Promise.resolve({ ok: true });

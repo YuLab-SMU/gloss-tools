@@ -1599,10 +1599,10 @@
         if (bk !== lastHoverKey) {
           lastHoverKey = bk;
           state.matrixHoverPt = null;
-          setHoveredTreeClade(crys, bEntry);
+          if (typeof setHoveredTreeClade === "function") setHoveredTreeClade(crys, bEntry);
           broadcastRuntimeState();
         } else {
-          _showTreeNodeHoverHud(crys, bEntry);
+          if (typeof _showTreeNodeHoverHud === "function") _showTreeNodeHoverHud(crys, bEntry);
         }
         return;
       }
@@ -1870,7 +1870,7 @@
       var clickBranchKey = ti && ti.elToNodeKey && ti.elToNodeKey[eid];
       if (clickBranchKey && ti.byNodeKey && ti.byNodeKey[clickBranchKey] && !state.calloutTool) {
         ev.stopPropagation();
-        selectTreeClade(crys, ti.byNodeKey[clickBranchKey]);
+        if (typeof selectTreeClade === "function") selectTreeClade(crys, ti.byNodeKey[clickBranchKey]);
         return;
       }
 
@@ -2339,6 +2339,15 @@
     state.activeSourceIdx = 0;
     syncDefaultArtifactSlots();
     renderAll();
+    if (state.crystals[fid]._sceneLoaded === false && typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.ensureFigureLoaded) {
+      GlossDataAdapter.ensureFigureLoaded(fid).then(function (loaded) {
+        if (loaded && state.activeFigId === fid) {
+          state.activeTableId = loaded.primaryTableId;
+          syncDefaultArtifactSlots();
+          renderAll();
+        }
+      });
+    }
   }
 
   function updateStageToolButtons() {
@@ -2524,7 +2533,19 @@
         svg.removeAttribute("height");
         _svgMountCache[fid] = svg;
         applyEditDocToSvg(crys, svg);
-        if (typeof GlossDenseScatter !== "undefined") GlossDenseScatter.accelerateSvg(crys, svg);
+        if (typeof GlossDenseScatter !== "undefined") {
+          GlossDenseScatter.accelerateSvg(crys, svg);
+        } else if (typeof GlossChunkLoader !== "undefined" && GlossChunkLoader.hasChunk("dense-scatter")) {
+          var _maybeDense = Boolean((crys.capabilities && crys.capabilities.has_rasters_meta) || Object.keys(crys.elMeta || {}).length >= 1200 || svg.querySelectorAll("circle").length >= 1200);
+          if (_maybeDense) {
+            GlossChunkLoader.ensure("dense-scatter").then(function (ok) {
+              if (ok && typeof GlossDenseScatter !== "undefined" && _svgMountCache[fid] === svg) {
+                GlossDenseScatter.accelerateSvg(crys, svg);
+                renderSvgOverlays(crys, svg);
+              }
+            });
+          }
+        }
         renderSvgOverlays(crys, svg);
         wireBoardInteractions(crys, board, svg);
         if (typeof GlossOnboarding !== "undefined") {

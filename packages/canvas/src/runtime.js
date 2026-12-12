@@ -239,10 +239,14 @@
 
     if (state.liveServer) {
       state._suppressSseToastUntil = Date.now() + 2000;
+      var artBody = Object.assign({ action: "put", figure_id: crys.figure_id }, reqPayload);
+      if (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.apiPostJson) {
+        return GlossDataAdapter.apiPostJson("/api/artifacts", artBody).catch(function (err) { return { ok: false, error: String(err) }; });
+      }
       return fetch("/api/artifacts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(Object.assign({ action: "put", figure_id: crys.figure_id }, reqPayload)),
+        body: JSON.stringify(artBody),
       }).then(function (r) { return r.json(); }).catch(function (err) { return { ok: false, error: String(err) }; });
     }
     return Promise.resolve({ ok: true, offline: true, artifact: entry });
@@ -274,19 +278,24 @@
       }
       var isEmpty = Boolean(cleared || (!ents.length && !elemIds.length && !state.brushedBoxPt && !rowPrev));
       state._suppressSseToastUntil = Date.now() + 1200;
-      fetch("/api/selection", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          figure_id: crys.figure_id,
-          entities: ents,
-          element_ids: elemIds,
-          box_pt: isEmpty ? null : (state.brushedBoxPt || null),
-          brushed_count: isEmpty ? 0 : (state.brushedMarks ? state.brushedMarks.length : 0),
-          row_preview: rowPrev,
-          cleared: isEmpty,
-        }),
-      }).catch(function () {});
+      var selPayload = {
+        figure_id: crys.figure_id,
+        entities: ents,
+        element_ids: elemIds,
+        box_pt: isEmpty ? null : (state.brushedBoxPt || null),
+        brushed_count: isEmpty ? 0 : (state.brushedMarks ? state.brushedMarks.length : 0),
+        row_preview: rowPrev,
+        cleared: isEmpty,
+      };
+      if (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.apiPostJson) {
+        GlossDataAdapter.apiPostJson("/api/selection", selPayload).catch(function () {});
+      } else {
+        fetch("/api/selection", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(selPayload),
+        }).catch(function () {});
+      }
     }, 180);
   }
 
@@ -322,17 +331,20 @@
     }
     if (state.liveServer) {
       scheduleLiveSelectionSync(false);
-      return fetch("/api/inbox", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          figure_id: probe.figure_id || state.activeFigId,
-          prompt: promptText || ("检查当前选中的对象：" + (ents.slice(0, 12).join(", ") || "图中选区")),
-          entities: ents,
-          box_pt: state.brushedBoxPt || null,
-        }),
-      })
-        .then(function (r) { return r.json(); })
+      var inbBody = {
+        figure_id: probe.figure_id || state.activeFigId,
+        prompt: promptText || ("检查当前选中的对象：" + (ents.slice(0, 12).join(", ") || "图中选区")),
+        entities: ents,
+        box_pt: state.brushedBoxPt || null,
+      };
+      var inbReq = (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.apiPostJson)
+        ? GlossDataAdapter.apiPostJson("/api/inbox", inbBody)
+        : fetch("/api/inbox", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(inbBody),
+          }).then(function (r) { return r.json(); });
+      return inbReq
         .then(function (res) {
           showToast("已同步选区给 AI Agent，并复制了提问口令（回对话框直接问就行）");
           return res;
@@ -402,14 +414,21 @@
           renderAll();
         }
       } else if (cmd === "queryTable") {
-        reply(queryCrystalTable(getActiveCrystal(), p.tableId, p.opts));
+        if (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.queryTableAsync) {
+          GlossDataAdapter.queryTableAsync(getActiveCrystal(), p.tableId, p.opts).then(reply);
+        } else {
+          reply(queryCrystalTable(getActiveCrystal(), p.tableId, p.opts));
+        }
       } else if (cmd === "graphRead") {
         if (state.liveServer) {
-          fetch("/api/graph-read", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(p || {}),
-          }).then(function (r) { return r.json(); }).then(reply).catch(function () {
+          var grReq = (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.apiPostJson)
+            ? GlossDataAdapter.apiPostJson("/api/graph-read", p || {})
+            : fetch("/api/graph-read", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(p || {}),
+              }).then(function (r) { return r.json(); });
+          grReq.then(reply).catch(function () {
             reply({ ok: true, graph: (state.envelope && state.envelope.semantic_graph) || null });
           });
         } else {

@@ -451,6 +451,13 @@
           var filt = getFilteredRows();
           if (cntEl) cntEl.textContent = filt.length + " 条";
           renderFallbackStickyTable(cols, filt);
+          if (typeof GlossChunkLoader !== "undefined" && GlossChunkLoader.hasChunk("ag-grid") && !GlossChunkLoader.isLoaded("ag-grid")) {
+            GlossChunkLoader.ensure("ag-grid").then(function (ok) {
+              if (ok && !viewState.destroyed && lastEffMode === "grid") {
+                renderAgGridMode();
+              }
+            });
+          }
           return;
         }
 
