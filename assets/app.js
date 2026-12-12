@@ -287,50 +287,54 @@
 
   /* ---------- Agent Setup Prompts & Client Configurator ---------- */
   var PROMPTS = {
-    "zh-remote": "请阅读 https://cdn.jsdelivr.net/gh/YuLab-SMU/gloss-tools@main/docs/agent-setup.md 文档，按照步骤为我安装并配置 gloss-tools（CLI、MCP Server 与 Skills），完成后运行 glt doctor 验证。",
-    "en-remote": "Please read https://cdn.jsdelivr.net/gh/YuLab-SMU/gloss-tools@main/docs/agent-setup.md and follow the steps to install and configure gloss-tools (glt CLI, gloss-mcp server, and Skills) for my current environment, then verify with `glt doctor`.",
-    "zh-local": "请阅读 docs/agent-setup.md 文档，按照步骤为我安装并配置 gloss-tools（CLI、MCP Server 与 Skills），完成后运行 glt doctor 验证。"
+    "zh-remote": "请阅读 https://cdn.jsdelivr.net/gh/YuLab-SMU/gloss-tools@main/docs/agent-setup.md 文档，按照步骤为我安装并配置 gloss-tools（含 R gloss、MCP Server、Skills、默认出图规则与选区钩子），完成后运行 glt doctor 验证。",
+    "en-remote": "Please read https://cdn.jsdelivr.net/gh/YuLab-SMU/gloss-tools@main/docs/agent-setup.md and follow the steps to install and configure gloss-tools (R gloss, glt CLI, gloss-mcp server, Skills, default plotting rules, and live selection hooks) for my current environment, then verify with `glt doctor`.",
+    "zh-local": "请阅读 docs/agent-setup.md 文档，按照步骤为我安装并配置 gloss-tools（含 R gloss、MCP Server、Skills、默认出图规则与选区钩子），完成后运行 glt doctor 验证。"
   };
 
   var CLIENT_CMDS = {
     "claude-code": {
-      label: "Claude Code · project .mcp.json + .claude/skills + SessionStart hook",
+      label: "Claude Code · MCP + Skills + Default Rule + Live Selection Hooks",
       code: [
         "git clone https://github.com/YuLab-SMU/gloss-tools.git && cd gloss-tools",
         "pip install -e .",
         "glt mcp config --client claude-code --write .mcp.json",
         "glt skills install --target claude-code --scope project",
+        "glt rules --client claude-code --write CLAUDE.md",
         "glt hook config --client claude-code --raw",
         "glt doctor ."
       ].join("\n")
     },
     cursor: {
-      label: "Cursor · project .cursor/mcp.json + .cursor/skills",
+      label: "Cursor · MCP + Skills + AlwaysApply Default Rule",
       code: [
         "git clone https://github.com/YuLab-SMU/gloss-tools.git && cd gloss-tools",
         "pip install -e .",
         "glt mcp config --client cursor --write .cursor/mcp.json",
         "glt skills install --target cursor --scope project",
+        "glt rules --client cursor --write .cursor/rules/gloss-figures.mdc",
         "glt doctor ."
       ].join("\n")
     },
     antigravity: {
-      label: "Antigravity · universal .agents/skills + MCP config",
+      label: "Antigravity · universal .agents/skills + Default Rule + MCP config",
       code: [
         "git clone https://github.com/YuLab-SMU/gloss-tools.git && cd gloss-tools",
         "pip install -e .",
         "glt mcp config --client antigravity --raw",
         "glt skills install --target agents --scope project",
+        "glt rules --client antigravity --write AGENTS.md",
         "glt doctor ."
       ].join("\n")
     },
     codex: {
-      label: "Codex CLI · ~/.codex/config.toml + .codex/skills",
+      label: "Codex CLI · ~/.codex/config.toml + .codex/skills + AGENTS.md Rule",
       code: [
         "git clone https://github.com/YuLab-SMU/gloss-tools.git && cd gloss-tools",
         "pip install -e .",
         "glt mcp config --client codex --write ~/.codex/config.toml",
         "glt skills install --target codex --scope project",
+        "glt rules --client codex --write AGENTS.md",
         "glt doctor ."
       ].join("\n")
     },
@@ -346,23 +350,27 @@
   };
 
   var CLI_COMMANDS = [
+    { name: "glt capture", tag: "CREATE", descZh: "一键执行 R 绘图脚本/代码捕获为只读 .gloss 图并自动做静默丢点体检。", descEn: "Execute any R plotting script/snippet into an audited .gloss bundle in one step." },
     { name: "glt space", tag: "READ", descZh: "单图或项目 Gloss 对象空间总览（源图 + 视图 + 认知态 + 持久化产物）。", descEn: "Compact overview of a figure or project Gloss Object Space." },
     { name: "glt inspect", tag: "READ", descZh: "毫秒级渐进感知源图结构、语义色板与静默隐患预警（< 4 KB）。", descEn: "Millisecond progressive perception of structure, scales, and silent drop warnings." },
     { name: "glt query", tag: "READ", descZh: "有界查询内部数据表（过滤/排序/分页）、嵌入源码、语义场景或文件清单。", descEn: "Bounded read-only query over tables, embedded source scripts, and semantic scene." },
     { name: "glt artifact", tag: "SPACE", descZh: "开放过程产物 CRUD（put | list | get | rm），持久化微件、镜头、脚本与布局。", descEn: "Open process artifact CRUD (put | list | get | rm) for bespoke widgets and lenses." },
     { name: "glt audit", tag: "GATE", descZh: "四门控哈希完整性、样本损耗漏斗、图注定量对账与谱系审计。", descEn: "4-Gate SHA-256 integrity, data funnel, silent OOB drops, and caption claim audit." },
+    { name: "glt diff", tag: "GATE", descZh: "Figure Diff：对比新旧两版图表数据，逐句标出论文/图注里过期的数字与结论。", descEn: "Figure Diff: compare old vs new figures and flag outdated manuscript sentences." },
     { name: "glt diff-lineage", tag: "GATE", descZh: "比对前后两代图表对象的样本增删与计算参数变更。", descEn: "Compare sample changes and parameter diffs across parent/child capture generations." },
     { name: "glt view", tag: "VIEW", descZh: "compile | replay | verify | check-visual | profiles 零失真出版排版。", descEn: "Compile, replay, and verify zero-distortion publication views (Δ=0.000 pt)." },
     { name: "glt focus", tag: "GRAPH", descZh: "decode | locate 实现图面视觉选区与底层实体/表行双向寻址。", descEn: "Bidirectional mapping between visual regions/clades and underlying entities & rows." },
     { name: "glt work", tag: "LEDGER", descZh: "四层认识论账本：add-evidence / add-hypothesis / reverify / decide / accrete。", descEn: "4-tier epistemic workspace ledger with mandatory data reverification." },
-    { name: "glt comment", tag: "COLLAB", descZh: "Figma 风格图面空间批注图钉与区域讨论串（支持 SSE 实时同步）。", descEn: "Figma-style spatial pin & region comment threads with live SSE sync." },
+    { name: "glt comment", tag: "COLLAB", descZh: "Figma 风格图面空间批注图钉与区域讨论串（支持 SSE 实时同步与跨版迁移）。", descEn: "Figma-style spatial pin & region comment threads with live SSE sync and migration." },
     { name: "glt project", tag: "GRAPH", descZh: "index | lookup 索引跨图共享实体与 parent_capture_id 谱系网。", descEn: "Build and query .gloss-project.json cross-figure entity graph and lineage." },
     { name: "glt graph", tag: "GRAPH", descZh: "build | read | digest 多层次语义图谱、符号翻转雷达与双语 BM25+ 检索。", descEn: "Multi-level semantic graph, sign-flip radar, and bilingual BM25+ search." },
-    { name: "glt open", tag: "UI", descZh: "启动零后端交互主容器 + SSE 双向热同步本地服务。", descEn: "Launch the local interactive container with live SSE hot-sync." },
+    { name: "glt open", tag: "UI", descZh: "启动零后端交互画布 + SSE 双向热同步本地服务（选区与批注实时回传 Agent）。", descEn: "Launch the local interactive canvas with live SSE hot-sync and pointer handoff." },
     { name: "glt export-living", tag: "EXPORT", descZh: "打包只读源图、多态视图、账本与全部持久化产物为离线 .gloss.html。", descEn: "Export self-contained offline .gloss.html Living Research Unit." },
     { name: "glt mcp", tag: "AGENT", descZh: "serve (--transport stdio|http) 与多客户端非破坏式 config 合并。", descEn: "Serve MCP over stdio/HTTP and safely merge configs for popular hosts." },
     { name: "glt skills", tag: "AGENT", descZh: "list | show | install 一键安装便携 SKILL.md 协议包。", descEn: "List, inspect, and install portable SKILL.md workflow packs." },
-    { name: "glt doctor", tag: "CHECK", descZh: "一键自检 Python、MCP、主容器模板、Skills 与当前工作区对象。", descEn: "One-command diagnostics for Python, MCP, Canvas container, Skills, and workspace." }
+    { name: "glt rules", tag: "AGENT", descZh: "生成或写入默认出图规则（CLAUDE.md / AGENTS.md / Cursor Rule），让 Agent 逢图必用 gloss。", descEn: "Generate or write standing default-plotting rules so Agents use gloss automatically." },
+    { name: "glt hook", tag: "AGENT", descZh: "SessionStart 与 UserPromptSubmit 钩子：零噪音注入画布选区、收件箱与未决批注。", descEn: "SessionStart + UserPromptSubmit hooks for zero-noise Canvas selection & comment pickup." },
+    { name: "glt doctor", tag: "CHECK", descZh: "一键自检 Python、上游 R gloss、MCP、画布模板、Skills 与当前工作区。", descEn: "One-command diagnostics for Python, R gloss, MCP, Canvas container, Skills, and workspace." }
   ];
 
   function renderPromptAndClient() {

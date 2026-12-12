@@ -17,8 +17,8 @@
         <div>
           <h1 class="section-title"><span class="i18n-zh">Agent 接入</span><span class="i18n-en">Agent setup</span></h1>
           <p class="section-sub">
-            <span class="i18n-zh">把以下指令发给 Claude Code、Codex、Cursor 等工具，安装命令行、MCP 服务和 Skills，再运行 <code>glt doctor</code> 自检。</span>
-            <span class="i18n-en">Send the prompt to Claude Code, Codex or Cursor to set up the CLI, MCP server and skills, then verify the installation with <code>glt doctor</code>.</span>
+            <span class="i18n-zh">把下面一句话发给 Claude Code、Codex、Cursor 或 Antigravity，自动配齐 R 捕获、MCP、Skills、默认出图规则与画布选区钩子。装好后你照常说科研人话就行，无需再提 gloss。</span>
+            <span class="i18n-en">Send this one sentence to Claude Code, Codex, Cursor, or Antigravity to wire R capture, MCP, skills, default plotting rules, and live selection hooks. After setup, just talk in plain scientific language — no gloss jargon needed.</span>
           </p>
         </div>
         <a class="btn" href="./docs.html#doc=agent-setup"><span class="i18n-zh">完整接入手册</span><span class="i18n-en">Setup manual</span></a>
@@ -60,39 +60,39 @@
         </div>
 
         <div class="card">
-          <h3><span class="i18n-zh">接入后的一句话日常用法</span><span class="i18n-en">Everyday Prompts After Setup</span></h3>
-          <p><span class="i18n-zh">把任意 <code>.gloss/</code> 目录或 <code>.gloss.html</code> 交给 Agent，用自然语言驱动四大闭环：</span><span class="i18n-en">Hand any <code>.gloss/</code> bundle or <code>.gloss.html</code> to your Agent to drive all four workflows in natural language:</span></p>
+          <h3><span class="i18n-zh">装完直接这么说（完全不用提 gloss）</span><span class="i18n-en">Just Talk Naturally After Setup (Zero Jargon)</span></h3>
+          <p><span class="i18n-zh">不需要记命令，也不用管什么文件格式——你照常说科研目的，Agent 在后台自动完成捕获、体检与活图联动：</span><span class="i18n-en">No special commands or file jargon required — state your scientific goal and your Agent handles capture, audit, and interactive sync behind the scenes:</span></p>
           <ul class="check-list" style="margin-top:14px;">
             <li>
               <svg class="ico sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
               <div>
-                <strong><span class="i18n-zh">静默丢行体检与图注对账：</span><span class="i18n-en">Silent-Drop Audit &amp; Caption Check: </span></strong>
-                <span class="i18n-zh">排查入图前过滤与 NA/越界静默截断，核对图注样本数与 SD/SE 统计口径。</span>
-                <span class="i18n-en">Catch pre-plot funnel drops and NA/OOB clipping, reconciling manuscript captions against ground truth.</span>
+                <strong><span class="i18n-zh">“用 counts.csv 帮我画张火山图”：</span><span class="i18n-en">“Plot a volcano chart from counts.csv”: </span></strong>
+                <span class="i18n-zh">自动弹出可点图查数的交互窗口，同时主动提醒有没有基因因为 NA 或坐标越界被 R 悄悄漏绘。</span>
+                <span class="i18n-en">Opens a clickable interactive figure automatically and flags any rows silently dropped by NA or axis limits.</span>
               </div>
             </li>
             <li>
               <svg class="ico sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
               <div>
-                <strong><span class="i18n-zh">按需生长专属微件（反模板化）：</span><span class="i18n-en">Author Bespoke Interactive Widgets: </span></strong>
-                <span class="i18n-zh">读懂图表真实语法，写一个专属交互筛选/对比微件持久化至 <code>artifacts/</code> 并热挂载到主容器。</span>
-                <span class="i18n-en">Synthesize chart-specific interactive lenses using <code>window.gloss</code> SDK and persist them in <code>artifacts/</code>.</span>
+                <strong><span class="i18n-zh">（在图上圈出几个点）“查查这几个样本为什么异常”：</span><span class="i18n-en">(Brush outliers on the chart) “Why are these samples off?”: </span></strong>
+                <span class="i18n-zh">无需截图画红圈——Agent 自动读出你刚选中的精确样本 ID 和原始数值，结合实验记录与跨图数据核实。</span>
+                <span class="i18n-en">No screenshots needed — your Agent automatically reads the exact selected sample IDs and rows to investigate.</span>
               </div>
             </li>
             <li>
               <svg class="ico sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
               <div>
-                <strong><span class="i18n-zh">跨源异常破案与回炉证伪：</span><span class="i18n-en">Cross-Source Investigation &amp; Reverification: </span></strong>
-                <span class="i18n-zh">解码视觉离群点，结合实验记录与跨图实体将证实与证伪分支完整记入账本。</span>
-                <span class="i18n-en">Decode visual outliers, bind lab notes &amp; literature, and record both supported and refuted branches.</span>
+                <strong><span class="i18n-zh">“改成 Nature 双栏色盲安全版，把重叠标签拉开”：</span><span class="i18n-en">“Style for Nature double-column and fix overlapping labels”: </span></strong>
+                <span class="i18n-zh">不重跑分析脚本，安全重排字号、配色与引线，并自动校验保证所有数据坐标零偏移。</span>
+                <span class="i18n-en">Refines typography, palettes, and label placement without rerunning R, verifying zero coordinate distortion.</span>
               </div>
             </li>
             <li>
               <svg class="ico sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
               <div>
-                <strong><span class="i18n-zh">零失真出版排版与离线交付：</span><span class="i18n-en">Zero-Distortion Styling &amp; Living Export: </span></strong>
-                <span class="i18n-zh">编译 Nature 单双栏/色盲安全版，过仿射保真校验后导出单文件离线 <code>.gloss.html</code>。</span>
-                <span class="i18n-en">Compile journal-ready colorblind-safe variants, verify Δ=0.000 pt, and export self-contained <code>.gloss.html</code>.</span>
+                <strong><span class="i18n-zh">“重跑了图 2，帮我核对正文哪些数字要改，再打包发导师”：</span><span class="i18n-en">“Check what changed in Fig 2 against my draft and pack for my PI”: </span></strong>
+                <span class="i18n-zh">逐句定位过期样本量与统计值，再导出单个离线网页发给导师双击查数并插钉批注。</span>
+                <span class="i18n-en">Flags outdated manuscript sentences line-by-line, then exports a single offline HTML file for zero-setup review.</span>
               </div>
             </li>
           </ul>
@@ -106,7 +106,7 @@
             <button class="seg-btn active" data-eco-tab="tools" type="button">MCP Tools (<span id="cnt-tools">…</span>)</button>
             <button class="seg-btn" data-eco-tab="skills" type="button">Portable Skills (<span id="cnt-skills">…</span>)</button>
             <button class="seg-btn" data-eco-tab="prompts" type="button">MCP Prompts (<span id="cnt-prompts">…</span>)</button>
-            <button class="seg-btn" data-eco-tab="cli" type="button">glt CLI (17)</button>
+            <button class="seg-btn" data-eco-tab="cli" type="button">glt CLI (21)</button>
           </div>
           <input class="eco-search" id="eco-search" type="search" placeholder="搜索 / Search..." aria-label="搜索工具、技能和命令 / Search tools, skills and commands" />
         </div>

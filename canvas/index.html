@@ -230,6 +230,7 @@ body {
   background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-pop); padding: 5px; z-index: 80;
 }
 .popover-menu.wide { min-width: 300px; }
+.popover-menu.align-right { left: auto; right: 0; }
 .popover-menu.open { display: block; }
 .pop-item {
   width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 9px;
@@ -275,10 +276,55 @@ body {
 .icon-btn { width: 30px; padding: 0; color: var(--text-sec); }
 .icon-btn.active { background: var(--accent-soft); border-color: var(--accent-ring); color: var(--accent); }
 
+/* === UNIFIED ADAPTIVE VIEWPORT STAGE ROOT === */
+.viewport-stage-root {
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+  container-name: gloss-stage;
+}
+
+.chrome-reveal-btn {
+  position: fixed;
+  top: 8px;
+  right: 10px;
+  z-index: 60;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--text-sec);
+  font: 600 var(--text-xs)/1 var(--font-sans);
+  cursor: pointer;
+  box-shadow: var(--shadow-float);
+  opacity: 0.72;
+  transition: opacity var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast);
+}
+.chrome-reveal-btn:hover { opacity: 1; border-color: var(--border-strong); color: var(--text); }
+
+.surface-picker-wrap { display: none; }
+.surface-picker-btn {
+  border-color: var(--border);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-weight: 600;
+  height: 28px;
+  padding: 0 8px;
+}
+.topbar-more-wrap { display: none; }
+
 /* === MAIN CONTAINER SHELL === */
 .container-shell {
   flex: 1 1 0%;
   min-height: 0;
+  min-width: 0;
   display: flex;
   overflow: hidden;
   position: relative;
@@ -295,12 +341,13 @@ body {
 /* === SPATIAL STAGE === */
 .stage-area {
   flex: 1 1 auto;
-  min-height: 220px;
+  min-height: 160px;
   position: relative;
   overflow: hidden;
   background: var(--bg-stage-grad);
   display: flex;
   flex-direction: column;
+  contain: layout style;
 }
 .stage-viewport {
   flex: 1 1 auto;
@@ -334,6 +381,7 @@ body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  contain: layout style;
   transition: box-shadow var(--dur-fast), border-color var(--dur-fast);
 }
 .crystal-board.active-board { border-color: var(--accent); box-shadow: var(--shadow-plate), 0 0 0 2px var(--accent-ring); }
@@ -726,6 +774,83 @@ body {
 @media (max-width: 820px) {
   .dock-pane { width: 310px; }
 }
+
+/* === ADAPTIVE VIEWPORT CONTAINER TIERS (driven by container ResizeObserver, not just window!) === */
+body[data-vp-tier="medium"] .tb-center { display: none; }
+body[data-vp-tier="medium"] .topbar { padding: 0 10px; gap: 8px; }
+body[data-vp-tier="medium"] .topbar-more-wrap { display: inline-flex; }
+body[data-vp-tier="medium"] #btn-start-tour { display: none !important; }
+
+body[data-vp-tier="compact"] .topbar { height: 42px; padding: 0 8px; gap: 6px; }
+body[data-vp-tier="compact"] .brand-chip,
+body[data-vp-tier="compact"] .crumb-brand-sep,
+body[data-vp-tier="compact"] .tb-center,
+body[data-vp-tier="compact"] .tb-aux,
+body[data-vp-tier="compact"] .surface-switch { display: none !important; }
+body[data-vp-tier="compact"] .surface-picker-wrap[data-available="1"] { display: inline-flex !important; }
+body[data-vp-tier="compact"] .topbar-more-wrap { display: inline-flex; }
+body[data-vp-tier="compact"] .stage-viewport { padding: 10px 10px 52px; }
+body[data-vp-tier="compact"] .dock-resizer { display: none !important; }
+body[data-vp-tier="compact"] .dock-pane:not(.collapsed) {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 38;
+  width: min(350px, 90cqi) !important;
+  box-shadow: var(--shadow-pop);
+}
+body[data-vp-tier="compact"] .stage-footer {
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  gap: 6px;
+}
+
+body[data-vp-tier="micro"] .topbar { height: 38px; padding: 0 6px; gap: 5px; }
+body[data-vp-tier="micro"] .brand-chip,
+body[data-vp-tier="micro"] .crumb-brand-sep,
+body[data-vp-tier="micro"] .tb-center,
+body[data-vp-tier="micro"] .tb-aux,
+body[data-vp-tier="micro"] .tb-export,
+body[data-vp-tier="micro"] .surface-switch { display: none !important; }
+body[data-vp-tier="micro"] .surface-picker-wrap[data-available="1"] { display: inline-flex !important; }
+body[data-vp-tier="micro"] .topbar-more-wrap { display: inline-flex; }
+body[data-vp-tier="micro"] #trust-label { display: none; }
+body[data-vp-tier="micro"] .trust-pill { padding: 0 7px; }
+body[data-vp-tier="micro"] .stage-viewport { padding: 6px 6px 46px; }
+body[data-vp-tier="micro"] .dock-resizer { display: none !important; }
+body[data-vp-tier="micro"] .dock-pane:not(.collapsed) {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 38;
+  width: min(320px, 96cqi) !important;
+  box-shadow: var(--shadow-pop);
+}
+body[data-vp-tier="micro"] .stage-footer { left: 6px; right: 6px; bottom: 6px; justify-content: center; }
+body[data-vp-tier="micro"] .sp-btn.labeled span:not([data-ico]) { display: none; }
+
+/* === EMBEDDED / MINIMAL / CHROMELESS VIEW CONTAINER MODES === */
+body[data-chrome="compact"] .topbar { height: 42px; padding: 0 10px; }
+body[data-chrome="compact"] .brand-chip,
+body[data-chrome="compact"] .crumb-brand-sep { display: none !important; }
+body[data-chrome="compact"] .topbar-more-wrap { display: inline-flex; }
+
+body[data-chrome="minimal"] .topbar { height: 38px; padding: 0 8px; gap: 6px; }
+body[data-chrome="minimal"] .brand-chip,
+body[data-chrome="minimal"] .crumb-brand-sep,
+body[data-chrome="minimal"] .tb-center,
+body[data-chrome="minimal"] .tb-aux,
+body[data-chrome="minimal"] .tb-export,
+body[data-chrome="minimal"] .surface-switch { display: none !important; }
+body[data-chrome="minimal"] .surface-picker-wrap[data-available="1"] { display: inline-flex !important; }
+body[data-chrome="minimal"] .topbar-more-wrap { display: inline-flex; }
+
+body[data-chrome="none"] .topbar { display: none !important; }
+body[data-chrome="none"] .hover-hud { top: 10px; }
+body[data-chrome="none"] .chrome-reveal-btn { display: inline-flex !important; align-items: center; gap: 4px; }
 
 /* === ui-kit.css === */
 /* ===== GLOSS SCIENTIFIC UI KIT, GRAMMAR OVERLAYS & PLUGGABLE SURFACES ===== */
@@ -1233,6 +1358,8 @@ body {
   min-width: 0;
   overflow: auto;
   background: var(--bg-canvas);
+  container-type: inline-size;
+  container-name: gloss-surface;
 }
 .surface-host.active {
   display: flex;
@@ -1257,10 +1384,12 @@ body[data-surface="figure-graph"] .surface-host.active {
   border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: var(--shadow-md);
-  padding: 18px 20px 20px;
+  padding: clamp(12px, 2cqi, 20px);
   display: flex;
   flex-direction: column;
   gap: 14px;
+  container-type: inline-size;
+  container-name: gloss-plate;
 }
 [data-theme="dark"] .plate-paper {
   background: #171c27;
@@ -1291,14 +1420,17 @@ body[data-surface="figure-graph"] .surface-host.active {
 }
 .plate-grid-row {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(220px, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
   gap: 14px;
   align-items: stretch;
 }
+@container gloss-plate (max-width: 680px) {
+  .plate-grid-row {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 960px) {
   .plate-grid-row {
-    grid-auto-flow: row;
     grid-template-columns: 1fr;
   }
 }
@@ -1312,6 +1444,7 @@ body[data-surface="figure-graph"] .surface-host.active {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  contain: layout style;
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 .plate-panel.active-panel {
@@ -1350,14 +1483,14 @@ body[data-surface="figure-graph"] .surface-host.active {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 210px;
-  max-height: 440px;
+  min-height: 150px;
+  max-height: min(62vh, 520px);
   overflow: hidden;
 }
 .plate-svg-host svg {
   width: 100%;
   height: 100%;
-  max-height: 430px;
+  max-height: 100%;
   display: block;
 }
 .plate-legend-box {
@@ -1400,16 +1533,26 @@ body[data-surface="figure-graph"] .surface-host.active {
 /* ===== SURFACE 3: SCROLLY STORY (Scientific Narrative / Lab Meeting Deck) ===== */
 .story-wrap {
   display: grid;
-  grid-template-columns: minmax(310px, 380px) 1fr;
+  grid-template-columns: minmax(280px, 360px) 1fr;
   width: 100%;
   height: 100%;
   min-height: 0;
   overflow: hidden;
 }
+@container gloss-surface (max-width: 820px) {
+  .story-wrap {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(190px, 34%) 1fr;
+  }
+  .story-rail {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+}
 @media (max-width: 960px) {
   .story-wrap {
     grid-template-columns: 1fr;
-    grid-template-rows: 260px 1fr;
+    grid-template-rows: minmax(190px, 34%) 1fr;
   }
 }
 .story-rail {
@@ -1586,11 +1729,17 @@ body[data-surface="figure-graph"] .surface-host.active {
 /* ===== SURFACE 4: FIGURE-GRAPH (Cross-Figure Semantic Topology & Integrity Map) ===== */
 .fgraph-wrap {
   display: grid;
-  grid-template-columns: 1fr minmax(320px, 375px);
+  grid-template-columns: 1fr minmax(300px, 365px);
   width: 100%;
   height: 100%;
   min-height: 0;
   overflow: hidden;
+}
+@container gloss-surface (max-width: 860px) {
+  .fgraph-wrap {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 270px;
+  }
 }
 @media (max-width: 1020px) {
   .fgraph-wrap {
@@ -1830,6 +1979,8 @@ body[data-surface="figure-graph"] .surface-host.active {
   background: var(--bg-canvas);
   overflow: hidden;
   position: relative;
+  container-type: inline-size;
+  container-name: ws-root;
 }
 
 /* Compact top composition grammar & recipe strip */
@@ -1945,6 +2096,9 @@ body[data-surface="figure-graph"] .surface-host.active {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  contain: layout style;
+  container-type: inline-size;
+  container-name: ws-pane;
 }
 
 .ws-divider {
@@ -2924,6 +3078,15 @@ body[data-surface="figure-graph"] .surface-host.active {
   flex-shrink: 0;
 }
 
+@container ws-root (max-width: 780px) {
+  .ws-grammar-bar { height: auto; padding: 6px 8px; flex-wrap: wrap; }
+  .ws-expr-wrap { min-width: 120px; }
+  .rg-minimap { display: none; }
+}
+@container ws-root (max-width: 540px) {
+  .ws-stage { padding: 6px; }
+  .ws-bar-right { gap: 4px; }
+}
 @media (max-width: 780px) {
   .ws-grammar-bar { height: auto; padding: 6px 8px; flex-wrap: wrap; }
   .rg-minimap { display: none; }
@@ -4088,9 +4251,9 @@ text.gloss-legend-hit.is-hovered {
 }
 </style>
 </head>
-<body>
+<body data-vp-tier="wide" data-chrome="full">
 
-<header class="topbar" id="topbar">
+<header class="topbar viewport-chrome" id="topbar">
   <div class="tb-left">
     <div class="brand-chip" title="Gloss 科学交互图表">
       <span class="brand-mark" id="brand-mark"></span>
@@ -4106,7 +4269,7 @@ text.gloss-legend-hit.is-hovered {
       <div class="popover-menu" id="menu-project-picker" role="menu"></div>
     </div>
 
-    <span class="crumb-sep">/</span>
+    <span class="crumb-sep crumb-brand-sep">/</span>
     <div class="picker-wrap" id="figure-picker-wrap">
       <button class="picker-btn primary-crumb" id="btn-figure-picker" type="button" title="切换图表或导入本地文件">
         <span class="picker-lbl" id="lbl-figure-name">未载入图表</span>
@@ -4135,19 +4298,32 @@ text.gloss-legend-hit.is-hovered {
       <button class="surf-btn" data-surface="scrolly-story" type="button" title="分步科学叙事汇报模式">叙事版</button>
       <button class="surf-btn" data-surface="figure-graph" type="button" title="跨图实体共享、版本演化与符号反转关系图">关系图</button>
     </div>
+    <div class="picker-wrap surface-picker-wrap" id="surface-picker-wrap" style="display:none;">
+      <button class="picker-btn surface-picker-btn" id="btn-surface-picker" type="button" title="切换视图形态">
+        <span class="picker-lbl" id="lbl-surface-name">工作台</span>
+        <span class="picker-chev" data-ico="chevDown"></span>
+      </button>
+      <div class="popover-menu align-right" id="menu-surface-picker" role="menu"></div>
+    </div>
     <button class="trust-pill" id="btn-trust-modal" type="button" title="查看绘图几何校验与数据完整性说明（仅核验成图渲染层，不含上游统计方法审核）">
       <span class="trust-ico" data-ico="shield"></span>
       <span id="trust-label">绘图未篡改</span>
     </button>
-    <button class="btn sm" id="btn-ui-mode" type="button" title="切换「审阅看图模式」与「文字排版编辑模式」">审阅模式</button>
-    <button class="btn sm" id="btn-focus-fullscreen" type="button" title="一键收起/展开边栏，放大专注看图">专注看图</button>
-    <button class="btn sm" id="btn-start-tour" type="button" title="3 步快速了解如何点图查数、框选与看宽表">? 引导</button>
+    <button class="btn sm tb-aux" id="btn-ui-mode" type="button" title="切换「审阅看图模式」与「文字排版编辑模式」">审阅模式</button>
+    <button class="btn sm tb-aux" id="btn-focus-fullscreen" type="button" title="一键收起/展开边栏，放大专注看图">专注看图</button>
+    <button class="btn sm tb-aux" id="btn-start-tour" type="button" title="3 步快速了解如何点图查数、框选与看宽表">? 引导</button>
     <button class="icon-btn" id="btn-toggle-drawer" type="button" title="展开/收起底部跨图导航栏" style="display:none;"></button>
     <button class="icon-btn" id="btn-toggle-dock" type="button" title="展开/收起右侧栏 (])"></button>
-    <button class="btn ink" id="btn-export-open" type="button"></button>
-    <button class="icon-btn" id="btn-theme" type="button" title="切换浅色/深色主题"></button>
+    <button class="btn ink tb-export" id="btn-export-open" type="button"></button>
+    <button class="icon-btn tb-aux" id="btn-theme" type="button" title="切换浅色/深色主题"></button>
+    <div class="picker-wrap topbar-more-wrap" id="topbar-more-wrap">
+      <button class="icon-btn" id="btn-topbar-more" type="button" title="更多视图与工具选项" aria-label="更多选项">⋯</button>
+      <div class="popover-menu align-right" id="menu-topbar-more" role="menu"></div>
+    </div>
   </div>
 </header>
+
+<button class="chrome-reveal-btn" id="btn-chrome-reveal" type="button" title="展开视图控制栏" aria-label="展开视图控制栏" style="display:none;">⋯ 视图</button>
 
 <!-- OFFLINE REVIEW DRAFT RECEIPT BAR (auto-appears across ALL surfaces when offline comments are pending export) -->
 <div class="offline-review-bar" id="offline-review-bar" style="display:none;" role="status" aria-live="polite">
@@ -4162,6 +4338,7 @@ text.gloss-legend-hit.is-hovered {
   </div>
 </div>
 
+<div class="viewport-stage-root" id="viewport-stage-root">
 <main class="container-shell" id="container-shell">
   <section class="main-column" id="main-column">
     <div class="stage-area" id="stage-area">
@@ -4169,9 +4346,13 @@ text.gloss-legend-hit.is-hovered {
         <div class="stage-empty" id="stage-empty" style="display:none;">
           <div class="empty-card">
             <div class="empty-icon" id="empty-icon"></div>
-            <h2>打开科学交互图表</h2>
-            <p>拖入本地 <code>.gloss/</code> 图表目录、离线 <code>.gloss.html</code> 网页，或导师发回的 <code>.gloss-comments.json</code> 批注回执即可直接查看数据与审阅。</p>
-            <button class="btn ink" id="btn-empty-import" type="button">选择本地图表目录</button>
+            <h2>Gloss 交互看图画布</h2>
+            <p>平时无需手动操作这里——把 Gloss 接入你的 AI Agent 后，照常说人话让它画图，活图表会自动在这里弹出并支持点图查数、圈选问 AI。你也可以直接拖入本地 <code>.gloss/</code> 目录、<code>.gloss.html</code> 或批注回执查看。</p>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:4px;">
+              <button class="btn ink" id="btn-empty-import" type="button">打开本地图表</button>
+              <button class="btn" id="btn-empty-copy-setup" type="button">复制一句话给 AI 安装</button>
+              <a class="btn" id="btn-empty-examples" href="../examples.html" style="display:none;text-decoration:none;">先看在线示例</a>
+            </div>
           </div>
         </div>
         <div class="board-deck" id="board-deck"></div>
@@ -4222,8 +4403,9 @@ text.gloss-legend-hit.is-hovered {
   </aside>
 </main>
 
-<!-- PLUGGABLE PRESENTATION SURFACE HOST (Manuscript Plate / Scrolly Story) -->
+<!-- PLUGGABLE PRESENTATION SURFACE HOST (Manuscript Plate / Scrolly Story / Workspace / Figure Graph) -->
 <section class="surface-host" id="surface-host" aria-label="Presentation Surface"></section>
+</div>
 
 <!-- INLINE TEXT EDITOR (Contract-Guarded Editable Text) -->
 <div class="inline-editor" id="inline-editor" style="display:none;">
@@ -4706,6 +4888,11 @@ var ICONS = {
   var state = {
     envelope: null,
     liveServer: false,
+    shareMode: "archive",      // "archive" | "review" | "public"
+    derivedPackage: false,
+    derivedManifest: null,
+    deliveryReceipt: null,
+    offlineEditedAfterVerify: false,
     activeProjectId: null,
     availableProjects: [],
     crystals: {},        // { figId: hydratedCrystal }
@@ -4786,6 +4973,11 @@ var ICONS = {
     graphCompactCards: false,
     graphLegendOpen: false,
     graphAlertsDismissed: false,
+
+    // Adaptive Viewport Container state
+    chromeMode: "auto",           // "auto" | "full" | "compact" | "minimal" | "none"
+    viewportTier: "wide",         // "wide" | "medium" | "compact" | "micro"
+    isEmbedded: false,
 
     theme: "light",
   };
@@ -6235,8 +6427,16 @@ var ICONS = {
     var prevCrystals = state.crystals || {};
     state.envelope = env;
     state.liveServer = Boolean(env.live_server);
+    state.derivedPackage = Boolean(env.derived_package || env.format === "gloss-derived-review" || env.format === "gloss-derived-public");
+    state.shareMode = env.share_mode || (env.format === "gloss-derived-public" ? "public" : (state.derivedPackage ? "review" : "archive"));
+    state.derivedManifest = env.derived_manifest || null;
+    state.deliveryReceipt = env.delivery_receipt || null;
     if (!state._uiModeUserSet) {
-      state.uiMode = state.liveServer ? "edit" : "review";
+      state.uiMode = (state.liveServer && !state.derivedPackage) ? "edit" : "review";
+    }
+    if (!state._dockTabInitialized && !state.liveServer) {
+      // T09 Figure-first progressive disclosure: offline readers see the full figure first; clicking a mark opens evidence!
+      state.dockOpen = false;
     }
     state.activeProjectId = env.active_project_id || null;
     state.availableProjects = env.available_projects || [];
@@ -12925,6 +13125,10 @@ var ICONS = {
       '<div class="plate-svg-host"></div>';
 
     var host = panel.querySelector(".plate-svg-host");
+    if (crys.widthPt > 0 && crys.heightPt > 0) {
+      var natRatio = Math.max(0.75, Math.min(2.4, crys.widthPt / Math.max(1, crys.heightPt)));
+      host.style.aspectRatio = natRatio.toFixed(4);
+    }
     host.innerHTML = getActiveSvgMarkup(crys) || '<div class="muted-empty">无底图</div>';
     var svg = host.querySelector("svg");
     if (svg) {
@@ -13358,6 +13562,11 @@ var ICONS = {
       return;
     }
     document.body.setAttribute("data-surface", state.activeSurface);
+    // Disconnect prior surface ResizeObservers cleanly to prevent observer leaks on surface switches
+    if (typeof _wsResizeObservers !== "undefined" && _wsResizeObservers.length) {
+      _wsResizeObservers.forEach(function (ro) { try { ro.disconnect(); } catch (e) {} });
+      _wsResizeObservers = [];
+    }
     // Release hidden workbench SVG DOM & mount cache so inactive UMAPs never linger in memory or get traversed on hover!
     _svgMountCache = {};
     var wbDeck = document.getElementById("board-deck");
@@ -13635,6 +13844,7 @@ var ICONS = {
 
     // Camera state (pan + zoom + semantic zoom)
     var cam = { x: 24, y: 20, k: 1.0 };
+    var userMovedCam = false;
     var minimapEl = null;
     var minimapHideTimer = null;
 
@@ -13965,7 +14175,7 @@ var ICONS = {
       viewport.classList.add("is-panning");
       function onMove(mv) {
         var dx = mv.clientX - sx, dy = mv.clientY - sy;
-        if (!_panMoved && Math.hypot(dx, dy) > 4) _panMoved = true;
+        if (!_panMoved && Math.hypot(dx, dy) > 4) { _panMoved = true; userMovedCam = true; }
         cam.x = ox + dx;
         cam.y = oy + dy;
         if (!camRaf && typeof requestAnimationFrame === "function") {
@@ -13997,6 +14207,7 @@ var ICONS = {
       if (ev.ctrlKey || ev.metaKey || Math.abs(ev.deltaY) > 0) {
         // Zoom on pinch/ctrl-wheel OR smooth pan on regular two-finger trackpad scroll
         if (ev.ctrlKey || ev.metaKey) {
+          userMovedCam = true;
           var factor = ev.deltaY < 0 ? 1.12 : 0.89;
           var nextK = Math.max(0.35, Math.min(2.2, cam.k * factor));
           var ratio = nextK / cam.k;
@@ -14004,6 +14215,7 @@ var ICONS = {
           cam.y = py - (py - cam.y) * ratio;
           cam.k = nextK;
         } else {
+          userMovedCam = true;
           cam.x -= ev.deltaX;
           cam.y -= ev.deltaY;
         }
@@ -14014,6 +14226,7 @@ var ICONS = {
 
     viewport.addEventListener("dblclick", function (ev) {
       if (ev.target.closest(".fgraph-node, .fgraph-edge-pill, .rg-hud-bar, .rg-minimap, .rg-inspector-drawer")) return;
+      userMovedCam = false;
       fitGraphToViewport();
     });
 
@@ -14049,6 +14262,7 @@ var ICONS = {
         ev.stopPropagation();
         var act = b.getAttribute("data-rg-act");
         if (act === "zoom-in" || act === "zoom-out") {
+          userMovedCam = true;
           var vw = viewport.clientWidth || 720, vh = viewport.clientHeight || 480;
           var nextK = Math.max(0.35, Math.min(2.2, cam.k * (act === "zoom-in" ? 1.18 : 0.84)));
           var r = nextK / cam.k;
@@ -14058,6 +14272,7 @@ var ICONS = {
           updateCameraDom();
           wakeMinimap();
         } else if (act === "fit") {
+          userMovedCam = false;
           fitGraphToViewport();
         } else if (act === "tidy") {
           state.graphNodeOffsets = {};
@@ -14268,8 +14483,26 @@ var ICONS = {
     wrap.appendChild(canvasShell);
     hostEl.appendChild(wrap);
 
-    // Initial auto-fit after DOM layout
+    // Initial auto-fit after DOM layout + rAF-throttled ResizeObserver for smooth adaptive refit
     requestAnimationFrame(function () { fitGraphToViewport(); });
+    if (typeof ResizeObserver !== "undefined") {
+      var fgRaf = 0, lastFgW = 0, lastFgH = 0;
+      var fgRo = new ResizeObserver(function () {
+        if (fgRaf) return;
+        fgRaf = requestAnimationFrame(function () {
+          fgRaf = 0;
+          var cw = viewport.clientWidth || 0;
+          var ch = viewport.clientHeight || 0;
+          if (!cw || !ch || (cw === lastFgW && ch === lastFgH)) return;
+          lastFgW = cw;
+          lastFgH = ch;
+          if (!userMovedCam) fitGraphToViewport();
+          else renderMinimap();
+        });
+      });
+      fgRo.observe(viewport);
+      if (typeof _wsResizeObservers !== "undefined") _wsResizeObservers.push(fgRo);
+    }
 
     // Wire toolbar controls
     toolbar.querySelectorAll("[data-gf]").forEach(function (btn) {
@@ -16523,6 +16756,7 @@ var ICONS = {
     updateAllStageHighlights();
     renderDock();
     broadcastRuntimeState();
+    if (typeof scheduleLiveSelectionSync === "function") scheduleLiveSelectionSync(false);
   }
 
   function clearSelection() {
@@ -16543,6 +16777,7 @@ var ICONS = {
     updateAllStageHighlights();
     renderDock();
     broadcastRuntimeState();
+    if (typeof scheduleLiveSelectionSync === "function") scheduleLiveSelectionSync(true);
   }
 
   function fitBox(availW, availH, wPt, hPt) {
@@ -16677,7 +16912,55 @@ var ICONS = {
     if (r) r.disabled = !(crys && crys.editRedo.length > 0);
   }
 
+  function computeStageGridMetrics(vp, totalBoards) {
+    var vpRect = vp.getBoundingClientRect();
+    var padX = state.viewportTier === "micro" ? 14 : (state.viewportTier === "compact" ? 22 : 36);
+    var padY = state.viewportTier === "micro" ? 56 : 74;
+    var availW = Math.max(200, (vpRect.width || 800) - padX);
+    var availH = Math.max(160, (vpRect.height || 560) - padY);
+    var cols = totalBoards <= 1
+      ? 1
+      : (availW < 640 ? 1 : (totalBoards <= 2 ? 2 : Math.min(3, Math.ceil(Math.sqrt(totalBoards)))));
+    var rows = Math.max(1, Math.ceil(totalBoards / cols));
+    var cellW = (availW - (cols - 1) * 14) / cols;
+    var cellH = (availH - (rows - 1) * 14) / rows;
+    return { availW: availW, availH: availH, cols: cols, rows: rows, cellW: cellW, cellH: cellH, headerH: 30 };
+  }
+
+  /* Zero-destruction 60fps geometry reflow for mounted Workbench boards (never wipes SVGs or Canvas2D!) */
+  function reflowStageBoards() {
+    if (state.activeSurface !== "workbench") return;
+    var deck = document.getElementById("board-deck");
+    var vp = document.getElementById("stage-viewport");
+    if (!deck || !vp) return;
+    var boards = deck.querySelectorAll(":scope > .crystal-board, :scope > .stage-artifact-board");
+    if (!boards.length) return;
+    var gm = computeStageGridMetrics(vp, boards.length);
+    boards.forEach(function (el) {
+      if (el.classList.contains("crystal-board")) {
+        var fid = el.getAttribute("data-board-fig");
+        var crys = fid ? state.crystals[fid] : null;
+        if (!crys) return;
+        var dim = fitBox(gm.cellW, Math.max(110, gm.cellH - gm.headerH), crys.widthPt, crys.heightPt);
+        el.style.width = dim.w + "px";
+        el.style.height = (dim.h + gm.headerH) + "px";
+        var host = el.querySelector(":scope > .board-svg-host");
+        if (host) {
+          host.style.width = dim.w + "px";
+          host.style.height = dim.h + "px";
+        }
+        var svg = _svgMountCache[fid];
+        if (svg) svg.__glossInvCtmTs = 0;
+      } else {
+        el.style.width = Math.max(220, Math.round(gm.cellW)) + "px";
+        el.style.height = Math.max(180, Math.round(gm.cellH)) + "px";
+      }
+    });
+    updateStripNavButtons();
+  }
+
   function renderStage() {
+    if (state.activeSurface !== "workbench") return;
     var deck = document.getElementById("board-deck");
     var empty = document.getElementById("stage-empty");
     var vp = document.getElementById("stage-viewport");
@@ -16698,21 +16981,16 @@ var ICONS = {
     if (empty) empty.style.display = "none";
 
     var totalBoards = state.stageFigIds.length + stageArts.length;
-    var vpRect = vp.getBoundingClientRect();
-    var availW = Math.max(300, (vpRect.width || 800) - 36);
-    var availH = Math.max(240, (vpRect.height || 560) - 74);
-    var cols = totalBoards === 1 ? 1 : (totalBoards <= 2 ? 2 : Math.min(3, Math.ceil(Math.sqrt(totalBoards))));
-    var rows = Math.ceil(totalBoards / cols);
-    var cellW = (availW - (cols - 1) * 14) / cols;
-    var cellH = (availH - (rows - 1) * 14) / rows;
-    var headerH = 30;
+    var gm = computeStageGridMetrics(vp, totalBoards);
+    var cellW = gm.cellW, cellH = gm.cellH, headerH = gm.headerH;
 
     state.stageFigIds.forEach(function (fid) {
       var crys = state.crystals[fid];
       if (!crys) return;
-      var dim = fitBox(cellW, Math.max(120, cellH - headerH), crys.widthPt, crys.heightPt);
+      var dim = fitBox(cellW, Math.max(110, cellH - headerH), crys.widthPt, crys.heightPt);
       var board = document.createElement("div");
       board.className = "crystal-board" + (fid === state.activeFigId ? " active-board" : "") + (totalBoards > 1 ? " multi" : "");
+      board.setAttribute("data-board-fig", fid);
       board.style.width = dim.w + "px";
       board.style.height = (dim.h + headerH) + "px";
 
@@ -17130,35 +17408,102 @@ var ICONS = {
     return Promise.resolve({ ok: true, offline: true, artifact: entry });
   }
 
+  var _liveSelSyncTimer = null;
+  function scheduleLiveSelectionSync(cleared) {
+    if (!state.liveServer) return;
+    if (_liveSelSyncTimer) clearTimeout(_liveSelSyncTimer);
+    _liveSelSyncTimer = setTimeout(function () {
+      _liveSelSyncTimer = null;
+      var crys = getActiveCrystal();
+      if (!crys) return;
+      var ents = cleared ? [] : (state.selectedEntities || []).slice(0, 200);
+      var elemIds = [];
+      if (!cleared) {
+        if (state.selectedMark && state.selectedMark.elementId) elemIds.push(state.selectedMark.elementId);
+        (state.brushedMarks || []).slice(0, 40).forEach(function (bm) {
+          if (bm && bm.elementId && elemIds.indexOf(bm.elementId) < 0) elemIds.push(bm.elementId);
+        });
+      }
+      var rowPrev = null;
+      if (!cleared && state.selectedMark && state.selectedMark.row) {
+        rowPrev = {};
+        var r = state.selectedMark.row;
+        Object.keys(r).filter(function (k) { return !isHiddenGeomField(k, r[k]); }).slice(0, 8).forEach(function (k) {
+          rowPrev[k] = r[k];
+        });
+      }
+      var isEmpty = Boolean(cleared || (!ents.length && !elemIds.length && !state.brushedBoxPt && !rowPrev));
+      state._suppressSseToastUntil = Date.now() + 1200;
+      fetch("/api/selection", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          figure_id: crys.figure_id,
+          entities: ents,
+          element_ids: elemIds,
+          box_pt: isEmpty ? null : (state.brushedBoxPt || null),
+          brushed_count: isEmpty ? 0 : (state.brushedMarks ? state.brushedMarks.length : 0),
+          row_preview: rowPrev,
+          cleared: isEmpty,
+        }),
+      }).catch(function () {});
+    }, 180);
+  }
+
+  function buildAgentHandoffText(promptText, probe, ents) {
+    var fig = (probe && probe.figure_id) || state.activeFigId || "当前图表";
+    var cleanEnts = (ents || []).filter(Boolean);
+    var head = cleanEnts.length
+      ? ("请查看图「" + fig + "」中选中的 " + cleanEnts.length + " 个对象（" + cleanEnts.slice(0, 12).join(", ") + (cleanEnts.length > 12 ? " 等" : "") + "）")
+      : ("请查看图「" + fig + "」中我当前选中的数据点");
+    var kvParts = [];
+    if (probe && probe.selected_mark && probe.selected_mark.row) {
+      var r = probe.selected_mark.row;
+      Object.keys(r).filter(function (k) { return !isHiddenGeomField(k, r[k]); }).slice(0, 4).forEach(function (k) {
+        var v = r[k];
+        if (v !== null && v !== undefined && String(v).trim() !== "") {
+          kvParts.push(k + "=" + String(v).slice(0, 32));
+        }
+      });
+    }
+    var detail = kvParts.length ? (" [" + kvParts.join(", ") + "]") : "";
+    var ask = (promptText && String(promptText).trim())
+      ? ("：" + String(promptText).trim())
+      : "：请核对它们的原始数据并帮我排查原因。";
+    return head + detail + ask;
+  }
+
   function dispatchInboxQuestion(promptText, entities) {
     var probe = buildFocusProbe() || {};
     var ents = (entities && entities.length) ? entities : (probe.selected_entities || []);
-    var text = JSON.stringify(Object.assign({ prompt: promptText }, probe, { selected_entities: ents }), null, 2);
+    var handoffText = buildAgentHandoffText(promptText, probe, ents);
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(function () {});
+      navigator.clipboard.writeText(handoffText).catch(function () {});
     }
     if (state.liveServer) {
+      scheduleLiveSelectionSync(false);
       return fetch("/api/inbox", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           figure_id: probe.figure_id || state.activeFigId,
-          prompt: promptText || ("Inspect focused entities: " + ents.join(", ")),
+          prompt: promptText || ("检查当前选中的对象：" + (ents.slice(0, 12).join(", ") || "图中选区")),
           entities: ents,
+          box_pt: state.brushedBoxPt || null,
         }),
       })
         .then(function (r) { return r.json(); })
         .then(function (res) {
-          showToast("已推送至 Agent 收件箱并复制 FocusProbe");
+          showToast("已同步选区给 AI Agent，并复制了提问口令（回对话框直接问就行）");
           return res;
         })
         .catch(function () {
-          showToast("已复制结构化 FocusProbe JSON");
+          showToast("已复制选区提问口令，直接粘贴给 AI Agent 即可");
           return { ok: true, copied: true };
         });
     }
-    showToast("已复制结构化 FocusProbe + 意图 JSON（可直接粘贴给 Agent）");
-    return Promise.resolve({ ok: true, copied: true });
+    showToast("已复制选区提问口令，直接粘贴给 AI Agent 即可");
+    return Promise.resolve({ ok: true, copied: true, text: handoffText });
   }
 
   function wireRuntimeMessageBridge() {
@@ -17618,6 +17963,21 @@ var ICONS = {
         );
       }).join("");
 
+      var migReasonCn = {
+        TARGET_ENTITY_DELETED: "原目标已删除",
+        AMBIGUOUS_ENTITY_MATCH: "存在同名/多面板歧义",
+        MISSING_SOURCE_VERSION: "旧回执缺少源版本",
+        PIXEL_COORD_ONLY_ANCHOR: "仅含像素坐标锚点",
+        UNCONFIRMED_LINEAGE: "版本谱系未确认",
+      };
+      var isPendingMig = cm.migration_status === "PENDING_CONFIRMATION";
+      var pendingBannerHtml = isPendingMig
+        ? '<div class="pending-mig-banner" style="margin-bottom:6px;padding:6px 8px;border-radius:6px;background:var(--warn-soft, rgba(217,119,6,0.12));border:1px solid var(--warn, #d97706);font-size:11px;display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
+            '<span><strong>待确认锚点：</strong>' + escHtml(migReasonCn[cm.migration_reason] || cm.migration_reason || "需人工确认") + '</span>' +
+            '<button class="btn sm" data-c-act="confirm-mig" type="button">确认挂接</button>' +
+          "</div>"
+        : "";
+
       var figChipLbl = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeFigureRef(targetFigId) : targetFigId;
       card.innerHTML =
         '<div class="comment-card-hdr">' +
@@ -17626,6 +17986,7 @@ var ICONS = {
             (state.showTechFields ? ('<span class="mono" style="font-size:11px;font-weight:600;">' + escHtml(cm.comment_id) + "</span>") : "") +
             (state.commentScope === "all" ? '<span class="chip" style="font-size:10px;padding:1px 6px;" title="' + escHtml(targetFigId) + '">' + escHtml(figChipLbl) + "</span>" : "") +
             '<span class="chip ' + (isRes ? "ok" : "warn") + '" style="font-size:10px;padding:1px 6px;">' + (isRes ? "已解决" : "待处理") + "</span>" +
+            (isPendingMig ? '<span class="chip warn" style="font-size:10px;padding:1px 6px;">待确认</span>' : "") +
           "</div>" +
           '<div class="hover-reveal" style="display:flex;gap:4px;">' +
             '<button class="btn sm" data-c-act="toggle" type="button">' + (isRes ? "重开" : "解决") + "</button>" +
@@ -17633,6 +17994,7 @@ var ICONS = {
           "</div>" +
         "</div>" +
         '<div class="comment-card-body">' +
+          pendingBannerHtml +
           ancHtml +
           msgsHtml +
           '<div style="display:flex;gap:5px;">' +
@@ -17640,6 +18002,24 @@ var ICONS = {
             '<button class="btn sm" data-c-act="reply" type="button">回复</button>' +
           "</div>" +
         "</div>";
+
+      var cnfMigBtn = card.querySelector('[data-c-act="confirm-mig"]');
+      if (cnfMigBtn) {
+        cnfMigBtn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var targetList = getCommentsForCrystal(targetCrys);
+          for (var ci = 0; ci < targetList.length; ci++) {
+            if (targetList[ci].comment_id === cm.comment_id) {
+              targetList[ci].migration_status = "ATTACHED";
+              targetList[ci].migration_reason = null;
+              break;
+            }
+          }
+          state.hasUnsavedOfflineComments = true;
+          renderDock();
+          showToast("已确认该批注在当前版本的挂接状态");
+        });
+      }
 
       card.querySelector(".comment-card-hdr").addEventListener("click", function () {
         focusSpatialComment(targetFigId, cm.comment_id, null);
@@ -18123,7 +18503,7 @@ var ICONS = {
         }).join("");
         mSec.innerHTML =
           '<div class="k-hdr"><span class="k-title">数据点原始数值</span>' +
-          '<div style="display:flex;gap:4px;"><button class="btn sm accent" id="btn-mark-cmt" type="button">' + ico("comment", "sm") + '批注</button><button class="btn sm" id="btn-clr-sel" type="button">清除</button></div></div>' +
+          '<div style="display:flex;gap:4px;"><button class="btn sm accent" id="btn-ask-agent" type="button" title="同步当前选中点给 AI Agent 并复制简短口令，回对话框直接提问">问 AI</button><button class="btn sm" id="btn-mark-cmt" type="button">' + ico("comment", "sm") + '批注</button><button class="btn sm" id="btn-clr-sel" type="button">清除</button></div></div>' +
           '<div class="k-body"><div class="kv-grid">' + rowsHtml + "</div></div>";
       } else if (state.selectedEntities.length || state.brushedMarks.length) {
         var bmTableHtml = "";
@@ -18168,7 +18548,7 @@ var ICONS = {
         }
         mSec.innerHTML =
           '<div class="k-hdr"><span class="k-title">' + (bmRows.length > 1 ? ("框选数据 (" + bmRows.length + " 项)") : ("已选对象 (" + state.selectedEntities.length + ")")) + '</span>' +
-          '<div style="display:flex;gap:4px;"><button class="btn sm accent" id="btn-mark-cmt" type="button">' + ico("comment", "sm") + '批注</button><button class="btn sm" id="btn-clr-sel" type="button">清除</button></div></div>' +
+          '<div style="display:flex;gap:4px;"><button class="btn sm accent" id="btn-ask-agent" type="button" title="同步当前选中对象给 AI Agent 并复制简短口令，回对话框直接提问">问 AI</button><button class="btn sm" id="btn-mark-cmt" type="button">' + ico("comment", "sm") + '批注</button><button class="btn sm" id="btn-clr-sel" type="button">清除</button></div></div>' +
           '<div class="k-body"><div class="chip-row">' +
             state.selectedEntities.slice(0, 30).map(function (e) {
               return state.selectedEntities.length > 1
@@ -18179,8 +18559,8 @@ var ICONS = {
           "</div>" + bmTableHtml + "</div>";
       } else {
         mSec.innerHTML =
-          '<div class="k-hdr"><span class="k-title">点击图表查原始数值</span></div>' +
-          '<div class="k-body"><div class="muted-empty" style="text-align:left;padding:4px 2px;">• <strong>点击任意数据点、色块或样本名</strong>：直接查看对应的原始数值并可添加批注<br/>• <strong>点击底部「框选」</strong>：拖框对比多个样本的原始数据明细</div></div>';
+          '<div class="k-hdr"><span class="k-title">点击图表查数 · 圈选问 AI</span></div>' +
+          '<div class="k-body"><div class="muted-empty" style="text-align:left;padding:4px 2px;">• <strong>点击任意数据点或样本</strong>：查看原始数值，点「问 AI」即可把该点同步给 AI Agent 继续排查<br/>• <strong>点击底部「框选」或「批注」</strong>：圈选离群群体或插钉留言，回到聊天框直接说“按我标的改”即可</div></div>';
       }
       container.appendChild(mSec);
       mSec.querySelectorAll("[data-sel-ent]").forEach(function (b) {
@@ -18190,6 +18570,12 @@ var ICONS = {
       });
       var clrBtn = mSec.querySelector("#btn-clr-sel");
       if (clrBtn) clrBtn.addEventListener("click", clearSelection);
+      var askAiBtn = mSec.querySelector("#btn-ask-agent");
+      if (askAiBtn && typeof dispatchInboxQuestion === "function") {
+        askAiBtn.addEventListener("click", function () {
+          dispatchInboxQuestion("", state.selectedEntities);
+        });
+      }
       var brushFullBtn = mSec.querySelector("#btn-brush-full-tbl");
       if (brushFullBtn && typeof GlossDataGrid !== "undefined") {
         brushFullBtn.addEventListener("click", function () {
@@ -18395,6 +18781,518 @@ var ICONS = {
     }
   }
 
+  /* ===== T09 OFFLINE FIGURE DIFF VIEW ===== */
+  function computeOfflineFigureDiff(oldCrys, newCrys) {
+    if (!oldCrys || !newCrys) return null;
+    var oldEnts = Object.keys(oldCrys.entityToMarks || {});
+    var newEnts = Object.keys(newCrys.entityToMarks || {});
+    var oldSet = {}, newSet = {};
+    oldEnts.forEach(function (e) { oldSet[e] = true; });
+    newEnts.forEach(function (e) { newSet[e] = true; });
+    var added = newEnts.filter(function (e) { return !oldSet[e]; }).sort();
+    var removed = oldEnts.filter(function (e) { return !newSet[e]; }).sort();
+    var retained = newEnts.filter(function (e) { return Boolean(oldSet[e]); }).sort();
+    var lineageConfirmed = Boolean(newCrys.parent_capture_id && newCrys.parent_capture_id === oldCrys.capture_id);
+
+    // Compare numeric/categorical values across shared non-internal tables when available
+    var valueChanges = [];
+    var oTables = oldCrys.tables || {};
+    var nTables = newCrys.tables || {};
+    var candTids = Object.keys(oTables).filter(function (tid) {
+      return !isInternalBuiltTable(tid) && nTables[tid] && oTables[tid].rows && nTables[tid].rows;
+    });
+    if (!candTids.length && oldCrys.primaryTableId && oTables[oldCrys.primaryTableId] && nTables[oldCrys.primaryTableId]) {
+      candTids = [oldCrys.primaryTableId];
+    }
+    var entsDef = (oldCrys.assetMap && oldCrys.assetMap.entities) || [];
+    candTids.forEach(function (tid) {
+      var oTbl = oTables[tid];
+      var nTbl = nTables[tid];
+      var oCols = (oTbl && (oTbl.cols || oTbl.columns)) || [];
+      var nCols = (nTbl && (nTbl.cols || nTbl.columns)) || [];
+      if (!oCols.length || !nCols.length) return;
+      var keyCol = null;
+      for (var i = 0; i < entsDef.length; i++) {
+        var bindings = entsDef[i].bindings || [];
+        for (var j = 0; j < bindings.length; j++) {
+          var bj = bindings[j];
+          if (bj && bj.column && oCols.indexOf(bj.column) >= 0 && nCols.indexOf(bj.column) >= 0) {
+            if (!bj.table_id || bj.table_id === tid) {
+              keyCol = bj.column;
+              break;
+            }
+          }
+        }
+        if (keyCol) break;
+      }
+      if (!keyCol) return;
+      var oByK = {}, nByK = {};
+      oTbl.rows.forEach(function (r) { var k = String(r[keyCol] || "").trim(); if (k) oByK[k] = r; });
+      nTbl.rows.forEach(function (r) { var k = String(r[keyCol] || "").trim(); if (k) nByK[k] = r; });
+      var sharedCols = oCols.filter(function (c) { return c !== "_row_id" && c !== keyCol && nCols.indexOf(c) >= 0; });
+      Object.keys(oByK).forEach(function (k) {
+        if (!nByK[k]) return;
+        sharedCols.forEach(function (col) {
+          var ov = String(oByK[k][col] == null ? "" : oByK[k][col]).trim();
+          var nv = String(nByK[k][col] == null ? "" : nByK[k][col]).trim();
+          if (ov !== nv) valueChanges.push({ entity: k, column: col, old_value: ov, new_value: nv });
+        });
+      });
+    });
+
+    var oDrops = ((oldCrys.dropXray && oldCrys.dropXray.dropped_records) || []).map(function (d) { return d.entity; });
+    var nDrops = ((newCrys.dropXray && newCrys.dropXray.dropped_records) || []).map(function (d) { return d.entity; });
+    var persistingDrops = nDrops.filter(function (e) { return oDrops.indexOf(e) >= 0; });
+
+    return {
+      old_figure_id: oldCrys.figure_id,
+      new_figure_id: newCrys.figure_id,
+      lineage_confirmed: lineageConfirmed,
+      old_entity_count: oldEnts.length,
+      new_entity_count: newEnts.length,
+      retained_count: retained.length,
+      added_entities: added,
+      removed_entities: removed,
+      value_changes: valueChanges,
+      persisting_drops: persistingDrops,
+    };
+  }
+
+  /* ===== T09 + FIVE-PILLAR UNIFIED FIGURE DIFF HUB ===== */
+  function findMatchingRevision(oldCrys, newCrys) {
+    if (!newCrys) return null;
+    var revs = (newCrys.workspace && newCrys.workspace.revisions) || [];
+    if (!revs.length) return null;
+    var exact = revs.find(function (r) {
+      return oldCrys && r.old_capture_id === oldCrys.capture_id && r.new_capture_id === newCrys.capture_id;
+    });
+    if (exact) return exact;
+    var byFig = revs.find(function (r) {
+      return oldCrys && r.old_figure_id === oldCrys.figure_id && r.new_figure_id === newCrys.figure_id;
+    });
+    if (byFig) return byFig;
+    return revs.find(function (r) { return r.new_capture_id === newCrys.capture_id; }) || revs[0];
+  }
+
+  function resolveDefaultDiffPair() {
+    var figs = state.figureOrder || [];
+    if (figs.length < 2) return null;
+    var newFid = state.diffNewFigId && state.crystals[state.diffNewFigId] ? state.diffNewFigId : (state.activeFigId || figs[figs.length - 1]);
+    var oldFid = state.diffOldFigId && state.crystals[state.diffOldFigId] && state.diffOldFigId !== newFid ? state.diffOldFigId : null;
+    if (!oldFid) {
+      var newC = state.crystals[newFid];
+      if (newC && newC.parent_capture_id) {
+        oldFid = figs.find(function (f) { return f !== newFid && state.crystals[f].capture_id === newC.parent_capture_id; }) || null;
+      }
+      // If active figure itself is a parent, prefer pairing it as oldFid -> its child as newFid
+      if (!oldFid && newC) {
+        var childFid = figs.find(function (f) { return f !== newFid && state.crystals[f].parent_capture_id === newC.capture_id; });
+        if (childFid) {
+          oldFid = newFid;
+          newFid = childFid;
+        }
+      }
+      if (!oldFid) oldFid = figs.find(function (f) { return f !== newFid; }) || figs[0];
+    }
+    return { oldFid: oldFid, newFid: newFid };
+  }
+
+  function computeDiffHubSummary(oldCrys, newCrys) {
+    var diff = computeOfflineFigureDiff(oldCrys, newCrys);
+    if (!diff) return null;
+    var rev = findMatchingRevision(oldCrys, newCrys);
+    var revCounts = (rev && rev.summary_counts) || {};
+    var revItems = (rev && rev.revision_items) || [];
+    var revCov = (rev && rev.coverage_gaps) || {};
+
+    // Pillar 2: Safe View Replay summary
+    var oldViews = (oldCrys && oldCrys.views) || {};
+    var newViews = (newCrys && newCrys.views) || {};
+    var replayedViews = [];
+    Object.keys(newViews).forEach(function (vid) {
+      var v = newViews[vid] || {};
+      var sp = v.spec || {};
+      var rec = v.receipt || {};
+      var isFromOld = Boolean(
+        (sp.replayed_from_capture_id && oldCrys && sp.replayed_from_capture_id === oldCrys.capture_id) ||
+        /replay/i.test(vid) ||
+        (oldViews[vid] != null) ||
+        (sp.profile && Object.keys(oldViews).some(function (ov) { return oldViews[ov] && oldViews[ov].spec && oldViews[ov].spec.profile === sp.profile; }))
+      );
+      replayedViews.push({
+        view_id: vid,
+        label: humanizeViewName(vid),
+        replayed_from_old: isFromOld,
+        ok: rec.ok !== false,
+        max_drift_pt: rec.max_affine_residual_pt != null ? Number(rec.max_affine_residual_pt) : 0,
+        stripped_gates: (sp.stripped_stale_authorized_gates || []),
+      });
+    });
+
+    // Pillar 3: Spatial Comment Migration summary
+    var newCmts = getCommentsForCrystal(newCrys) || [];
+    var oldCmts = getCommentsForCrystal(oldCrys) || [];
+    var pendingCmts = newCmts.filter(function (c) { return c.migration_status === "PENDING_CONFIRMATION"; });
+    var migratedAttachedCmts = newCmts.filter(function (c) {
+      return c.migration_status !== "PENDING_CONFIRMATION" && (c.migrated_from_capture_id || (c.source_capture_id && c.source_capture_id !== newCrys.capture_id));
+    });
+    var attachedCmts = newCmts.filter(function (c) { return c.migration_status !== "PENDING_CONFIRMATION"; });
+
+    // Pillar 4: Epistemic Ledger Re-verification summary
+    var oldHyps = (oldCrys && oldCrys.workspace && oldCrys.workspace.hypotheses) || [];
+    var newHyps = (newCrys && newCrys.workspace && newCrys.workspace.hypotheses) || [];
+    var newDecisions = (newCrys && newCrys.workspace && newCrys.workspace.decisions) || [];
+    var newHypById = {};
+    newHyps.forEach(function (h) { if (h.hypothesis_id) newHypById[h.hypothesis_id] = h; });
+    var hasDataShift = Boolean(diff.added_entities.length || diff.removed_entities.length || diff.value_changes.length || (rev && rev.has_substantive_data_change));
+    var staleHyps = oldHyps.filter(function (h) { return hasDataShift && h.hypothesis_id && !newHypById[h.hypothesis_id]; });
+
+    var actionableCount =
+      (revCounts.MUST_UPDATE || 0) +
+      (revCounts.PREEXISTING_ISSUE || 0) +
+      pendingCmts.length +
+      staleHyps.length;
+
+    return {
+      diff: diff,
+      revision: rev,
+      revCounts: revCounts,
+      revItems: revItems,
+      revCov: revCov,
+      replayedViews: replayedViews,
+      oldCommentCount: oldCmts.length,
+      attachedComments: attachedCmts,
+      migratedAttachedComments: migratedAttachedCmts,
+      pendingComments: pendingCmts,
+      oldHypotheses: oldHyps,
+      newHypotheses: newHyps,
+      staleHypotheses: staleHyps,
+      decisionsCount: newDecisions.length,
+      actionableCount: actionableCount,
+    };
+  }
+
+  function renderDiffTab(container) {
+    var figs = state.figureOrder || [];
+    if (figs.length < 2) {
+      container.innerHTML =
+        '<div class="k-section"><div class="k-hdr"><span class="k-title">版本差异中枢 (Figure Diff)</span></div>' +
+        '<div class="k-body"><div class="muted-empty" style="text-align:left;padding:4px 2px;">' +
+          "当前仅载入了 1 张图。载入新旧两版 <code>.gloss</code> 图后，即可在一个面板内串联语义图谱对齐、审计原稿修订清单、排版安全重放、空间批注迁移与假说回炉状态。" +
+        "</div></div></div>";
+      return;
+    }
+    var pair = resolveDefaultDiffPair();
+    var oldFid = pair.oldFid;
+    var newFid = pair.newFid;
+    state.diffOldFigId = oldFid;
+    state.diffNewFigId = newFid;
+
+    var oldCrys = state.crystals[oldFid];
+    var newCrys = state.crystals[newFid];
+    var hub = computeDiffHubSummary(oldCrys, newCrys);
+    var diff = hub.diff;
+    var rev = hub.revision;
+
+    // ===== 0. COMMAND CENTER HEADER + PILLAR 1: SEMANTIC GRAPH & LINEAGE =====
+    var sec = document.createElement("div");
+    sec.className = "k-section diff-hub-core";
+    var revMust = (hub.revCounts.MUST_UPDATE || 0) + (hub.revCounts.PREEXISTING_ISSUE || 0);
+    sec.innerHTML =
+      '<div class="k-hdr"><span class="k-title">Figure Diff 修订中枢</span>' +
+        '<span class="chip ' + (diff.lineage_confirmed ? "ok" : "warn") + '">' + (diff.lineage_confirmed ? "已确认父子谱系" : "并排对照（未确认谱系）") + "</span>" +
+      "</div>" +
+      '<div class="k-body" style="display:flex;flex-direction:column;gap:8px;">' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
+          '<label style="font-size:11px;color:var(--text-muted);">旧图<select id="sel-diff-old" class="input" style="margin-top:2px;">' +
+            figs.map(function (f) {
+              var cOpt = state.crystals[f];
+              var lbl = (cOpt && cOpt.title) ? cOpt.title : f;
+              if (lbl.length > 26) lbl = lbl.slice(0, 25) + "…";
+              return '<option value="' + escHtml(f) + '"' + (f === oldFid ? " selected" : "") + ">" + escHtml(lbl) + "</option>";
+            }).join("") +
+          "</select></label>" +
+          '<label style="font-size:11px;color:var(--text-muted);">新图<select id="sel-diff-new" class="input" style="margin-top:2px;">' +
+            figs.map(function (f) {
+              var cOpt = state.crystals[f];
+              var lbl = (cOpt && cOpt.title) ? cOpt.title : f;
+              if (lbl.length > 26) lbl = lbl.slice(0, 25) + "…";
+              return '<option value="' + escHtml(f) + '"' + (f === newFid ? " selected" : "") + ">" + escHtml(lbl) + "</option>";
+            }).join("") +
+          "</select></label>" +
+        "</div>" +
+        '<div class="chip-row" style="gap:4px;">' +
+          '<span class="chip ' + (revMust > 0 ? "bad" : (rev ? "ok" : "")) + '" style="font-size:10.5px;">审计修订 ' + (rev ? (revMust > 0 ? revMust + " 项需处理" : "已核清") : "仅图级") + "</span>" +
+          '<span class="chip ' + (hub.replayedViews.length ? "ok" : "") + '" style="font-size:10.5px;">排版重放 ' + hub.replayedViews.length + " 套</span>" +
+          '<span class="chip ' + (hub.pendingComments.length ? "warn" : (hub.attachedComments.length ? "ok" : "")) + '" style="font-size:10.5px;">批注迁移 ' + hub.attachedComments.length + (hub.pendingComments.length ? " · " + hub.pendingComments.length + " 待确认" : "") + "</span>" +
+          '<span class="chip ' + (hub.staleHypotheses.length ? "warn" : (hub.newHypotheses.length ? "ok" : "")) + '" style="font-size:10.5px;">假说账本 ' + (hub.staleHypotheses.length ? hub.staleHypotheses.length + " 项待复核" : (hub.newHypotheses.length + " 项已核")) + "</span>" +
+        "</div>" +
+        '<div class="kv-grid">' +
+          '<span class="kv-k">语义图谱对齐</span><span class="kv-v">' + diff.old_entity_count + " → " + diff.new_entity_count + "（保留 " + diff.retained_count + "）</span>" +
+          '<span class="kv-k">新增 / 删减</span><span class="kv-v">+' + diff.added_entities.length + " / −" + diff.removed_entities.length + "</span>" +
+          '<span class="kv-k">数值变动</span><span class="kv-v">' + diff.value_changes.length + " 项</span>" +
+          '<span class="kv-k">持续越界</span><span class="kv-v">' + (diff.persisting_drops.length ? diff.persisting_drops.join(", ") : "无") + "</span>" +
+        "</div>" +
+        (diff.added_entities.length
+          ? '<div><div style="font-size:11px;font-weight:600;margin-bottom:4px;">新增实体（点击定位新图）</div><div class="chip-row">' +
+              diff.added_entities.slice(0, 12).map(function (e) { return '<button class="chip ok" data-diff-ent="' + escHtml(e) + '" type="button">+' + escHtml(e) + "</button>"; }).join("") +
+            "</div></div>"
+          : "") +
+        (diff.removed_entities.length
+          ? '<div><div style="font-size:11px;font-weight:600;margin-bottom:4px;">删减实体</div><div class="chip-row">' +
+              diff.removed_entities.slice(0, 12).map(function (e) { return '<span class="chip bad">−' + escHtml(e) + "</span>"; }).join("") +
+            "</div></div>"
+          : "") +
+        (diff.value_changes.length
+          ? '<div><div style="font-size:11px;font-weight:600;margin-bottom:4px;">同实体数值变动明细（前 3 项 / 共 ' + diff.value_changes.length + " 项）</div>" +
+              diff.value_changes.slice(0, 3).map(function (vc) {
+                return '<div style="font-size:11.5px;padding:2px 0;border-bottom:1px solid var(--border-subtle);cursor:pointer;" data-diff-ent="' + escHtml(vc.entity) + '">' +
+                  "<strong>" + escHtml(vc.entity) + "</strong> · <code>" + escHtml(vc.column) + "</code>: " + escHtml(vc.old_value) + " → <strong>" + escHtml(vc.new_value) + "</strong>" +
+                "</div>";
+              }).join("") +
+            "</div>"
+          : "") +
+      "</div>";
+    container.appendChild(sec);
+
+    sec.querySelector("#sel-diff-old").addEventListener("change", function (ev) { state.diffOldFigId = ev.target.value; renderDock(); });
+    sec.querySelector("#sel-diff-new").addEventListener("change", function (ev) { state.diffNewFigId = ev.target.value; renderDock(); });
+    sec.querySelectorAll("[data-diff-ent]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var ent = el.getAttribute("data-diff-ent");
+        if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
+        setSelection([ent], { openInspect: false });
+      });
+    });
+
+    // ===== PILLAR 2: AUDIT & MANUSCRIPT REVISION CHECKLIST =====
+    var revSec = document.createElement("div");
+    revSec.className = "k-section diff-hub-audit";
+    var actBadge = {
+      MUST_UPDATE: { label: "本次需改", cls: "bad" },
+      PREEXISTING_ISSUE: { label: "原有问题", cls: "warn" },
+      NEEDS_REVIEW: { label: "待复核", cls: "warn" },
+      STILL_HOLDS: { label: "仍成立", cls: "ok" },
+    };
+    if (rev && hub.revItems.length) {
+      var unboundN = (hub.revCov.unbound_manuscript_sentences || []).length;
+      revSec.innerHTML =
+        '<div class="k-hdr"><span class="k-title">① 审计与原稿修订清单</span>' +
+          '<span style="font-size:10.5px;color:var(--text-muted);">已检 ' + (hub.revCov.checked_claims || 0) + "/" + (hub.revCov.total_claims || hub.revItems.length) + "</span>" +
+        "</div>" +
+        '<div class="k-body" style="display:flex;flex-direction:column;gap:7px;">' +
+          '<div class="chip-row" style="gap:4px;">' +
+            '<span class="chip ' + ((hub.revCounts.MUST_UPDATE || 0) ? "bad" : "") + '" style="font-size:10.5px;">本次需改 ' + (hub.revCounts.MUST_UPDATE || 0) + "</span>" +
+            '<span class="chip ' + ((hub.revCounts.PREEXISTING_ISSUE || 0) ? "warn" : "") + '" style="font-size:10.5px;">原有问题 ' + (hub.revCounts.PREEXISTING_ISSUE || 0) + "</span>" +
+            '<span class="chip ' + ((hub.revCounts.NEEDS_REVIEW || 0) ? "warn" : "") + '" style="font-size:10.5px;">待复核 ' + (hub.revCounts.NEEDS_REVIEW || 0) + "</span>" +
+            '<span class="chip ok" style="font-size:10.5px;">仍成立 ' + (hub.revCounts.STILL_HOLDS || 0) + "</span>" +
+          "</div>" +
+          hub.revItems.slice(0, 6).map(function (it) {
+            var meta = actBadge[it.action] || { label: it.action || "核查", cls: "" };
+            var locs = (it.anchor && it.anchor.locations) || [];
+            var locTxt = locs.length
+              ? locs.slice(0, 2).map(function (l) { return l.file + " §" + l.section + " L" + l.line_start; }).join("；")
+              : ((it.anchor && it.anchor.section) || "图级声明");
+            var ev = it.evidence_diff || {};
+            var trans = (ev.old_observed != null || ev.new_observed != null)
+              ? (String(ev.old_observed) + " → " + String(ev.new_observed))
+              : "无法仅凭单图判定因果";
+            var clickEnt = ((ev.new_excluded_sample_ids || [])[0]) || "";
+            return '<div style="font-size:11.5px;padding:6px 8px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-sub);display:flex;flex-direction:column;gap:3px;' + (clickEnt ? "cursor:pointer;" : "") + '"' + (clickEnt ? ' data-rev-ent="' + escHtml(clickEnt) + '"' : "") + ">" +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                '<span class="chip ' + meta.cls + '" style="font-size:10px;padding:1px 6px;">' + escHtml(meta.label) + "</span>" +
+                '<code style="font-size:10.5px;color:var(--text-sec);">' + escHtml(trans) + "</code>" +
+              "</div>" +
+              '<div style="font-weight:600;color:var(--text);">「' + escHtml(it.statement || it.claim_id || "") + '」</div>' +
+              '<div style="font-size:10.5px;color:var(--text-muted);">' + escHtml(locTxt) + "</div>" +
+              (it.advice ? '<div style="font-size:11px;color:var(--text-sec);">' + escHtml(it.advice) + "</div>" : "") +
+            "</div>";
+          }).join("") +
+          (unboundN > 0
+            ? '<div style="font-size:11px;color:var(--warn-ink);background:var(--warn-bg);border:1px solid var(--warn-bd);border-radius:6px;padding:5px 8px;">覆盖缺口：原稿尚有 ' + unboundN + " 条定量/因果句未绑定声明，不能宣称全文已核对。</div>"
+            : "") +
+        "</div>";
+    } else {
+      revSec.innerHTML =
+        '<div class="k-hdr"><span class="k-title">① 审计与原稿修订清单</span><span class="chip" style="font-size:10px;">未绑定原稿</span></div>' +
+        '<div class="k-body"><div style="font-size:11.5px;color:var(--text-sec);">运行 <code>glt diff old.gloss new.gloss --manuscript paper.md --save</code> 后，此处将自动载入逐句原稿修订清单与未核查覆盖缺口。</div></div>';
+    }
+    container.appendChild(revSec);
+    revSec.querySelectorAll("[data-rev-ent]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var ent = el.getAttribute("data-rev-ent");
+        if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
+        setSelection([ent], { openInspect: false });
+      });
+    });
+
+    // ===== PILLAR 3: SAFE VIEW REPLAY =====
+    var repSec = document.createElement("div");
+    repSec.className = "k-section diff-hub-replay";
+    repSec.innerHTML =
+      '<div class="k-hdr"><span class="k-title">② 排版安全重放</span><span style="font-size:10.5px;color:var(--text-muted);">' + hub.replayedViews.length + " 套派生视图</span></div>" +
+      '<div class="k-body" style="display:flex;flex-direction:column;gap:6px;">' +
+        (hub.replayedViews.length
+          ? hub.replayedViews.map(function (rv) {
+              var activeNow = newCrys && newCrys.editDoc && newCrys.editDoc.activeViewId === rv.view_id;
+              return '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-sub);">' +
+                '<div style="min-width:0;">' +
+                  '<div style="font-size:12px;font-weight:600;">' + escHtml(rv.label) + (rv.replayed_from_old ? ' <span class="chip ok" style="font-size:10px;padding:0 5px;">跨版继承</span>' : "") + "</div>" +
+                  '<div style="font-size:10.5px;color:var(--text-muted);">仿射偏移 ' + rv.max_drift_pt.toFixed(3) + " pt · " + (rv.stripped_gates.length ? ("已剥离 " + rv.stripped_gates.length + " 项旧授权门") : "无过期越权") + "</div>" +
+                "</div>" +
+                '<div style="display:flex;gap:4px;flex-shrink:0;">' +
+                  '<button class="btn sm' + (activeNow ? " ink" : "") + '" data-diff-apply-view="' + escHtml(rv.view_id) + '" type="button">' + (activeNow ? "已应用" : "切入") + "</button>" +
+                  '<button class="btn sm" data-diff-curtain-view="' + escHtml(rv.view_id) + '" type="button">⇆ 卷帘</button>' +
+                "</div>" +
+              "</div>";
+            }).join("")
+          : '<div style="font-size:11.5px;color:var(--text-sec);">新图尚未生成重放视图；可运行 <code>glt view replay</code> 零漂移继承旧版期刊规范。</div>') +
+      "</div>";
+    container.appendChild(repSec);
+    repSec.querySelectorAll("[data-diff-apply-view]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var vid = b.getAttribute("data-diff-apply-view");
+        if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
+        newCrys.editDoc.activeViewId = vid;
+        state.curtainCompare = false;
+        scheduleSaveCanvasEdits(newCrys);
+        renderAll();
+      });
+    });
+    repSec.querySelectorAll("[data-diff-curtain-view]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var vid = b.getAttribute("data-diff-curtain-view");
+        if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
+        newCrys.editDoc.activeViewId = vid;
+        state.curtainCompare = true;
+        scheduleSaveCanvasEdits(newCrys);
+        renderAll();
+      });
+    });
+
+    // ===== PILLAR 4: SPATIAL COMMENT MIGRATION QUEUE =====
+    var cmtSec = document.createElement("div");
+    cmtSec.className = "k-section diff-hub-comments";
+    var migReasonLabel = {
+      TARGET_ENTITY_DELETED: "目标实体已在新图删除",
+      AMBIGUOUS_ENTITY_MATCH: "语义键匹配到多处面板候选",
+      PIXEL_COORD_ONLY_ANCHOR: "仅剩像素坐标无语义锚点",
+      UNCONFIRMED_LINEAGE: "父子谱系未确认",
+      MISSING_SOURCE_VERSION: "旧回执缺少源版本指纹",
+    };
+    function _cmtBody(cm) {
+      if (cm && cm.messages && cm.messages.length) return String(cm.messages[0].body || "");
+      return String((cm && cm.body) || "");
+    }
+    cmtSec.innerHTML =
+      '<div class="k-hdr"><span class="k-title">③ 空间批注迁移</span>' +
+        '<span style="font-size:10.5px;color:var(--text-muted);">挂接 ' + hub.attachedComments.length + " · 待确认 " + hub.pendingComments.length + "</span>" +
+      "</div>" +
+      '<div class="k-body" style="display:flex;flex-direction:column;gap:6px;">' +
+        (hub.pendingComments.length || hub.attachedComments.length
+          ? hub.pendingComments.slice(0, 3).map(function (cm) {
+              var cid = cm.comment_id || "";
+              return '<div style="font-size:11.5px;padding:6px 8px;border:1px solid var(--warn-bd);border-radius:8px;background:var(--warn-bg);display:flex;flex-direction:column;gap:4px;">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                  '<span class="chip warn" style="font-size:10px;padding:1px 6px;">待人工确认</span>' +
+                  '<span style="font-size:10.5px;color:var(--warn-ink);">' + escHtml(migReasonLabel[cm.migration_reason] || cm.migration_reason || "需确认锚点") + "</span>" +
+                "</div>" +
+                '<div style="color:var(--text);">' + escHtml(_cmtBody(cm)) + "</div>" +
+                '<div style="display:flex;gap:6px;">' +
+                  '<button class="btn sm ink" data-diff-confirm-cmt="' + escHtml(cid) + '" type="button">确认挂接新图</button>' +
+                  '<button class="btn sm" data-diff-open-cmts="1" type="button">去批注栏核对</button>' +
+                "</div>" +
+              "</div>";
+            }).join("") +
+            hub.attachedComments.slice(0, 3).map(function (cm) {
+              var ents = (cm.anchor && cm.anchor.entities) || [];
+              var ent0 = ents[0] || "";
+              var isMig = Boolean(cm.migrated_from_capture_id || (cm.source_capture_id && cm.source_capture_id !== newCrys.capture_id));
+              return '<div style="font-size:11.5px;padding:5px 8px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-sub);display:flex;flex-direction:column;gap:3px;">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                  '<span class="chip ok" style="font-size:10px;padding:1px 6px;">' + (isMig ? "已按语义键自动迁移" : "已挂接") + "</span>" +
+                  (ent0 ? '<button class="chip" style="font-size:10px;padding:1px 6px;" data-diff-ent="' + escHtml(ent0) + '" type="button">' + escHtml(ent0) + "</button>" : "") +
+                "</div>" +
+                '<div style="color:var(--text-sec);">' + escHtml(_cmtBody(cm)) + "</div>" +
+              "</div>";
+            }).join("")
+          : '<div style="font-size:11.5px;color:var(--text-sec);">当前版本暂无批注迁移项；导入旧版 <code>.gloss-comments.json</code> 后将在此按语义键自动匹配并拦下歧义项。</div>') +
+      "</div>";
+    container.appendChild(cmtSec);
+    cmtSec.querySelectorAll("[data-diff-confirm-cmt]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var cid = b.getAttribute("data-diff-confirm-cmt");
+        var list = getCommentsForCrystal(newCrys) || [];
+        for (var ci = 0; ci < list.length; ci++) {
+          if (list[ci].comment_id === cid) {
+            list[ci].migration_status = "ATTACHED";
+            list[ci].migration_reason = null;
+            break;
+          }
+        }
+        state.hasUnsavedOfflineComments = true;
+        renderDock();
+        showToast("已确认该批注在当前版本的挂接状态");
+      });
+    });
+    cmtSec.querySelectorAll("[data-diff-open-cmts]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
+        state.dockTab = "comments";
+        renderDock();
+      });
+    });
+    cmtSec.querySelectorAll("[data-diff-ent]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var ent = el.getAttribute("data-diff-ent");
+        if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
+        setSelection([ent], { openInspect: false });
+      });
+    });
+
+    // ===== PILLAR 5: EPISTEMIC LEDGER RE-VERIFICATION =====
+    var hypSec = document.createElement("div");
+    hypSec.className = "k-section diff-hub-epistemic";
+    var verdictCn = { supports: "数据支持", refutes: "已排除/证伪", unmeasured: "暂未测量", insufficient_evidence: "证据不足" };
+    hypSec.innerHTML =
+      '<div class="k-hdr"><span class="k-title">④ 证据与假说账本回炉</span>' +
+        '<span style="font-size:10.5px;color:var(--text-muted);">' + (hub.staleHypotheses.length ? (hub.staleHypotheses.length + " 项待复核 · ") : "") + hub.newHypotheses.length + " 项新版已核</span>" +
+      "</div>" +
+      '<div class="k-body" style="display:flex;flex-direction:column;gap:6px;">' +
+        (hub.staleHypotheses.length || hub.newHypotheses.length
+          ? hub.staleHypotheses.slice(0, 4).map(function (h) {
+              var oldV = verdictCn[h.reverification_status] || h.reverification_status || "待核";
+              var ent0 = ((h.anchors && h.anchors.entity_ids) || [])[0] || "";
+              return '<div style="font-size:11.5px;padding:6px 8px;border:1px solid var(--warn-bd);border-radius:8px;background:var(--warn-bg);display:flex;flex-direction:column;gap:3px;' + (ent0 ? "cursor:pointer;" : "") + '"' + (ent0 ? ' data-diff-ent="' + escHtml(ent0) + '"' : "") + ">" +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                  '<span class="chip warn" style="font-size:10px;padding:1px 6px;">待新版复核</span>' +
+                  '<span style="font-size:10.5px;color:var(--warn-ink);">旧版裁决：' + escHtml(oldV) + "</span>" +
+                "</div>" +
+                '<div><strong>' + escHtml(h.hypothesis_id || "") + "</strong></div>" +
+                '<div style="color:var(--text-sec);">' + escHtml(h.statement || "") + "</div>" +
+              "</div>";
+            }).join("") +
+            hub.newHypotheses.slice(0, 4).map(function (h) {
+              var st = h.reverification_status || "pending_check";
+              var cls = st === "supports" ? "ok" : (st === "refutes" ? "bad" : "warn");
+              var ent0 = ((h.anchors && h.anchors.entity_ids) || [])[0] || "";
+              return '<div style="font-size:11.5px;padding:6px 8px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-sub);display:flex;flex-direction:column;gap:3px;' + (ent0 ? "cursor:pointer;" : "") + '"' + (ent0 ? ' data-diff-ent="' + escHtml(ent0) + '"' : "") + ">" +
+                '<div><span class="chip ' + cls + '" style="font-size:10px;padding:1px 6px;">' + escHtml(verdictCn[st] || st) + "</span> <strong>" + escHtml(h.hypothesis_id || "") + "</strong></div>" +
+                '<div style="color:var(--text-sec);">' + escHtml(h.statement || "") + "</div>" +
+              "</div>";
+            }).join("")
+          : '<div style="font-size:11.5px;color:var(--text-sec);">当前版本对尚未挂载假说记录。</div>') +
+      "</div>";
+    container.appendChild(hypSec);
+    hypSec.querySelectorAll("[data-diff-ent]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var ent = el.getAttribute("data-diff-ent");
+        if (state.activeFigId !== newFid) setActiveFigure(newFid, false);
+        setSelection([ent], { openInspect: false });
+      });
+    });
+  }
+
   function renderDock() {
     var pane = document.getElementById("dock-pane");
     var resizer = document.getElementById("dock-resizer");
@@ -18412,11 +19310,20 @@ var ICONS = {
     var activeOpenCmt = getCommentsForCrystal(crysAct).filter(function (c) { return (c.status || "open") === "open"; }).length;
     var totalOpenCmt = getOpenCommentsSummary().length;
     var openCmtCount = activeOpenCmt || totalOpenCmt;
-    tabsEl.innerHTML = [
+    var tabDefs = [
       { id: "inspect", label: "数据检视", badge: state.selectedEntities.length || null, amber: false },
       { id: "comments", label: "批注", badge: openCmtCount || null, amber: openCmtCount > 0 },
-      { id: "artifacts", label: "辅助工具", badge: artCount || null, amber: false },
-    ].map(function (t) {
+    ];
+    if (state.figureOrder.length > 1) {
+      var diffPair = resolveDefaultDiffPair();
+      var diffHub = diffPair ? computeDiffHubSummary(state.crystals[diffPair.oldFid], state.crystals[diffPair.newFid]) : null;
+      var diffBadge = diffHub && diffHub.actionableCount > 0 ? diffHub.actionableCount : null;
+      tabDefs.push({ id: "diff", label: "版本对比", badge: diffBadge, amber: Boolean(diffBadge) });
+    }
+    if (artCount > 0 || state.liveServer) {
+      tabDefs.push({ id: "artifacts", label: "辅助工具", badge: artCount || null, amber: false });
+    }
+    tabsEl.innerHTML = tabDefs.map(function (t) {
       return (
         '<button class="dock-tab' + (state.dockTab === t.id ? " active" : "") + '" data-dock-tab="' + t.id + '" role="tab" type="button">' +
           "<span>" + t.label + "</span>" +
@@ -18445,6 +19352,7 @@ var ICONS = {
     }
     scrollEl.setAttribute("data-rendered-tab", state.dockTab);
     if (state.dockTab === "comments") renderCommentsTab(scrollEl);
+    else if (state.dockTab === "diff") renderDiffTab(scrollEl);
     else if (state.dockTab === "artifacts") renderArtifactsTab(scrollEl);
     else renderInspectTab(scrollEl);
     if (!preserveArtifactsDom) {
@@ -18513,14 +19421,44 @@ var ICONS = {
         "</div>"
       );
     }).join("") || '<div class="muted-empty">成图几何坐标与输入数据表核对一致，未检出静默越界丢点。</div>';
+    var checksObj = aud.checks || (state.deliveryReceipt && state.deliveryReceipt.checks) || null;
+    var checksHtml = "";
+    if (checksObj) {
+      var labels = {
+        bundle_integrity: "源包完整性",
+        data_completeness: "数据完整与丢行",
+        claims: "图注/定量声明",
+        view_fidelity: "视图几何保真",
+        share_scope: "分享范围边界",
+      };
+      checksHtml = '<div style="margin:8px 0 10px;">' + Object.keys(labels).map(function (ck) {
+        var item = checksObj[ck];
+        if (!item) return "";
+        var st = item.status || "NOT_RUN";
+        var cls = st === "FAIL" ? "bad" : (st === "WARN" ? "warn" : (st === "PASS" ? "ok" : ""));
+        return '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--border);font-size:12px;">' +
+          '<span><strong>' + escHtml(labels[ck]) + '</strong> · <span style="color:var(--text-muted);">' + escHtml(item.summary || "") + '</span></span>' +
+          '<span class="chip ' + cls + '">' + escHtml(st) + '</span>' +
+        '</div>';
+      }).join("") + "</div>";
+    }
+    var derivedNotice = state.derivedPackage
+      ? '<div style="margin:6px 0;padding:7px 10px;border-radius:8px;background:var(--warn-soft, rgba(217,119,6,0.1));border:1px solid var(--warn, #d97706);font-size:11.5px;">' +
+          '<strong>派生分享包 (' + escHtml(state.shareMode) + ')：</strong>当前离线包仅展示导出时核验结果，部分源表/脚本已按分享策略裁去，不可当作完整 <code>.gloss/</code> 重新审计。' +
+          (state.offlineEditedAfterVerify ? " <em>（当前已做离线编辑，结果待复核）</em>" : "") +
+        "</div>"
+      : (state.offlineEditedAfterVerify ? '<div style="margin:6px 0;font-size:11.5px;color:var(--warn, #d97706);">当前已做离线编辑，待重新核验。</div>' : "");
     openModal(
       "绘图几何校验与核验边界说明",
       '<div class="kv-grid">' +
         '<span class="kv-k">当前图表</span><span class="kv-v">' + escHtml(getLiveDisplayName(crys)) + "</span>" +
+        '<span class="kv-k">包类型</span><span class="kv-v">' + escHtml(state.shareMode === "review" ? "外部审阅派生包 (Review)" : (state.shareMode === "public" ? "公开展示包 (Public)" : "内部完整归档 (Archive)")) + "</span>" +
         '<span class="kv-k">渲染层结论</span><span class="kv-v">' + escHtml(gateCn) + "</span>" +
         '<span class="kv-k">几何偏移量</span><span class="kv-v">Δ = ' + getActiveReceiptDelta(crys) + " pt（数据点未被手工拖偏）</span>" +
         '<span class="kv-k">源文件指纹</span><span class="kv-v mono">' + escHtml((crys.capture_id || "").slice(0, 30)) + "…</span>" +
       "</div>" +
+      derivedNotice +
+      checksHtml +
       '<div style="margin:10px 0;padding:8px 10px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);font-size:11.8px;color:var(--text-sec);line-height:1.5;">' +
         "<strong>严谨边界声明：</strong>本绿标仅证明「绘图脚本生成的几何位置与打包后文件未被篡改」，<strong>不代表对上游实验设计、样本分组合理性或统计检验方法的背书</strong>，科学结论仍须经研究者与同行审稿人独立把关。" +
       "</div>" +
@@ -18541,22 +19479,71 @@ var ICONS = {
   function openExportModal() {
     var crys = getActiveCrystal();
     if (!crys) return;
+    var isDerived = Boolean(state.derivedPackage);
+    var isPub = state.shareMode === "public";
+    var revPrev = typeof buildSharePreview === "function" ? buildSharePreview(isPub ? "public" : "review", { singleFigure: true, includeComments: true }) : null;
+    var prevHtml = "";
+    if (revPrev && !revPrev.error) {
+      var colSummary = Object.keys(revPrev.included_columns || {}).map(function (t) {
+        return t + "(" + (revPrev.included_columns[t] || []).length + "列)";
+      }).join(" · ") || "无原始表";
+      prevHtml =
+        '<div id="share-preview-box" style="margin-bottom:10px;padding:8px 10px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);font-size:11.5px;line-height:1.5;">' +
+          '<div style="font-weight:600;margin-bottom:4px;">分享内容预览（单图 ' + escHtml(revPrev.share_mode.toUpperCase()) + '）</div>' +
+          '<div>包含图表：<code>' + escHtml((revPrev.included_figures || []).join(", ")) + '</code> · 文件 ' + (revPrev.included_files || []).length + ' 项 · 约 ' + revPrev.estimated_kb + ' KB</div>' +
+          '<div>允许列：<code>' + escHtml(colSummary) + '</code> · 批注 ' + (revPrev.n_comments || 0) + ' 条 · 证据 ' + (revPrev.n_evidence || 0) + ' 条</div>' +
+          '<div style="color:var(--text-muted);">已默认裁去：' + escHtml((revPrev.omitted_categories || []).join(", ") || "无") + '</div>' +
+        "</div>";
+    }
+    var archiveCard = isDerived
+      ? '<div class="art-card" id="exp-living" style="opacity:0.55;cursor:not-allowed;"><div class="art-card-top"><span class="art-card-title">导出完整归档包 (Archive · 不可用)</span><span class="mono">受限于当前包</span></div><div class="art-card-sum">当前打开的是派生分享包，原始脚本与未授权列已被裁去，无法还原为完整内部归档。</div></div>'
+      : '<div class="art-card" id="exp-living"><div class="art-card-top"><span class="art-card-title">导出内部完整归档包 (Archive)</span><span class="mono">全集 .gloss.html</span></div><div class="art-card-sum">完整打包课题全部选中源包、SHA-256 清单、视图与工作记录，仅供内部归档与继续工作。</div></div>';
+    var offlineCapNote = !state.liveServer
+      ? '<div id="offline-cap-note" style="margin-bottom:8px;padding:6px 10px;border-radius:6px;background:var(--bg-subtle);font-size:11.2px;color:var(--text-muted);">当前为纯静态离线模式：不支持在线重跑分析脚本，但可完整阅读图表、对照版本差异、写批注并导出 <code>.gloss-comments.json</code> 回执。</div>'
+      : "";
+    var pubCard =
+      '<div class="art-card" id="exp-public-card" style="cursor:default;">' +
+        '<div class="art-card-top"><span class="art-card-title">导出公开展示包 (Public · 仅画面与汇总)</span><span class="mono">_public.gloss.html</span></div>' +
+        '<div class="art-card-sum">剔除全部原始表、源码、批注、证据与微件，仅保留确认画面与图例。</div>' +
+        '<label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;cursor:pointer;">' +
+          '<input type="checkbox" id="chk-confirm-public-review" />' +
+          '<span>我已人工核查图面文字、姓名标签与图像不含敏感信息</span>' +
+        '</label>' +
+        '<div style="margin-top:6px;display:flex;justify-content:flex-end;">' +
+          '<button class="btn sm" id="btn-export-public" type="button" disabled>确认并导出 Public 包</button>' +
+        '</div>' +
+      '</div>';
     openModal(
-      "导出图表与审阅回执",
-      '<div class="art-card" id="exp-review-json" style="border-color:var(--accent);background:var(--accent-soft);"><div class="art-card-top"><span class="art-card-title">导出轻量批注回执（推荐导师/审稿人回传）</span><span class="mono">~2 KB .json</span></div><div class="art-card-sum">仅打包您在图上留下的审阅批注与坐标锚点，微信/邮件秒发；作者拖入画布或运行 glt comment import 即可一键合并。</div></div>' +
-      '<div class="art-card" id="exp-single-html"><div class="art-card-top"><span class="art-card-title">导出当前单图轻量审阅网页</span><span class="mono">单图 .gloss.html</span></div><div class="art-card-sum">仅包含当前这一张图、对应原始表与批注，体积轻巧，适合微信/邮箱单独分享。</div></div>' +
+      "导出图表与分享清单",
+      offlineCapNote +
+      prevHtml +
+      '<div class="art-card" id="exp-review-json" style="border-color:var(--accent);background:var(--accent-soft);"><div class="art-card-top"><span class="art-card-title">导出轻量批注回执（推荐合作者/审稿人回传）</span><span class="mono">~2 KB .json</span></div><div class="art-card-sum">仅打包您在图上留下的审阅批注、源版本标识与语义锚点，微信/邮件秒发；作者运行 glt comment import 即可核验并合并。</div></div>' +
+      '<div class="art-card" id="exp-single-html"><div class="art-card-top"><span class="art-card-title">导出单图外部审阅包 (Review · 白名单隔离)</span><span class="mono">单图 _review.gloss.html</span></div><div class="art-card-sum">严格裁去兄弟图、跨图索引、源码脚本、私有工作台记录与未授权列，仅保留本图、获准列与批注。</div></div>' +
+      pubCard +
       '<div class="art-card" id="exp-svg"><div class="art-card-top"><span class="art-card-title">导出纯净出版级矢量 SVG</span><span class="mono">.svg</span></div><div class="art-card-sum">自动剔除交互选框与压暗态，无损保留排版、白边与引线标注，可直接用于期刊投稿。</div></div>' +
       '<div class="art-card" id="exp-png"><div class="art-card-top"><span class="art-card-title">下载 300 DPI 高清位图</span><span class="mono">.png</span></div><div class="art-card-sum">适合插入组会 PPT 或 Word 初稿。</div></div>' +
       '<div class="art-card" id="exp-copy-png"><div class="art-card-top"><span class="art-card-title">复制 300 DPI 高清图到剪贴板</span><span class="mono">Clipboard</span></div><div class="art-card-sum">一键直接粘贴至 PowerPoint / Keynote / Word / 飞书。</div></div>' +
-      '<div class="art-card" id="exp-living"><div class="art-card-top"><span class="art-card-title">导出全课题离线交互包</span><span class="mono">全集 .gloss.html</span></div><div class="art-card-sum">打包课题全部关联图表、版本、讨论记录与辅助工具，离线双击即可跨图联查。</div></div>'
+      archiveCard
     );
     var mb = document.getElementById("modal-body");
+    var pubChk = mb.querySelector("#chk-confirm-public-review");
+    var pubBtn = mb.querySelector("#btn-export-public");
+    if (pubChk && pubBtn) {
+      pubChk.addEventListener("change", function () { pubBtn.disabled = !pubChk.checked; });
+      pubBtn.addEventListener("click", function () {
+        if (!pubChk.checked) return;
+        downloadShareHtml("public", { singleFigure: true });
+        closeModal();
+      });
+    }
     mb.querySelector("#exp-review-json").addEventListener("click", function () { closeModal(); downloadReviewReceiptJson(); });
     mb.querySelector("#exp-single-html").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadSingleFigureHtml(); closeModal(); }); });
     mb.querySelector("#exp-svg").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadActiveSvg(); closeModal(); }); });
     mb.querySelector("#exp-png").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadActivePng(); closeModal(); }); });
     mb.querySelector("#exp-copy-png").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { return copyActivePngToClipboard(); }).then(closeModal); });
-    mb.querySelector("#exp-living").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadLivingHtml(); closeModal(); }); });
+    if (!isDerived) {
+      mb.querySelector("#exp-living").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadLivingHtml(); closeModal(); }); });
+    }
   }
 
   function openShortcutsModal() {
@@ -18649,6 +19636,7 @@ var ICONS = {
    * ------------------------------------------------------------------------- */
   var GLOSS_VIEW_CATALOG = [
     { type: "figure",    label: "图表画布",   sub: "交互矢量图与坐标核验", icon: "prism" },
+    { type: "diff",      label: "版本差异",   sub: "新旧图实体变动与修订", icon: "gitBranch" },
     { type: "graph",     label: "跨图关系图", sub: "拓扑演化、共享与反转", icon: "gitBranch" },
     { type: "table",     label: "原始数据表", sub: "全文检索与反向定位",   icon: "table" },
     { type: "inspector", label: "数据检视",   sub: "选中真相、阈值与对比", icon: "sliders" },
@@ -18863,10 +19851,14 @@ var ICONS = {
     bodyEl.appendChild(stage);
 
     var svg = board.querySelector("svg");
-    function fitSvgToPane() {
+    var _lastPaneW = 0, _lastPaneH = 0, _paneFitRaf = 0;
+    function fitSvgToPane(force) {
       if (!svg) return;
       var sw = Math.max(120, stage.clientWidth - 28);
       var sh = Math.max(120, stage.clientHeight - 28);
+      if (!force && sw === _lastPaneW && sh === _lastPaneH) return;
+      _lastPaneW = sw;
+      _lastPaneH = sh;
       var aspect = (crys.widthPt || 600) / Math.max(1, crys.heightPt || 420);
       var w = sw, h = sw / aspect;
       if (h > sh) { h = sh; w = sh * aspect; }
@@ -18874,6 +19866,15 @@ var ICONS = {
       board.style.height = Math.max(110, Math.round(h)) + "px";
       svg.style.width = "100%";
       svg.style.height = "100%";
+      svg.__glossInvCtmTs = 0;
+    }
+    function schedulePaneFit() {
+      if (_paneFitRaf) return;
+      if (typeof requestAnimationFrame === "function") {
+        _paneFitRaf = requestAnimationFrame(function () { _paneFitRaf = 0; fitSvgToPane(false); });
+      } else {
+        fitSvgToPane(false);
+      }
     }
     function applyLocalTransform() {
       board.style.transform = "translate(" + localPanX.toFixed(1) + "px," + localPanY.toFixed(1) + "px) scale(" + localZoom.toFixed(3) + ")";
@@ -18897,9 +19898,9 @@ var ICONS = {
         GlossOnboarding.renderCoachBeacon(crys, svg);
         GlossOnboarding.renderCanvasHintBar(bodyEl, crys, { svg: svg, compact: true, prepend: true, surface: "workspace" });
       }
-      requestAnimationFrame(function () { fitSvgToPane(); applyLocalTransform(); });
+      requestAnimationFrame(function () { fitSvgToPane(true); applyLocalTransform(); });
       if (typeof ResizeObserver !== "undefined") {
-        var ro = new ResizeObserver(function () { fitSvgToPane(); });
+        var ro = new ResizeObserver(schedulePaneFit);
         ro.observe(stage);
         _wsResizeObservers.push(ro);
       }
@@ -19135,6 +20136,13 @@ var ICONS = {
     renderCommentsTab(scroll);
   }
 
+  function _renderDiffPrimitive(view, groupId, toolbarEl, bodyEl) {
+    var scroll = document.createElement("div");
+    scroll.className = "ws-view-scroll";
+    bodyEl.appendChild(scroll);
+    renderDiffTab(scroll);
+  }
+
   function _renderSourcePrimitive(view, groupId, toolbarEl, bodyEl) {
     var crys = _resolveViewCrystal(view);
     if (!crys || !crys.sources || !crys.sources.length) {
@@ -19344,6 +20352,7 @@ var ICONS = {
     if (!view) return;
     try {
       if (view.type === "figure") _renderFigurePrimitive(view, groupId, toolbarEl, bodyEl);
+      else if (view.type === "diff") _renderDiffPrimitive(view, groupId, toolbarEl, bodyEl);
       else if (view.type === "graph") _renderGraphPrimitiveInPane(view, groupId, toolbarEl, bodyEl);
       else if (view.type === "table") _renderTablePrimitive(view, groupId, toolbarEl, bodyEl);
       else if (view.type === "inspector") _renderInspectorPrimitive(view, groupId, toolbarEl, bodyEl);
@@ -19376,9 +20385,9 @@ var ICONS = {
   /* Build the categorized "+ Add Element" menu for any pane (or split action) */
   function _populateAddElementMenu(menuEl, closeFn, onChooseSpec) {
     var html = '<div class="ws-menu-sec">基础视图元素</div>';
-    var baseTypes = ["graph", "table", "inspector", "epistemic", "comments", "source", "legend", "story"];
+    var baseTypes = ["diff", "graph", "table", "inspector", "epistemic", "comments", "source", "legend", "story"];
     baseTypes.forEach(function (t) {
-      if (t === "graph" && state.figureOrder.length < 2) return;
+      if ((t === "graph" || t === "diff") && state.figureOrder.length < 2) return;
       var m = _getViewCatalogMeta(t);
       html += '<button class="ws-menu-item" data-add-type="' + t + '" type="button">' +
         ico(m.icon, "sm") +
@@ -20059,6 +21068,62 @@ var ICONS = {
     }
   }
 
+  var SURFACE_LABELS = {
+    workspace: "自由画布",
+    workbench: "工作台",
+    "manuscript-plate": "组图版",
+    "scrolly-story": "叙事版",
+    "figure-graph": "关系图",
+  };
+
+  function resolveEffectiveChromeMode() {
+    if (state.chromeMode && state.chromeMode !== "auto") return state.chromeMode;
+    return state.isEmbedded ? "compact" : "full";
+  }
+
+  function applyChromeMode(mode) {
+    if (mode && ["auto", "full", "compact", "minimal", "none"].indexOf(mode) >= 0) {
+      state.chromeMode = mode;
+    }
+    var eff = resolveEffectiveChromeMode();
+    document.body.setAttribute("data-chrome", eff);
+    reflowActiveView();
+  }
+
+  function updateViewportTier() {
+    var w = document.documentElement.clientWidth || window.innerWidth || 1280;
+    var tier = w < 560 ? "micro" : (w < 860 ? "compact" : (w < 1140 ? "medium" : "wide"));
+    var changed = tier !== state.viewportTier;
+    state.viewportTier = tier;
+    document.body.setAttribute("data-vp-tier", tier);
+    if (changed) {
+      // Automatically fold dock on narrow viewports if user hasn't forced it open in this width
+      if ((tier === "compact" || tier === "micro") && state.dockOpen && !state._dockUserOpenedNarrow) {
+        state.dockOpen = false;
+        renderDock();
+      }
+      renderTopbar();
+    }
+    return changed;
+  }
+
+  var _reflowRaf = 0;
+  function reflowActiveView() {
+    if (_reflowRaf && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(_reflowRaf);
+    }
+    var run = function () {
+      _reflowRaf = 0;
+      if (state.activeSurface === "workbench") {
+        reflowStageBoards();
+      } else {
+        updateStripNavButtons();
+      }
+    };
+    if (typeof requestAnimationFrame === "function") _reflowRaf = requestAnimationFrame(run);
+    else run();
+  }
+
   function renderTopbar() {
     var crys = getActiveCrystal();
 
@@ -20149,6 +21214,10 @@ var ICONS = {
 
     // Composable Workspace & Surface Switcher (always available once any figure is loaded; multi-fig surfaces shown when relevant)
     var surfSw = document.getElementById("surface-switch");
+    var surfPickWrap = document.getElementById("surface-picker-wrap");
+    var surfPickLbl = document.getElementById("lbl-surface-name");
+    var surfPickMenu = document.getElementById("menu-surface-picker");
+    var visibleSurfs = [];
     if (surfSw) {
       var lspec = getActiveLivingSpec();
       var hasAnyFig = state.figureOrder.length >= 1;
@@ -20157,9 +21226,9 @@ var ICONS = {
       surfSw.style.display = hasAnyFig ? "inline-flex" : "none";
       surfSw.querySelectorAll("[data-surface]").forEach(function (sb) {
         var sid = sb.getAttribute("data-surface");
-        if (sid === "figure-graph") sb.style.display = hasGraph ? "inline-flex" : "none";
-        else if (sid === "manuscript-plate" || sid === "scrolly-story") sb.style.display = hasRichSurf ? "inline-flex" : "none";
-        else sb.style.display = "inline-flex";
+        var showThis = sid === "figure-graph" ? hasGraph : ((sid === "manuscript-plate" || sid === "scrolly-story") ? hasRichSurf : true);
+        sb.style.display = showThis ? "inline-flex" : "none";
+        if (hasAnyFig && showThis) visibleSurfs.push(sid);
         sb.classList.toggle("active", state.activeSurface === sid);
         if (!sb._surfWired) {
           sb._surfWired = true;
@@ -20174,6 +21243,51 @@ var ICONS = {
           });
         }
       }
+    }
+    if (surfPickWrap) {
+      surfPickWrap.setAttribute("data-available", visibleSurfs.length > 1 ? "1" : "0");
+      if (surfPickLbl) surfPickLbl.textContent = SURFACE_LABELS[state.activeSurface] || "工作台";
+      if (surfPickMenu) {
+        surfPickMenu.innerHTML = visibleSurfs.map(function (sid) {
+          return '<button class="pop-item' + (sid === state.activeSurface ? " active" : "") + '" data-pick-surf="' + escHtml(sid) + '" type="button"><div class="pop-item-main"><div class="pop-item-title">' + escHtml(SURFACE_LABELS[sid] || sid) + '</div></div></button>';
+        }).join("");
+        surfPickMenu.querySelectorAll("[data-pick-surf]").forEach(function (b) {
+          b.addEventListener("click", function () { closeAllMenus(); setActiveSurface(b.getAttribute("data-pick-surf")); });
+        });
+      }
+    }
+    var moreMenu = document.getElementById("menu-topbar-more");
+    if (moreMenu) {
+      var isWbNow = state.activeSurface === "workbench";
+      var effChrome = resolveEffectiveChromeMode();
+      var moreItems = [
+        '<button class="pop-item" data-more-act="cmd" type="button"><div class="pop-item-main"><div class="pop-item-title">搜索样本、基因或版本</div></div><span class="pop-item-meta">⌘K</span></button>',
+      ];
+      if (isWbNow) {
+        moreItems.push('<button class="pop-item" data-more-act="ui-mode" type="button"><div class="pop-item-main"><div class="pop-item-title">' + (state.uiMode === "edit" ? "切回简洁审阅模式" : "切换到排版编辑模式") + '</div></div></button>');
+        moreItems.push('<button class="pop-item" data-more-act="focus" type="button"><div class="pop-item-main"><div class="pop-item-title">' + (!state.dockOpen && !state.drawerOpen ? "恢复侧边栏" : "专注看图（收起边栏）") + '</div></div></button>');
+      }
+      moreItems.push('<button class="pop-item" data-more-act="export" type="button"><div class="pop-item-main"><div class="pop-item-title">导出 / 分享图表</div></div></button>');
+      moreItems.push('<button class="pop-item" data-more-act="theme" type="button"><div class="pop-item-main"><div class="pop-item-title">' + (state.theme === "dark" ? "切换浅色主题" : "切换深色主题") + '</div></div></button>');
+      moreItems.push('<div class="pop-divider"></div>');
+      moreItems.push('<button class="pop-item" data-more-act="chrome-toggle" type="button"><div class="pop-item-main"><div class="pop-item-title">' + (effChrome === "minimal" ? "展开完整顶栏" : "切换极简视图容器模式") + '</div></div></button>');
+      moreItems.push('<button class="pop-item" data-more-act="chrome-none" type="button"><div class="pop-item-main"><div class="pop-item-title">隐藏顶栏（纯净视口）</div></div></button>');
+      moreItems.push('<button class="pop-item" data-more-act="tour" type="button"><div class="pop-item-main"><div class="pop-item-title">3 步快速引导</div></div></button>');
+      moreMenu.innerHTML = moreItems.join("");
+      moreMenu.querySelectorAll("[data-more-act]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var act = b.getAttribute("data-more-act");
+          closeAllMenus();
+          if (act === "cmd") openCmdPalette();
+          else if (act === "ui-mode") { var u = document.getElementById("btn-ui-mode"); if (u) u.click(); }
+          else if (act === "focus") { var f = document.getElementById("btn-focus-fullscreen"); if (f) f.click(); }
+          else if (act === "export") openExportModal();
+          else if (act === "theme") { var th = document.getElementById("btn-theme"); if (th) th.click(); }
+          else if (act === "chrome-toggle") { applyChromeMode(resolveEffectiveChromeMode() === "minimal" ? "full" : "minimal"); renderTopbar(); }
+          else if (act === "chrome-none") { applyChromeMode("none"); renderTopbar(); }
+          else if (act === "tour" && typeof GlossOnboarding !== "undefined") GlossOnboarding.startTour();
+        });
+      });
     }
     var isWb = state.activeSurface === "workbench";
     if (modeBtn) modeBtn.style.display = isWb ? "inline-flex" : "none";
@@ -20489,23 +21603,295 @@ var ICONS = {
     });
   }
 
+  var _pristineDocClone = null;
+
+  function _capturePristineTemplate() {
+    if (_pristineDocClone) return;
+    try {
+      var cl = document.documentElement.cloneNode(true);
+      var pNode = cl.querySelector("#gloss-crystal-payload");
+      if (pNode) {
+        pNode.setAttribute("type", "application/gloss+json");
+        pNode.textContent = "";
+      }
+      cl.querySelectorAll('script[type="application/x-gloss-gzip"]').forEach(function (sn) { sn.remove(); });
+      _pristineDocClone = cl;
+    } catch (e) {}
+  }
+
+  function _sanitizeCsvTextColumns(csvText, allowedCols) {
+    if (!csvText || !allowedCols || !allowedCols.length) return "";
+    var lines = csvText.split(/\r?\n/);
+    if (!lines.length) return "";
+    function splitCsvRow(line) {
+      var out = [], cur = "", inQ = false;
+      for (var i = 0; i < line.length; i++) {
+        var ch = line[i];
+        if (ch === '"') {
+          if (inQ && line[i + 1] === '"') { cur += '"'; i++; } else { inQ = !inQ; }
+        } else if (ch === "," && !inQ) {
+          out.push(cur); cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur);
+      return out;
+    }
+    function escCsv(v) {
+      var s = v == null ? "" : String(v);
+      return /[",\n\r]/.test(s) ? ('"' + s.replace(/"/g, '""') + '"') : s;
+    }
+    var hdr = splitCsvRow(lines[0]);
+    var allowSet = {};
+    allowedCols.forEach(function (c) { allowSet[c] = true; });
+    var keepIdx = [], keepHdr = [];
+    hdr.forEach(function (col, idx) {
+      if (allowSet[col]) { keepIdx.push(idx); keepHdr.push(col); }
+    });
+    var outLines = [keepHdr.map(escCsv).join(",")];
+    for (var r = 1; r < lines.length; r++) {
+      if (!lines[r]) continue;
+      var cells = splitCsvRow(lines[r]);
+      outLines.push(keepIdx.map(function (ci) { return escCsv(ci < cells.length ? cells[ci] : ""); }).join(","));
+    }
+    return outLines.join("\n") + "\n";
+  }
+
+  function _defaultAllowedColsForCrystal(crys, tid) {
+    var allow = { _row_id: 1, _raw_row_id: 1, _group_key: 1, PANEL: 1, group: 1, x: 1, y: 1, xmin: 1, xmax: 1, ymin: 1, ymax: 1, colour: 1, fill: 1, shape: 1, size: 1, alpha: 1, label: 1 };
+    var am = (crys && crys.assetMap) || {};
+    ((am.ir && am.ir.layers) || []).forEach(function (lyr) {
+      if (lyr.raw_table === tid || lyr.built_table === tid) {
+        var aes = lyr.aes || {};
+        Object.keys(aes).forEach(function (k) { if (typeof aes[k] === "string" && aes[k].trim()) allow[aes[k].trim()] = 1; });
+      }
+    });
+    (am.entities || []).forEach(function (ent) {
+      (ent.bindings || []).forEach(function (b) { if (b.table_id === tid && b.column) allow[String(b.column)] = 1; });
+    });
+    return Object.keys(allow);
+  }
+
+  function buildShareEnvelope(mode, opts) {
+    opts = opts || {};
+    var crys = getActiveCrystal();
+    if (!crys || !state.envelope) return null;
+    syncEnvelopeFromState();
+    var targetMode = mode || state.shareMode || "archive";
+    // Monotonic sharing guard: never upgrade a derived review/public package to archive!
+    if (state.shareMode === "public" && targetMode !== "public") {
+      return { error: "当前打开的是公开展示包 (Public)，无法提升导出为审阅包或完整归档。" };
+    }
+    if (state.derivedPackage && targetMode === "archive") {
+      return { error: "当前打开的是派生审阅包 (Review)，不包含完整源文件，无法导出为完整归档 (Archive)。" };
+    }
+    var fid = crys.figure_id;
+    var singleFigure = opts.singleFigure !== undefined ? Boolean(opts.singleFigure) : (targetMode !== "archive");
+    var rawPcs = (state.envelope.project_crystals && state.envelope.project_crystals[fid]) || {};
+    var singleEntry = rawPcs.$ref_primary ? state.envelope : rawPcs;
+    var srcFiles = singleEntry.bundle_files || state.envelope.bundle_files || {};
+
+    if (targetMode === "archive") {
+      if (!singleFigure) {
+        var archEnv = cloneJson(state.envelope);
+        archEnv.share_mode = "archive";
+        archEnv.derived_package = false;
+        archEnv.exported_at = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+        return archEnv;
+      }
+      var singleArch = {
+        format: "gloss-living-crystal",
+        share_mode: "archive",
+        derived_package: false,
+        exported_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+        primary_figure_id: fid,
+        capture_id: crys.capture_id,
+        schema_version: crys.schema_version,
+        bundle_files: cloneJson(srcFiles),
+        views: cloneJson(singleEntry.views || {}),
+        artifacts: cloneJson(singleEntry.artifacts || { items: [], contents: {} }),
+        project_artifacts: { format: "gloss-object-artifacts", version: "1.0.0", count: 0, items: [], contents: {} },
+        workspace: cloneJson(crys.workspace || {}),
+        drop_xray: cloneJson(crys.dropXray || null),
+        capabilities: cloneJson(singleEntry.capabilities || state.envelope.capabilities || null),
+        perceptual_audit: cloneJson(singleEntry.perceptual_audit || state.envelope.perceptual_audit || null),
+        audit_summary: cloneJson(crys.auditSummary || {}),
+        project_slice: { trajectories: {}, lineage_edges: [], figures: [] },
+        project_crystals: {},
+        semantic_graph: null,
+      };
+      singleArch.project_crystals[fid] = { $ref_primary: true, figure_id: fid, title: crys.displayName };
+      return singleArch;
+    }
+
+    if (targetMode === "public") {
+      var pubFiles = {};
+      if (srcFiles["asset-map.json"] && srcFiles["asset-map.json"].text) {
+        try {
+          var amPub = JSON.parse(srcFiles["asset-map.json"].text);
+          delete amPub.sources;
+          amPub.entities = [];
+          amPub.tables = [];
+          if (amPub.ir) { delete amPub.ir.data_funnel; delete amPub.ir.entity_bridges; }
+          pubFiles["asset-map.json"] = { text: JSON.stringify(amPub) };
+        } catch (e) {}
+      }
+      if (srcFiles["scene/scene.svg"]) pubFiles["scene/scene.svg"] = cloneJson(srcFiles["scene/scene.svg"]);
+      if (srcFiles["scene/texts.json"]) pubFiles["scene/texts.json"] = cloneJson(srcFiles["scene/texts.json"]);
+      pubFiles["omitted.json"] = { text: JSON.stringify({ omitted: [{ kind: "derived_redaction", id: "public_share_policy" }] }) };
+      var pubEnv = {
+        format: "gloss-derived-public",
+        share_mode: "public",
+        derived_package: true,
+        derived_manifest: {
+          source_capture_id: crys.capture_id,
+          share_mode: "public",
+          can_reaudit_as_full_bundle: false,
+          omitted_categories: ["sources", "tables", "manifest_sha256", "elements", "workspace", "artifacts", "sibling_figures"],
+          unverifiable_checks: ["manifest_integrity", "raw_data_claims", "row_level_inspection"],
+        },
+        exported_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+        primary_figure_id: fid,
+        capture_id: crys.capture_id,
+        schema_version: crys.schema_version,
+        bundle_files: pubFiles,
+        views: {},
+        artifacts: { format: "gloss-object-artifacts", version: "1.0.0", count: 0, items: [], contents: {} },
+        project_artifacts: { format: "gloss-object-artifacts", version: "1.0.0", count: 0, items: [], contents: {} },
+        workspace: { active_focus_id: null, focus: [], evidence: [], hypotheses: [], decisions: [], accretions: { facets: [], entity_dossiers: {}, timeline: [] }, ai_ui: { layout: {}, controls: [], views: [] }, workbench_live: { seq: 0, agent_feed: [] }, agent_inbox: [], comments: [], canvas_edits: null },
+        drop_xray: null,
+        audit_summary: { ok: (crys.auditSummary || {}).ok, gate_status: (crys.auditSummary || {}).gate_status || "PASS", checks: (crys.auditSummary || {}).checks || {}, claim_results: [], findings: [] },
+        project_slice: { trajectories: {}, lineage_edges: [], figures: [] },
+        project_crystals: {},
+        semantic_graph: null,
+      };
+      pubEnv.project_crystals[fid] = { $ref_primary: true, figure_id: fid, title: crys.displayName };
+      return pubEnv;
+    }
+
+    // Default external derived mode: "review" (allowlist-from-empty!)
+    var revFiles = {};
+    if (srcFiles["asset-map.json"] && srcFiles["asset-map.json"].text) {
+      try {
+        var amRev = JSON.parse(srcFiles["asset-map.json"].text);
+        delete amRev.sources;
+        revFiles["asset-map.json"] = { text: JSON.stringify(amRev) };
+      } catch (e) {}
+    }
+    ["scene/scene.svg", "scene/leaves.json", "scene/elements.json", "scene/texts.json"].forEach(function (rel) {
+      if (srcFiles[rel]) revFiles[rel] = cloneJson(srcFiles[rel]);
+    });
+    Object.keys(srcFiles).forEach(function (rel) {
+      if (rel.indexOf("scene/polygons/") === 0) revFiles[rel] = cloneJson(srcFiles[rel]);
+      if (rel.indexOf("tables/") === 0 && /\.csv$/i.test(rel)) {
+        var tid = rel.slice("tables/".length, -4);
+        var allowCols = _defaultAllowedColsForCrystal(crys, tid);
+        var rawTxt = (srcFiles[rel] && srcFiles[rel].text) || (srcFiles[rel] && srcFiles[rel].preview_text) || "";
+        if (rawTxt) revFiles[rel] = { text: _sanitizeCsvTextColumns(rawTxt, allowCols) };
+      }
+      if (rel.indexOf("tables/groups_") === 0) revFiles[rel] = cloneJson(srcFiles[rel]);
+    });
+    revFiles["omitted.json"] = { text: JSON.stringify({ omitted: [{ kind: "derived_redaction", id: "review_share_policy" }] }) };
+
+    var incComments = opts.includeComments !== false ? cloneJson(getCommentsForCrystal(crys)) : [];
+    var incEvidence = opts.includeEvidence ? cloneJson((crys.workspace && crys.workspace.evidence) || []) : [];
+    var revEnv = {
+      format: "gloss-derived-review",
+      share_mode: "review",
+      derived_package: true,
+      derived_manifest: {
+        source_capture_id: crys.capture_id,
+        share_mode: "review",
+        can_reaudit_as_full_bundle: false,
+        omitted_categories: ["sources", "manifest_sha256", "raw_unmapped_columns", "agent_inbox", "private_workspace", "executable_artifacts", "sibling_figures"],
+        unverifiable_checks: ["manifest_integrity", "source_script_reproducibility", "unmapped_column_claims"],
+      },
+      exported_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+      primary_figure_id: fid,
+      capture_id: crys.capture_id,
+      schema_version: crys.schema_version,
+      bundle_files: revFiles,
+      views: cloneJson(singleEntry.views || {}),
+      artifacts: { format: "gloss-object-artifacts", version: "1.0.0", count: 0, items: [], contents: {} },
+      project_artifacts: { format: "gloss-object-artifacts", version: "1.0.0", count: 0, items: [], contents: {} },
+      workspace: {
+        active_focus_id: null,
+        focus: [],
+        evidence: incEvidence,
+        hypotheses: [],
+        decisions: [],
+        accretions: { facets: [], entity_dossiers: {}, timeline: [] },
+        ai_ui: { layout: { bottom_dock_open: false }, controls: [], views: [] },
+        workbench_live: { seq: 0, last_command: null, agent_feed: [] },
+        agent_inbox: [],
+        comments: incComments,
+        canvas_edits: null,
+      },
+      drop_xray: cloneJson(crys.dropXray || null),
+      audit_summary: cloneJson(crys.auditSummary || {}),
+      project_slice: { trajectories: {}, lineage_edges: [], figures: [] },
+      project_crystals: {},
+      semantic_graph: null,
+    };
+    revEnv.project_crystals[fid] = { $ref_primary: true, figure_id: fid, title: crys.displayName };
+    return revEnv;
+  }
+
+  function buildSharePreview(mode, opts) {
+    var envObj = buildShareEnvelope(mode, opts);
+    if (!envObj) return null;
+    if (envObj.error) return envObj;
+    var figs = Object.keys(envObj.project_crystals || {});
+    var bf = envObj.bundle_files || {};
+    var files = Object.keys(bf).sort();
+    var colsByTable = {};
+    files.forEach(function (rel) {
+      if (rel.indexOf("tables/") === 0 && /\.csv$/i.test(rel) && bf[rel] && bf[rel].text) {
+        var hdr = (bf[rel].text.split(/\r?\n/)[0] || "").split(",").map(function (s) { return s.replace(/^"|"$/g, ""); });
+        colsByTable[rel.slice(7, -4)] = hdr;
+      }
+    });
+    var ws = envObj.workspace || {};
+    var estBytes = JSON.stringify(envObj).length;
+    return {
+      share_mode: envObj.share_mode || "archive",
+      derived_package: Boolean(envObj.derived_package),
+      included_figures: figs,
+      included_files: files,
+      included_columns: colsByTable,
+      n_comments: (ws.comments || []).length,
+      n_evidence: (ws.evidence || []).length,
+      n_artifacts: ((envObj.artifacts && envObj.artifacts.items) || []).length,
+      omitted_categories: (envObj.derived_manifest && envObj.derived_manifest.omitted_categories) || [],
+      estimated_kb: Math.max(1, Math.round(estBytes / 1024)),
+    };
+  }
+
   function _encodeEnvelopeHtml(envObj, filename, toastMsg) {
     var jsonStr = JSON.stringify(envObj);
     function finishWithTag(tagAttr, payloadStr) {
-      var cloneRoot = document.documentElement.cloneNode(true);
+      // ALWAYS build exported HTML from the pristine pre-hydration template so live expanded DOM NEVER leaks!
+      var baseNode = _pristineDocClone || document.documentElement;
+      var cloneRoot = baseNode.cloneNode(true);
       var pNode = cloneRoot.querySelector("#gloss-crystal-payload");
       if (pNode) {
         pNode.setAttribute("type", tagAttr);
         pNode.textContent = payloadStr;
       }
-      // Drop lazy chunk tags whose files are already hydrated into envObj
+      // Strip ALL lazy chunk tags that do not belong to figures present in envObj (and never keep them in derived review/public!)
+      var allowedFigs = {};
+      Object.keys(envObj.project_crystals || {}).forEach(function (fid) { allowedFigs[fid] = true; });
+      if (envObj.primary_figure_id) allowedFigs[envObj.primary_figure_id] = true;
       cloneRoot.querySelectorAll('script[type="application/x-gloss-gzip"]').forEach(function (sn) {
+        if (envObj.derived_package) { sn.remove(); return; }
         var cId = sn.getAttribute("data-crystal") || "";
         var rel = sn.getAttribute("data-file") || "";
+        if (cId && !allowedFigs[cId]) { sn.remove(); return; }
         var bfTarget = (cId === envObj.primary_figure_id)
           ? envObj.bundle_files
           : (envObj.project_crystals && envObj.project_crystals[cId] && envObj.project_crystals[cId].bundle_files);
-        if (bfTarget && bfTarget[rel] && bfTarget[rel].text) sn.remove();
+        if (!bfTarget || !bfTarget[rel] || bfTarget[rel].text) sn.remove();
       });
       var docHtml = "<!DOCTYPE html>\n" + cloneRoot.outerHTML;
       triggerDownload(new Blob([docHtml], { type: "text/html;charset=utf-8" }), filename);
@@ -20534,60 +21920,63 @@ var ICONS = {
     finishWithTag("application/gloss+json", jsonStr.replace(/<\/script/gi, "<\\/script"));
   }
 
-  function downloadLivingHtml() {
+  function downloadShareHtml(mode, opts) {
     var crys = getActiveCrystal();
     if (!crys) return;
-    syncEnvelopeFromState();
+    var envObj = buildShareEnvelope(mode, opts);
+    if (!envObj) return;
+    if (envObj.error) { showToast(envObj.error); return; }
     state.hasUnsavedOfflineComments = false;
-    _encodeEnvelopeHtml(state.envelope, crys.figure_id + ".gloss.html", "已导出压缩版全课题离线交互包 (.gloss.html)");
+    var m = envObj.share_mode || "archive";
+    var suffix = m === "review" ? "_review.gloss.html" : (m === "public" ? "_public.gloss.html" : ".gloss.html");
+    var msg = m === "review"
+      ? ("已按白名单导出单图审阅派生包 (" + crys.figure_id + suffix + ")")
+      : (m === "public"
+        ? ("已导出公开展示包 (" + crys.figure_id + suffix + ")")
+        : ("已导出内部完整归档包 (" + crys.figure_id + suffix + ")"));
+    _encodeEnvelopeHtml(envObj, crys.figure_id + suffix, msg);
+  }
+
+  function downloadLivingHtml() {
+    if (state.derivedPackage) {
+      downloadShareHtml(state.shareMode, { singleFigure: true, includeComments: true });
+      return;
+    }
+    downloadShareHtml("archive", { singleFigure: false });
   }
 
   function downloadSingleFigureHtml() {
-    var crys = getActiveCrystal();
-    if (!crys || !state.envelope) return;
-    syncEnvelopeFromState();
-    var fid = crys.figure_id;
-    var rawPcs = (state.envelope.project_crystals && state.envelope.project_crystals[fid]) || {};
-    var singleEntry = rawPcs.$ref_primary ? state.envelope : rawPcs;
-    var slimEnv = {
-      format: "gloss-living-crystal",
-      exported_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
-      primary_figure_id: fid,
-      capture_id: crys.capture_id,
-      schema_version: crys.schema_version,
-      bundle_files: singleEntry.bundle_files || state.envelope.bundle_files || {},
-      views: singleEntry.views || {},
-      artifacts: singleEntry.artifacts || { items: [], contents: {} },
-      project_artifacts: { format: "gloss-object-artifacts", version: "1.0.0", count: 0, items: [], contents: {} },
-      workspace: crys.workspace || {},
-      drop_xray: crys.dropXray || null,
-      audit_summary: crys.auditSummary || {},
-      project_slice: { trajectories: {}, lineage_edges: [], figures: [] },
-      project_crystals: {},
-      semantic_graph: null,
-    };
-    slimEnv.project_crystals[fid] = { $ref_primary: true, figure_id: fid, title: crys.displayName };
-    state.hasUnsavedOfflineComments = false;
-    _encodeEnvelopeHtml(slimEnv, fid + "_review.gloss.html", "已导出单图轻量审阅网页 (" + fid + "_review.gloss.html)");
+    downloadShareHtml(state.shareMode === "public" ? "public" : "review", { singleFigure: true, includeComments: true });
   }
 
   function buildReviewReceiptPayload() {
     var figures = {};
+    var figureCaptureIds = {};
     var totalCount = 0;
     state.figureOrder.forEach(function (fid) {
       var c = state.crystals[fid];
       var cmts = getCommentsForCrystal(c);
       if (cmts.length) {
-        figures[fid] = cmts;
+        figureCaptureIds[fid] = (c && c.capture_id) || null;
+        figures[fid] = cmts.map(function (cm) {
+          var firstMsg = (cm.messages && cm.messages[0]) || {};
+          var thr = cm.thread_id || ("THR-" + fid + "-" + (cm.comment_id || cm.number || "1") + "-" + String(firstMsg.author || "u").slice(0, 8));
+          return Object.assign({}, cm, {
+            source_capture_id: cm.source_capture_id || (c && c.capture_id) || null,
+            thread_id: thr,
+          });
+        });
         totalCount += cmts.length;
       }
     });
     var act = getActiveCrystal();
     return {
       format: "gloss-review-receipt",
-      version: "1.0.0",
+      version: "1.1.0",
       exported_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
       primary_figure_id: act ? act.figure_id : null,
+      source_capture_id: act ? act.capture_id : null,
+      figure_capture_ids: figureCaptureIds,
       total_comments: totalCount,
       figures: figures,
     };
@@ -20874,6 +22263,8 @@ var ICONS = {
     [
       ["btn-project-picker", "menu-project-picker"],
       ["btn-figure-picker", "menu-figure-picker"],
+      ["btn-surface-picker", "menu-surface-picker"],
+      ["btn-topbar-more", "menu-topbar-more"],
     ].forEach(function (pair) {
       var btn = document.getElementById(pair[0]), menu = document.getElementById(pair[1]);
       if (!btn || !menu) return;
@@ -20884,6 +22275,13 @@ var ICONS = {
         if (!wasOpen) { menu.classList.add("open"); btn.classList.add("open"); }
       });
     });
+    var btnChromeRev = document.getElementById("btn-chrome-reveal");
+    if (btnChromeRev) {
+      btnChromeRev.addEventListener("click", function () {
+        applyChromeMode(state.isEmbedded ? "compact" : "full");
+        renderTopbar();
+      });
+    }
     document.addEventListener("click", closeAllMenus);
 
     // Stage tools
@@ -20945,8 +22343,19 @@ var ICONS = {
     if (tourBtn) tourBtn.addEventListener("click", function () {
       if (typeof GlossOnboarding !== "undefined") GlossOnboarding.startTour();
     });
-    td.addEventListener("click", function () { state.dockOpen = !state.dockOpen; renderDock(); renderTopbar(); renderStage(); });
-    tdr.addEventListener("click", function () { state.drawerOpen = !state.drawerOpen; state._drawerUserToggled = true; renderDrawerSlot(); renderStage(); });
+    td.addEventListener("click", function () {
+      state.dockOpen = !state.dockOpen;
+      state._dockUserOpenedNarrow = state.dockOpen;
+      renderDock();
+      renderTopbar();
+      reflowActiveView();
+    });
+    tdr.addEventListener("click", function () {
+      state.drawerOpen = !state.drawerOpen;
+      state._drawerUserToggled = true;
+      renderDrawerSlot();
+      reflowActiveView();
+    });
     th.addEventListener("click", function () {
       state.theme = state.theme === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", state.theme);
@@ -21024,21 +22433,29 @@ var ICONS = {
     vp.addEventListener("dragover", function (ev) { ev.preventDefault(); });
     vp.addEventListener("drop", function (ev) { ev.preventDefault(); if (ev.dataTransfer && ev.dataTransfer.files) importLocalFiles(ev.dataTransfer.files); });
 
-    // Resizers (Right Dock & Bottom Drawer)
+    // Resizers (Right Dock & Bottom Drawer) — 60fps zero-destruction live reflow while dragging!
     var dRes = document.getElementById("dock-resizer");
     dRes.addEventListener("mousedown", function (ev) {
       ev.preventDefault(); dRes.classList.add("dragging");
       var sx = ev.clientX, sw = state.dockWidth;
-      function onM(mv) { state.dockWidth = Math.max(280, Math.min(600, sw - (mv.clientX - sx))); document.getElementById("dock-pane").style.width = state.dockWidth + "px"; }
-      function onU() { dRes.classList.remove("dragging"); window.removeEventListener("mousemove", onM); window.removeEventListener("mouseup", onU); renderStage(); }
+      function onM(mv) {
+        state.dockWidth = Math.max(280, Math.min(600, sw - (mv.clientX - sx)));
+        document.getElementById("dock-pane").style.width = state.dockWidth + "px";
+        reflowActiveView();
+      }
+      function onU() { dRes.classList.remove("dragging"); window.removeEventListener("mousemove", onM); window.removeEventListener("mouseup", onU); reflowActiveView(); }
       window.addEventListener("mousemove", onM); window.addEventListener("mouseup", onU);
     });
     var bRes = document.getElementById("drawer-resizer");
     bRes.addEventListener("mousedown", function (ev) {
       ev.preventDefault(); bRes.classList.add("dragging");
       var sy = ev.clientY, sh = state.drawerHeight;
-      function onM(mv) { state.drawerHeight = Math.max(130, Math.min(window.innerHeight * 0.55, sh - (mv.clientY - sy))); document.getElementById("drawer-slot").style.height = state.drawerHeight + "px"; }
-      function onU() { bRes.classList.remove("dragging"); window.removeEventListener("mousemove", onM); window.removeEventListener("mouseup", onU); renderStage(); }
+      function onM(mv) {
+        state.drawerHeight = Math.max(130, Math.min(window.innerHeight * 0.55, sh - (mv.clientY - sy)));
+        document.getElementById("drawer-slot").style.height = state.drawerHeight + "px";
+        reflowActiveView();
+      }
+      function onU() { bRes.classList.remove("dragging"); window.removeEventListener("mousemove", onM); window.removeEventListener("mouseup", onU); reflowActiveView(); }
       window.addEventListener("mousemove", onM); window.addEventListener("mouseup", onU);
     });
 
@@ -21046,6 +22463,25 @@ var ICONS = {
     var inpImp = document.getElementById("inp-dir-import");
     inpImp.addEventListener("change", function () { importLocalFiles(inpImp.files); });
     document.getElementById("btn-empty-import").addEventListener("click", function () { inpImp.click(); });
+    var btnEmptySetup = document.getElementById("btn-empty-copy-setup");
+    if (btnEmptySetup) {
+      btnEmptySetup.addEventListener("click", function () {
+        var setupPrompt = "请阅读 https://cdn.jsdelivr.net/gh/YuLab-SMU/gloss-tools@main/docs/agent-setup.md 文档，按照步骤为我安装并配置 gloss-tools（含 R gloss、MCP、Skills、默认出图规则与选区钩子），完成后运行 glt doctor 验证。";
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(setupPrompt).then(function () {
+            showToast("已复制一键安装提示词，直接发给你的 Claude Code / Cursor / Antigravity 即可");
+          }).catch(function () {
+            showToast("请将 docs/agent-setup.md 发给你的 AI Agent 完成一键配置");
+          });
+        } else {
+          showToast("请将 docs/agent-setup.md 发给你的 AI Agent 完成一键配置");
+        }
+      });
+    }
+    var btnEmptyEx = document.getElementById("btn-empty-examples");
+    if (btnEmptyEx && typeof location !== "undefined" && /^https?:$/.test(location.protocol) && /\/canvas\/?/.test(location.pathname || "")) {
+      btnEmptyEx.style.display = "inline-flex";
+    }
 
     // Global keyboard shortcuts (Spacebar pan, Arrow precision nudging, Delete hide/remove, Undo/Redo, Tools)
     document.addEventListener("keydown", function (ev) {
@@ -21105,7 +22541,7 @@ var ICONS = {
       if (ev.key === "m" || ev.key === "M") { state.commentTool = !state.commentTool; state.brushTool = false; state.calloutTool = false; updateStageToolButtons(); }
       else if (ev.key === "b" || ev.key === "B") { state.brushTool = !state.brushTool; state.calloutTool = false; state.commentTool = false; updateStageToolButtons(); }
       else if (ev.key === "c" || ev.key === "C") { state.calloutTool = !state.calloutTool; state.brushTool = false; state.commentTool = false; updateStageToolButtons(); }
-      else if (ev.key === "]") { state.dockOpen = !state.dockOpen; renderDock(); renderTopbar(); renderStage(); }
+      else if (ev.key === "]") { state.dockOpen = !state.dockOpen; state._dockUserOpenedNarrow = state.dockOpen; renderDock(); renderTopbar(); reflowActiveView(); }
       else if (ev.key === "=" || ev.key === "+") { setZoom(state.zoom + 0.15); }
       else if (ev.key === "-") { setZoom(state.zoom - 0.15); }
       else if (ev.key === "0" || ev.key === "1") { state.panX = 0; state.panY = 0; setZoom(1.0); }
@@ -21125,12 +22561,54 @@ var ICONS = {
       }
     });
 
-    var rzTimer = null;
-    window.addEventListener("resize", function () { clearTimeout(rzTimer); rzTimer = setTimeout(function () { renderStage(); updateStripNavButtons(); }, 90); });
+    // Adaptive Viewport Container ResizeObservers (zero-destruction 60fps reflow, never nukes SVGs!)
+    if (typeof ResizeObserver !== "undefined") {
+      var bodyRo = new ResizeObserver(function () {
+        updateViewportTier();
+        reflowActiveView();
+      });
+      bodyRo.observe(document.body);
+      var stageVp = document.getElementById("stage-viewport");
+      if (stageVp) {
+        var stageRo = new ResizeObserver(function () {
+          reflowActiveView();
+        });
+        stageRo.observe(stageVp);
+      }
+    } else {
+      window.addEventListener("resize", function () {
+        updateViewportTier();
+        reflowActiveView();
+      });
+    }
     wireRuntimeMessageBridge();
   }
 
+  function applyContainerUrlParams() {
+    try {
+      state.isEmbedded = Boolean(window.self !== window.top);
+    } catch (e) {
+      state.isEmbedded = true;
+    }
+    try {
+      var qs = new URLSearchParams(window.location.search || "");
+      var ch = (qs.get("chrome") || "").trim().toLowerCase();
+      if (qs.get("embed") === "1" && !ch) ch = "compact";
+      if (ch && ["auto", "full", "compact", "minimal", "none"].indexOf(ch) >= 0) {
+        state.chromeMode = ch;
+      }
+      var reqSurf = (qs.get("surface") || qs.get("view") || "").trim().toLowerCase();
+      if (reqSurf) state._urlRequestedSurface = reqSurf;
+      var reqFig = (qs.get("fig") || "").trim();
+      if (reqFig) state._urlRequestedFig = reqFig;
+    } catch (e) {}
+    document.body.setAttribute("data-chrome", resolveEffectiveChromeMode());
+    updateViewportTier();
+  }
+
   function bootstrap() {
+    _capturePristineTemplate();
+    applyContainerUrlParams();
     wireShellEvents();
     var pEl = document.getElementById("gloss-crystal-payload");
     if (pEl && pEl.textContent && pEl.textContent.trim()) {
@@ -21139,6 +22617,14 @@ var ICONS = {
         .then(function (envObj) {
           if (envObj) {
             hydrateEnvelope(envObj);
+            if (state._urlRequestedFig && state.crystals[state._urlRequestedFig]) {
+              state.activeFigId = state._urlRequestedFig;
+              state.stageFigIds = [state._urlRequestedFig];
+            }
+            if (state._urlRequestedSurface && (state._urlRequestedSurface === "workbench" || GlossPluginHost.surfaces[state._urlRequestedSurface])) {
+              state.activeSurface = state._urlRequestedSurface;
+              state._surfaceUserSet = true;
+            }
             renderAll();
             connectLiveSse();
           }
@@ -21154,13 +22640,18 @@ var ICONS = {
 
   // Expose top-level container runtime handle for host scripts & tests
   window.glossContainer = {
-    version: "2.1",
+    version: "2.2",
     getState: buildRuntimeStateSnapshot,
     selectEntities: function (ids) { setSelection(ids || [], {}); },
     clearSelection: clearSelection,
     queryTable: function (tid, opts) { return queryCrystalTable(getActiveCrystal(), tid, opts); },
     getCleanSvg: getCleanActiveSvgString,
+    buildSharePreview: buildSharePreview,
+    buildShareEnvelope: buildShareEnvelope,
+    computeOfflineDiff: computeOfflineFigureDiff,
     setSurface: function (sid) { setActiveSurface(sid); },
+    setChrome: function (mode) { applyChromeMode(mode); renderTopbar(); },
+    reflow: function () { updateViewportTier(); reflowActiveView(); },
     getLayoutAlgebra: function () { return GlossLayout.serializeAlgebra(ensureWorkspaceLayout()); },
     applyLayoutAlgebra: function (expr) {
       var parsed = GlossLayout.parseAlgebra(expr);

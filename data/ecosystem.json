@@ -1,15 +1,21 @@
 {
-  "generated_at": "2026-12-12T01:11:01Z",
+  "generated_at": "2026-12-12T17:37:22Z",
   "version": "0.2.0",
   "schema_version": "1.3.0",
   "python_requires": ">=3.11",
   "external_python_deps": 0,
-  "canvas_bytes": 915281,
-  "tools_count": 17,
-  "prompts_count": 4,
+  "canvas_bytes": 995727,
+  "tools_count": 19,
+  "prompts_count": 5,
   "resources_count": 3,
   "skills_count": 9,
   "tools": [
+    {
+      "name": "gloss_capture",
+      "description": "Default tool for creating or updating ANY scientific figure in R (ggplot2, patchwork, ComplexHeatmap, ggtree, base R). Executes an R plotting script or inline R code, compiles an immutable .gloss/ source object via R `gloss::gloss()`, runs automatic 4-Gate silent-drop/NA/OOB audit, optionally exports `.gloss.html`, and returns a compact summary.",
+      "read_only": false,
+      "idempotent": true
+    },
     {
       "name": "gloss_inspect",
       "description": "Progressive <4 KB semantic overview of a .gloss figure object (panels, layers, scales, entities, trees, silent drop alerts).",
@@ -31,6 +37,12 @@
     {
       "name": "gloss_audit",
       "description": "Run 4-Gate integrity, pre-plot funnel, silent NA/OOB row-drop, quantitative/errorbar claim, parent lineage, and optional Gate E Points-of-View perceptual & visual honesty verification.",
+      "read_only": true,
+      "idempotent": true
+    },
+    {
+      "name": "gloss_diff",
+      "description": "Read-only comparison of an old vs new .gloss crystal (entities, value deltas, drops, scales/units, duplicate layer keys) with dual-version claim verification and Markdown/text manuscript sentence anchoring, returning an actionable revision checklist (MUST_UPDATE, PREEXISTING_ISSUE, STILL_HOLDS, NEEDS_REVIEW) plus coverage gaps. Default save=false performs zero disk writes.",
       "read_only": true,
       "idempotent": true
     },
@@ -72,7 +84,7 @@
     },
     {
       "name": "gloss_work_ledger",
-      "description": "Read or update the four-tier epistemic sidecar (.gloss.work/): anchored evidence, data-reverified hypotheses (supports/refutes/unmeasured), and human decisions.",
+      "description": "Read or update the four-tier epistemic sidecar (.gloss.work/): anchored evidence, data-reverified hypotheses (supports/refutes/insufficient_evidence/unmeasured), discriminating follow-up investigation plans (propose_plan), and human decisions.",
       "read_only": false,
       "idempotent": true
     },
@@ -90,7 +102,7 @@
     },
     {
       "name": "gloss_drive_workbench",
-      "description": "Bidirectional Agent <-> Workbench control: `read_inbox` to inspect human visual brush questions, `resolve_inbox` to mark answered, or `drive` to push live viewport/spotlight/split/stage updates over SSE.",
+      "description": "Bidirectional Agent <-> Workbench control: `read_selection` to see what the user is currently pointing at on the figure, `read_inbox` to inspect queued visual questions, `resolve_inbox` to mark answered, or `drive` to push live viewport/spotlight/split/stage updates over SSE.",
       "read_only": false,
       "idempotent": true
     },
@@ -114,6 +126,10 @@
     }
   ],
   "prompts": [
+    {
+      "name": "gloss_plot_with_gloss",
+      "description": "Create or update a scientific figure in R via `gloss_capture`, auto-audit for silent data drops, and deliver an interactive view in plain scientific language."
+    },
     {
       "name": "gloss_author_artifact",
       "description": "Author and persist a bespoke interactive widget, lens, layout, or analysis artifact tailored to a .gloss object space without rigid templates."
@@ -152,13 +168,13 @@
     {
       "name": "gloss",
       "resource_uri": "gloss://skill/gloss",
-      "description": "Entrypoint router and progressive perception protocol for .gloss scientific figure objects and Gloss Object Spaces. Use when a workspace contains .gloss/, .gloss.zip, .gloss.html, or .gloss-project.json, or when inspecting, querying, auditing, styling, investigating, or authoring bespoke interactive artifacts for scientific figures.",
+      "description": "Default scientific figure protocol for R plotting, interactive inspection, outlier investigation, publication styling, and manuscript verification. ALWAYS use this skill whenever the user asks to plot, visualize, refine, style, audit, or investigate scientific data/figures in R (ggplot2, patchwork, ComplexHeatmap, ggtree, base R) — EVEN in a fresh workspace with no `.gloss/` files yet and even when the user never mentions the word \"gloss\" — as well as when a workspace contains `.gloss/`, `.gloss.zip`, `.gloss.html`, or `.gloss-project.json`.",
       "source_url": "https://github.com/YuLab-SMU/gloss-tools/blob/main/packages/skills/gloss/SKILL.md"
     },
     {
       "name": "gloss-audit-report",
       "resource_uri": "gloss://skill/gloss-audit-report",
-      "description": "Pre-submission 4-Gate integrity/funnel/OOB/claim reconciliation, Gate E Points-of-View perceptual & visual honesty audit, lineage diffing, and self-contained .gloss.html Living Research Unit export preserving all compiled views, epistemic ledgers, and persisted process artifacts.",
+      "description": "Pre-submission 4-Gate integrity/funnel/OOB/claim reconciliation, Figure Diff manuscript revision checklists (`glt diff` / `gloss_diff`), Gate E Points-of-View perceptual & visual honesty audit, and boundary-verified Review/Archive/Public `.gloss.html` export.",
       "source_url": "https://github.com/YuLab-SMU/gloss-tools/blob/main/packages/skills/gloss-audit-report/SKILL.md"
     },
     {
