@@ -3,9 +3,8 @@
 
   var state = {
     lang: document.documentElement.getAttribute("data-lang") || "zh",
-    theme: document.documentElement.getAttribute("data-theme") || "light",
     docs: [],
-    activeSlug: "agent-setup",
+    activeSlug: "docs-overview",
     search: "",
     mermaidLoaded: false
   };
@@ -30,16 +29,6 @@
     el.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2000);
-  }
-
-  function updateThemeIcon() {
-    var svg = document.getElementById("ico-theme");
-    if (!svg) return;
-    if (state.theme === "dark") {
-      svg.innerHTML = '<circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/>';
-    } else {
-      svg.innerHTML = '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>';
-    }
   }
 
   function parseSlugFromHash() {
@@ -98,7 +87,7 @@
       try {
         window.mermaid.initialize({
           startOnLoad: false,
-          theme: state.theme === "dark" ? "dark" : "neutral",
+          theme: document.documentElement.dataset.theme === "dark" ? "dark" : "neutral",
           securityLevel: "loose"
         });
         window.mermaid.run({ nodes: nodes });
@@ -181,29 +170,12 @@
   }
 
   function init() {
-    var btnLang = document.getElementById("btn-lang-toggle");
-    if (btnLang) {
-      btnLang.textContent = state.lang === "en" ? "中文" : "EN";
-      btnLang.addEventListener("click", function () {
-        state.lang = state.lang === "en" ? "zh" : "en";
-        document.documentElement.setAttribute("data-lang", state.lang);
-        document.documentElement.lang = state.lang === "en" ? "en" : "zh-CN";
-        try { localStorage.setItem("gloss-portal-lang", state.lang); } catch (e) {}
-        btnLang.textContent = state.lang === "en" ? "中文" : "EN";
-        renderSidebar();
-      });
-    }
-
-    var btnTheme = document.getElementById("btn-theme-toggle");
-    updateThemeIcon();
-    if (btnTheme) {
-      btnTheme.addEventListener("click", function () {
-        state.theme = state.theme === "dark" ? "light" : "dark";
-        document.documentElement.setAttribute("data-theme", state.theme);
-        try { localStorage.setItem("gloss-portal-theme", state.theme); } catch (e) {}
-        updateThemeIcon();
-      });
-    }
+    document.addEventListener("portal-language", function () {
+      state.lang = document.documentElement.dataset.lang;
+      renderSidebar();
+      var doc = state.docs.find(function (d) { return d.slug === state.activeSlug; });
+      if (doc) document.title = t(doc.title_zh, doc.title_en) + " — gloss-tools Docs";
+    });
 
     var searchEl = document.getElementById("docs-search");
     if (searchEl) {
@@ -214,15 +186,15 @@
     }
 
     window.addEventListener("hashchange", function () {
-      var slug = parseSlugFromHash();
-      if (slug && slug !== state.activeSlug) selectDoc(slug, false);
+      var slug = parseSlugFromHash() || "docs-overview";
+      if (slug !== state.activeSlug) selectDoc(slug, false);
     });
 
     fetch("./docs-data/index.json")
       .then(function (r) { return r.json(); })
       .then(function (data) {
         state.docs = data.docs || [];
-        var wanted = parseSlugFromHash();
+        var wanted = parseSlugFromHash() || state.activeSlug;
         var exists = state.docs.some(function (d) { return d.slug === wanted; });
         var initial = exists ? wanted : (state.docs[0] ? state.docs[0].slug : "agent-setup");
         selectDoc(initial, false);

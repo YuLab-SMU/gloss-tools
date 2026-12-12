@@ -3,18 +3,16 @@
 
   var state = {
     lang: document.documentElement.getAttribute("data-lang") || "zh",
-    theme: document.documentElement.getAttribute("data-theme") || "light",
     spaceTab: "crystal",
     demoId: "coffee-promo",
     embedActive: false,
-    promptMode: "zh-remote",
+    promptMode: document.documentElement.lang === "en" ? "en-remote" : "zh-remote",
     clientTab: "claude-code",
     ecoTab: "tools",
     ecoQuery: "",
     demos: [],
     ecosystem: null,
-    scorecard: null,
-    docsIndex: []
+    scorecard: null
   };
 
   function esc(s) {
@@ -63,35 +61,7 @@
     document.body.removeChild(ta);
   }
 
-  /* ---------- Theme & Language ---------- */
-  function updateThemeIcon() {
-    var svg = document.getElementById("ico-theme");
-    if (!svg) return;
-    if (state.theme === "dark") {
-      svg.innerHTML = '<circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/>';
-    } else {
-      svg.innerHTML = '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>';
-    }
-  }
-
-  function setTheme(theme) {
-    state.theme = theme;
-    document.documentElement.setAttribute("data-theme", theme);
-    try { localStorage.setItem("gloss-portal-theme", theme); } catch (e) {}
-    updateThemeIcon();
-  }
-
-  function setLang(lang) {
-    state.lang = lang;
-    document.documentElement.setAttribute("data-lang", lang);
-    document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
-    try { localStorage.setItem("gloss-portal-lang", lang); } catch (e) {}
-    var btn = document.getElementById("btn-lang-toggle");
-    if (btn) btn.textContent = lang === "en" ? "中文" : "EN";
-    renderAllDynamic();
-  }
-
-  /* ---------- Hero Interactive Object Space Blueprint ---------- */
+  /* ---------- Object space reference ---------- */
   var SPACE_BLUEPRINTS = {
     crystal: {
       titleZh: "只读源图对象 (<fig>.gloss/)",
@@ -158,7 +128,7 @@
       descEn: "Packs read-only source crystals, the 5-primitive container, compiled views, reverified ledgers, and custom widgets into one portable offline HTML file verifiable via GlossBundle().",
       tree: [
         '<span class="hi">fig2_store_promo.gloss.html</span>',
-        '├── <span class="ok">5-Primitive Static Container</span>  <span class="dim"># ~285 KB pure HTML/CSS/JS</span>',
+        '├── <span class="ok">5-Primitive Static Container</span>  <span class="dim"># HTML/CSS/JS</span>',
         '├── #gloss-crystal-payload       <span class="dim"># SHA-256 source + multi-figure deck</span>',
         '├── views + fidelity receipts    <span class="dim"># Instant publication switching</span>',
         '├── epistemic ledger + comments  <span class="dim"># Full investigation provenance</span>',
@@ -184,7 +154,7 @@
       '<div class="tree-block">' + bp.tree + '</div>' +
       '<div class="space-footer">' +
         '<span>' + esc(t(bp.footZh, bp.footEn)) + '</span>' +
-        '<a href="#demos" style="font-weight:600;white-space:nowrap;">' + esc(t("在线体验 →", "Try live →")) + '</a>' +
+        '<a href="./examples.html" style="font-weight:600;white-space:nowrap;">' + esc(t("在线体验 →", "Try live →")) + '</a>' +
       '</div>';
   }
 
@@ -215,12 +185,7 @@
 
     sel.querySelectorAll("[data-demo-id]").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        var nextId = btn.getAttribute("data-demo-id");
-        if (nextId !== state.demoId) {
-          state.demoId = nextId;
-          closeDemoEmbed();
-          renderDemos();
-        }
+        window.location.hash = btn.dataset.demoId;
       });
     });
 
@@ -250,10 +215,16 @@
 
     var svgFrame = document.getElementById("demo-svg-frame");
     if (svgFrame) {
-      if (cur.preview_svg) {
-        svgFrame.innerHTML = '<img src="./' + esc(cur.preview_svg) + '" alt="' + esc(t(cur.title_zh, cur.title_en)) + '" loading="lazy" />';
-      } else {
-        svgFrame.innerHTML = '<div style="padding:48px 20px;text-align:center;color:var(--text-muted);">' + esc(t("预览矢量图未导出", "Preview SVG unavailable")) + '</div>';
+      var preview = cur.preview_svg || {
+        "coffee-promo": "assets/coffee.svg",
+        "natmed-myeloid": "assets/myeloid.svg",
+        "cellgemma-perturbation": "assets/perturbation.svg"
+      }[cur.id];
+      svgFrame.innerHTML = preview
+        ? '<img src="./' + esc(preview) + '" alt="' + esc(t(cur.title_zh, cur.title_en)) + '">'
+        : "";
+      if (!hasUrl) {
+        barMeta.textContent = t("当前构建仅包含预览", "Preview only in this build");
       }
     }
 
@@ -390,13 +361,17 @@
     { name: "glt open", tag: "UI", descZh: "启动零后端交互主容器 + SSE 双向热同步本地服务。", descEn: "Launch the local interactive container with live SSE hot-sync." },
     { name: "glt export-living", tag: "EXPORT", descZh: "打包只读源图、多态视图、账本与全部持久化产物为离线 .gloss.html。", descEn: "Export self-contained offline .gloss.html Living Research Unit." },
     { name: "glt mcp", tag: "AGENT", descZh: "serve (--transport stdio|http) 与多客户端非破坏式 config 合并。", descEn: "Serve MCP over stdio/HTTP and safely merge configs for popular hosts." },
-    { name: "glt skills", tag: "AGENT", descZh: "list | show | install 一键安装 6 套便携 SKILL.md 协议包。", descEn: "List, inspect, and install all 6 portable SKILL.md workflow packs." },
+    { name: "glt skills", tag: "AGENT", descZh: "list | show | install 一键安装便携 SKILL.md 协议包。", descEn: "List, inspect, and install portable SKILL.md workflow packs." },
     { name: "glt doctor", tag: "CHECK", descZh: "一键自检 Python、MCP、主容器模板、Skills 与当前工作区对象。", descEn: "One-command diagnostics for Python, MCP, Canvas container, Skills, and workspace." }
   ];
 
   function renderPromptAndClient() {
     var pBox = document.getElementById("prompt-code-box");
-    if (pBox) pBox.textContent = PROMPTS[state.promptMode] || PROMPTS["zh-remote"];
+    if (!pBox) return;
+    pBox.textContent = PROMPTS[state.promptMode];
+    document.querySelectorAll("[data-prompt-mode]").forEach(function (btn) {
+      btn.classList.toggle("active", btn.dataset.promptMode === state.promptMode);
+    });
     var cCfg = CLIENT_CMDS[state.clientTab] || CLIENT_CMDS["claude-code"];
     var cLbl = document.getElementById("client-cmd-label");
     var cCode = document.getElementById("client-cmd-code");
@@ -408,6 +383,7 @@
     var grid = document.getElementById("eco-grid");
     if (!grid) return;
     var eco = state.ecosystem;
+    if (!eco && state.ecoTab !== "cli") return;
     var q = state.ecoQuery.trim().toLowerCase();
     var items = [];
 
@@ -486,13 +462,19 @@
     var sc = state.scorecard;
     if (!grid || !sc) return;
 
-    function row(label, valStr, pct) {
-      return (
-        '<div class="bench-row">' +
-          '<div class="bench-row-top"><span>' + esc(label) + '</span><strong>' + esc(valStr) + '</strong></div>' +
-          '<div class="bench-bar"><span style="width:' + Math.min(100, Math.max(0, pct)) + '%"></span></div>' +
-        '</div>'
-      );
+    function metric(label, value, count) {
+      var available = Number.isFinite(value);
+      var formatted = available ? (count || value.toFixed(2)) : "—";
+      var percent = available ? Math.max(0, Math.min(100, value * 100)) : 0;
+      return '<div class="bench-row">' +
+        '<div class="bench-row-top"><span>' + esc(label) + '</span><strong>' + esc(formatted) + '</strong></div>' +
+        '<div class="bench-bar"><span style="width:' + percent + '%"></span></div></div>';
+    }
+
+    function suite(title, rows) {
+      return '<div class="bench-card">' +
+        '<div class="bench-head"><span class="bench-title">' + esc(title) + '</span></div>' +
+        '<div class="bench-rows">' + rows + '</div></div>';
     }
 
     var s1 = sc.suite_1_investigation_and_hygiene || {};
@@ -500,103 +482,58 @@
     var s3 = sc.suite_3_silent_drop_and_funnel_recall || {};
     var s4 = sc.suite_4_claim_reconciliation || {};
     var s5 = sc.suite_5_multi_level_semantic_graph || {};
-
-    var attacksHtml = (s2.adversarial_details || []).map(function (a) {
+    var s6 = sc.suite_6_points_of_review_perceptual;
+    var attacks = (s2.adversarial_details || []).map(function (a) {
       return '<span class="pill ' + (a.caught ? "green" : "rose") + '">' + esc(a.attack) + ' · ' + (a.caught ? "CAUGHT" : "MISS") + '</span>';
     }).join("");
 
     grid.innerHTML =
-      '<div class="bench-card">' +
-        '<div class="bench-head"><span class="bench-title">' + esc(t("Suite 1 · 异常溯源与认识论卫生", "Suite 1 · Investigation & Hygiene")) + '</span><span class="pill green">PASS</span></div>' +
-        '<div class="bench-rows">' +
-          row(t("离群实体归因召回", "Outlier Entity Attribution"), (s1.entity_attribution_recall || 1).toFixed(2), (s1.entity_attribution_recall || 1) * 100) +
-          row(t("混杂谣言证伪率 (refutes)", "Confounder Rumor Rejection"), (s1.confounder_rejection_rate || 1).toFixed(2), (s1.confounder_rejection_rate || 1) * 100) +
-          row(t("跨图机制验证召回", "Cross-Figure Mechanism Recall"), (s1.cross_figure_mechanism_recall || 1).toFixed(2), (s1.cross_figure_mechanism_recall || 1) * 100) +
-          row(t("未测缺口诚实率", "Unmeasured Honesty Rate"), (s1.unmeasured_honesty_rate || 1).toFixed(2), (s1.unmeasured_honesty_rate || 1) * 100) +
-          row(t("热图聚类子树锚定", "Heatmap Dendrogram Grounding"), (s1.heatmap_dendrogram_branch_accuracy || 1).toFixed(2), (s1.heatmap_dendrogram_branch_accuracy || 1) * 100) +
-        '</div>' +
-      '</div>' +
-
-      '<div class="bench-card wide">' +
-        '<div class="bench-head"><span class="bench-title">' + esc(t("Suite 2 · 零失真出版编译与对抗篡改门控", "Suite 2 · Zero-Distortion Styling & Adversarial Tamper Gate")) + '</span><span class="pill green">Δ = ' + (s2.max_affine_residual_pt || 0).toFixed(4) + ' pt</span></div>' +
-        '<div class="bench-rows">' +
-          row(t("7 套出版主题零失真通过率", "7 Publication Profiles Zero-Distortion Pass"), (s2.profiles_passed || 7) + "/" + (s2.profiles_tested || 7), (s2.zero_distortion_pass_rate || 1) * 100) +
-          row(t("5 类对抗性 SVG 篡改拦截率", "5 Adversarial SVG Tampering Attacks Caught"), "5/5 (" + ((s2.adversarial_tamper_catch_rate || 1) * 100).toFixed(0) + "%)", (s2.adversarial_tamper_catch_rate || 1) * 100) +
-        '</div>' +
-        '<div class="attack-grid">' + attacksHtml + '</div>' +
-      '</div>' +
-
-      '<div class="bench-card">' +
-        '<div class="bench-head"><span class="bench-title">' + esc(t("Suite 3 · 样本漏斗与静默丢行", "Suite 3 · Funnel & Silent Drops")) + '</span><span class="pill green">1.00</span></div>' +
-        '<div class="bench-rows">' +
-          row(t("绘前入图漏斗召回", "Pre-Plot Funnel Recall"), (s3.pre_plot_funnel_recall || 1).toFixed(2), (s3.pre_plot_funnel_recall || 1) * 100) +
-          row(t("图层内越界实体召回", "In-Layer OOB Entity Recall"), (s3.in_layer_oob_entity_recall || 1).toFixed(2), (s3.in_layer_oob_entity_recall || 1) * 100) +
-          row(t("综合静默丢行召回", "Overall Silent Drop Recall"), (s3.overall_silent_drop_recall || 1).toFixed(2), (s3.overall_silent_drop_recall || 1) * 100) +
-        '</div>' +
-      '</div>' +
-
-      '<div class="bench-card">' +
-        '<div class="bench-head"><span class="bench-title">' + esc(t("Suite 4 · 图注定量声明对账", "Suite 4 · Caption Reconciliation")) + '</span><span class="pill green">' + (s4.claims_exact_status_match || 5) + '/' + (s4.claims_evaluated || 5) + '</span></div>' +
-        '<div class="bench-rows">' +
-          row(t("样本数 / 误差棒口径精确匹配", "Exact n / SD vs SE Match"), (s4.claims_exact_status_match || 5) + "/" + (s4.claims_evaluated || 5), (s4.claim_reconciliation_accuracy || 1) * 100) +
-        '</div>' +
-        '<p style="margin:12px 0 0;font-size:12.5px;color:var(--text-sec);">' + esc(t("自动识别文稿中“n=50 全部绘制（实绘 48）”与“Mean ± SD（实绘 SE）”等高频失实表述。", "Deterministically catches overstated sample counts (n=50 vs 48 plotted) and SD/SE error-bar mismatches.")) + '</p>' +
-      '</div>' +
-
-      '<div class="bench-card">' +
-        '<div class="bench-head"><span class="bench-title">' + esc(t("Suite 5 · 多层次语义图谱", "Suite 5 · Multi-Level Semantic Graph")) + '</span><span class="pill green">6 / 6</span></div>' +
-        '<div class="bench-rows">' +
-          row(t("规范实体归一与展开", "Canonical Normalization"), (s5.canonical_normalization_and_expansion || 1).toFixed(2), 100) +
-          row(t("图内谱系分支精确度", "Intra-Figure Clade Accuracy"), (s5.intra_figure_clade_accuracy || 1).toFixed(2), 100) +
-          row(t("跨图符号翻转雷达精度", "Sign-Flip Radar Precision"), (s5.sign_flip_radar_precision || 1).toFixed(2), 100) +
-          row(t("双哈希过期校验 & 双语 BM25+", "Dual-Hash & Bilingual BM25+"), (s5.overall_semantic_graph_score || 1).toFixed(2), 100) +
-        '</div>' +
-      '</div>';
+      suite(t("异常溯源", "Investigation"),
+        metric(t("离群实体归因召回", "Outlier attribution"), s1.entity_attribution_recall) +
+        metric(t("混杂因素排除率", "Confounder rejection"), s1.confounder_rejection_rate) +
+        metric(t("跨图验证召回", "Cross-figure recall"), s1.cross_figure_mechanism_recall) +
+        metric(t("未测项标注准确率", "Unmeasured data disclosure"), s1.unmeasured_honesty_rate) +
+        metric(t("热图聚类子树定位", "Heatmap branch accuracy"), s1.heatmap_dendrogram_branch_accuracy)) +
+      suite(t("排版保真与篡改检测", "Fidelity and tamper detection"),
+        metric(t("出版视图通过率", "Publication profiles passed"), s2.zero_distortion_pass_rate, s2.profiles_passed + "/" + s2.profiles_tested) +
+        metric(t("篡改检出率", "Tamper detection rate"), s2.adversarial_tamper_catch_rate) +
+        (Number.isFinite(s2.max_affine_residual_pt) ? '<small>' + t("最大仿射残差", "Maximum affine residual") + ' · ' + s2.max_affine_residual_pt.toFixed(4) + ' pt</small>' : '') +
+        '<div class="attack-grid">' + attacks + '</div>') +
+      suite(t("未入图数据", "Omitted rows"),
+        metric(t("绘前过滤召回", "Pre-plot filter recall"), s3.pre_plot_funnel_recall) +
+        metric(t("图层越界召回", "Out-of-bounds recall"), s3.in_layer_oob_entity_recall) +
+        metric(t("综合召回", "Overall recall"), s3.overall_silent_drop_recall)) +
+      suite(t("图注核对", "Caption checks"),
+        metric(t("样本数与误差棒匹配", "Sample sizes and error bars"), s4.claim_reconciliation_accuracy, s4.claims_exact_status_match + "/" + s4.claims_evaluated)) +
+      suite(t("语义图谱", "Semantic graph"),
+        metric(t("实体归一", "Entity normalization"), s5.canonical_normalization_and_expansion) +
+        metric(t("谱系分支精度", "Clade accuracy"), s5.intra_figure_clade_accuracy) +
+        metric(t("符号翻转检测", "Sign-flip detection"), s5.sign_flip_radar_precision) +
+        metric(t("综合得分", "Overall score"), s5.overall_semantic_graph_score)) +
+      (s6 ? suite(t("图表可读性", "Perceptual review"),
+        metric(t("缺陷召回", "Flaw detection"), s6.flaw_detection_recall, s6.flaws_detected + "/" + s6.flaws_total) +
+        metric(t("自动改版保真率", "Fidelity after redesign"), s6.auto_redesign_zero_distortion_rate)) : "");
   }
 
-  /* ---------- Docs Quick Cards ---------- */
-  function renderDocsCards() {
-    var grid = document.getElementById("docs-cards-grid");
-    if (!grid || !state.docsIndex.length) return;
-    grid.innerHTML = state.docsIndex.map(function (d) {
-      return (
-        '<a class="doc-link-card" href="./docs.html#doc=' + esc(d.slug) + '">' +
-          '<div>' +
-            '<div class="doc-link-group">' + esc(t(d.group_zh, d.group_en)) + '</div>' +
-            '<div class="doc-link-title">' + esc(t(d.title_zh, d.title_en)) + '</div>' +
-          '</div>' +
-          '<div class="doc-link-path">' + esc(d.path) + '</div>' +
-        '</a>'
-      );
-    }).join("");
-  }
-
-  function renderAllDynamic() {
-    renderSpaceBlueprint();
-    renderDemos();
-    renderPromptAndClient();
-    renderEcosystem();
-    renderBenchmarks();
-    renderDocsCards();
+  function renderPage() {
+    if (document.body.dataset.page === "examples") renderDemos();
+    if (document.body.dataset.page === "setup") {
+      renderPromptAndClient();
+      renderEcosystem();
+    }
+    if (document.body.dataset.page === "reference") {
+      renderSpaceBlueprint();
+      renderBenchmarks();
+    }
   }
 
   /* ---------- Wire Static UI Events ---------- */
   function bindEvents() {
-    var btnLang = document.getElementById("btn-lang-toggle");
-    if (btnLang) {
-      btnLang.textContent = state.lang === "en" ? "中文" : "EN";
-      btnLang.addEventListener("click", function () {
-        setLang(state.lang === "en" ? "zh" : "en");
-      });
-    }
-
-    var btnTheme = document.getElementById("btn-theme-toggle");
-    updateThemeIcon();
-    if (btnTheme) {
-      btnTheme.addEventListener("click", function () {
-        setTheme(state.theme === "dark" ? "light" : "dark");
-      });
-    }
+    document.addEventListener("portal-language", function () {
+      state.lang = document.documentElement.dataset.lang;
+      if (state.promptMode !== "zh-local") state.promptMode = state.lang + "-remote";
+      renderPage();
+    });
 
     document.querySelectorAll("[data-space-tab]").forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -620,9 +557,7 @@
 
     document.querySelectorAll("[data-prompt-mode]").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        document.querySelectorAll("[data-prompt-mode]").forEach(function (b) { b.classList.remove("active"); });
-        btn.classList.add("active");
-        state.promptMode = btn.getAttribute("data-prompt-mode");
+        state.promptMode = btn.dataset.promptMode;
         renderPromptAndClient();
       });
     });
@@ -669,34 +604,46 @@
     }
   }
 
-  function hydrateData() {
-    Promise.all([
-      fetch("./data/demos.json").then(function (r) { return r.json(); }).catch(function () { return { demos: [] }; }),
-      fetch("./data/ecosystem.json").then(function (r) { return r.json(); }).catch(function () { return null; }),
-      fetch("./data/scorecard.json").then(function (r) { return r.json(); }).catch(function () { return null; }),
-      fetch("./docs-data/index.json").then(function (r) { return r.json(); }).catch(function () { return { docs: [] }; })
-    ]).then(function (res) {
-      state.demos = (res[0] && res[0].demos) || [];
-      state.ecosystem = res[1];
-      state.scorecard = res[2];
-      state.docsIndex = (res[3] && res[3].docs) || [];
+  function selectDemo() {
+    var id = window.location.hash.slice(1);
+    var current = state.demos.find(function (d) { return d.id === id; }) || state.demos[0];
+    if (current.id !== state.demoId) closeDemoEmbed();
+    state.demoId = current.id;
+    renderDemos();
+  }
 
-      if (state.ecosystem) {
-        var stTools = document.getElementById("stat-eco-tools");
-        if (stTools) stTools.textContent = state.ecosystem.tools_count + " · " + state.ecosystem.skills_count;
-        var ct = document.getElementById("cnt-tools");
-        var cs = document.getElementById("cnt-skills");
-        var cp = document.getElementById("cnt-prompts");
-        if (ct) ct.textContent = state.ecosystem.tools_count;
-        if (cs) cs.textContent = state.ecosystem.skills_count;
-        if (cp) cp.textContent = state.ecosystem.prompts_count;
+  async function loadPageData() {
+    var page = document.body.dataset.page;
+    var file = { examples: "demos", setup: "ecosystem", reference: "scorecard" }[page];
+    var response = await fetch("./data/" + file + ".json");
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    var data = await response.json();
+    if (page === "examples") {
+      state.demos = data.demos;
+      if (!state.demos.length) throw new Error("No examples");
+      selectDemo();
+      window.addEventListener("hashchange", selectDemo);
+    } else if (page === "setup") {
+      state.ecosystem = data;
+      ["tools", "skills", "prompts"].forEach(function (key) {
+        document.getElementById("cnt-" + key).textContent = data[key + "_count"];
+      });
+      renderEcosystem();
+    } else if (page === "reference") {
+      state.scorecard = data;
+      renderBenchmarks();
+      // A bookmarked section can be shorter than the viewport before the scores load.
+      if (window.location.hash === "#benchmarks") {
+        document.getElementById("benchmarks").scrollIntoView({ behavior: "instant" });
       }
-      renderAllDynamic();
-    });
+    }
   }
 
   bindEvents();
-  renderSpaceBlueprint();
-  renderPromptAndClient();
-  hydrateData();
+  renderPage();
+  loadPageData().catch(function (error) {
+    var panel = document.querySelector("#demo-selector, #eco-grid, #bench-grid");
+    panel.textContent = t("无法加载数据，请刷新重试。", "Unable to load data. Please refresh to retry.");
+    console.error(error);
+  });
 })();

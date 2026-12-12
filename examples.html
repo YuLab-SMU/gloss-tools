@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-lang="zh" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>示例导览 · gloss-tools</title>
+  <meta name="description" content="浏览三个 gloss-tools 交互图示例，在画布里查看数据、对比图表。">
+  <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./assets/style.css">
+</head>
+<body data-page="examples">
+  <header class="navbar"><script src="./assets/portal.js"></script></header>
+
+  <main class="section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <h1 class="section-title"><span class="i18n-zh">示例导览</span><span class="i18n-en">Example guide</span></h1>
+          <p class="section-sub">
+            <span class="i18n-zh">选择一个案例，先读图，再打开交互画布查看每个点背后的数据。</span>
+            <span class="i18n-en">Choose a case, preview its figure and open the canvas to inspect the data.</span>
+          </p>
+        </div>
+        <a class="btn" href="./canvas/"><span class="i18n-zh">打开自己的图表</span><span class="i18n-en">Open your own figure</span></a>
+      </div>
+
+      <div class="demo-selector" id="demo-selector" role="tablist"></div>
+
+      <div class="demo-stage-shell">
+        <div class="demo-stage-bar">
+          <div class="demo-bar-meta" id="demo-bar-meta"></div>
+          <div class="demo-bar-actions">
+            <button class="btn sm accent" id="btn-demo-embed" style="display:none" type="button">
+              <svg class="ico sm" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <span class="i18n-zh">在此页体验</span><span class="i18n-en">Load Interactive Embed</span>
+            </button>
+            <button class="btn sm" id="btn-demo-close-embed" type="button" style="display:none;">
+              <span class="i18n-zh">返回导览视图</span><span class="i18n-en">Back to Overview</span>
+            </button>
+            <a class="btn sm primary" id="btn-demo-fullscreen" href="./canvas/" style="display:none" target="_blank" rel="noopener noreferrer">
+              <svg class="ico sm" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+              <span class="i18n-zh">单独打开</span><span class="i18n-en">Open Fullscreen</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="demo-preview-grid" id="demo-preview-grid">
+          <div class="demo-visual-pane">
+            <div class="demo-svg-frame" id="demo-svg-frame"></div>
+            <div class="demo-launch-overlay">
+              <button class="btn primary" id="btn-demo-embed-center" style="display:none" type="button">
+                <svg class="ico sm" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span class="i18n-zh">加载交互图</span>
+                <span class="i18n-en">Load interactive figure</span>
+              </button>
+            </div>
+          </div>
+          <div class="demo-info-pane" id="demo-info-pane"></div>
+        </div>
+
+        <div class="demo-iframe-wrap" id="demo-iframe-wrap">
+          <iframe id="demo-iframe" title="Gloss Living Research Unit Interactive Canvas"></iframe>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <a class="brand" href="./">gloss-tools</a>
+      <div class="footer-links">
+        <a href="./canvas/"><span class="i18n-zh">打开画布</span><span class="i18n-en">Open canvas</span></a>
+        <a href="./docs.html#doc=docs-overview"><span class="i18n-zh">文档目录</span><span class="i18n-en">All docs</span></a>
+        <a href="https://yulab-smu.top/gloss/">gloss (R)</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="./assets/app.js"></script>
+</body>
+</html>
