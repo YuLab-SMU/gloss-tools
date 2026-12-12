@@ -4,7 +4,7 @@
   var state = {
     lang: document.documentElement.getAttribute("data-lang") || "zh",
     docs: [],
-    activeSlug: "docs-overview",
+    activeSlug: "guide-what-is-gloss",
     search: "",
     mermaidLoaded: false
   };
@@ -186,7 +186,7 @@
     }
 
     window.addEventListener("hashchange", function () {
-      var slug = parseSlugFromHash() || "docs-overview";
+      var slug = parseSlugFromHash() || "guide-what-is-gloss";
       if (slug !== state.activeSlug) selectDoc(slug, false);
     });
 
