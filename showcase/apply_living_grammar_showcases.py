@@ -19,10 +19,10 @@ HCC_SPEC = {
     "title": "肝癌抗 PD-1 耐药跨组学交互组图（Cancer Cell 修回版）",
     "surface": {
         "type": "manuscript-plate",
-        "layout": "(c1_oncoprint_landscape | c3_afp_ggbreak) / (c4_tcell_myeloid_vert | c6_km_survival)",
+        "layout": "(c1_oncoprint_landscape | c5_cellchat_chord) / (c4_tcell_myeloid_vert | c6_km_survival)",
         "legend": (
             "高突变负荷耐药患者 @entity(HCC_P19) 在突变全景（@figure(c1_oncoprint_landscape)）中携带 @entity(TP53) 与 @entity(ARID1A) 共突变，"
-            "但在断轴临床分布（@figure(c3_afp_ggbreak)）中呈显著免疫逃逸特征；经回炉核验已证伪 FFPE 批次质量假说 @hypothesis(HYP-FFPE-BATCH-RIN)（参见 @evidence(EV-001)），"
+            "单细胞通讯弦图（@figure(c5_cellchat_chord)）指向 @entity(Macro_SPP1) 向 @entity(CD8_Tex) 的免疫排斥信号；经回炉核验已证伪 FFPE 批次质量假说 @hypothesis(HYP-FFPE-BATCH-RIN)（参见 @evidence(EV-001)），"
             "双热图（@figure(c4_tcell_myeloid_vert)）与生存分析（@figure(c6_km_survival)）共同支持 @entity(SPP1) / @entity(CXCL9) 髓系排斥轴 @hypothesis(HYP-SPP1-CXCL9-AXIS)（@evidence(EV-002)）。"
         ),
         "steps": [
@@ -200,6 +200,66 @@ IBD_SPEC = {
 }
 
 
+CELLGEMMA_SPEC = {
+    "grammar": "gloss-living/v1",
+    "title": "CellGemma × clusterProfiler 耐药肿瘤虚拟药筛与越界点透视",
+    "surface": {
+        "type": "workbench",
+        "layout": "(cg1_resistant_volcano | cg4_perturbation_reversal_heatmap) / (cg2_cellgemma_comparecluster | cg3_mechanism_cnetplot)",
+        "legend": (
+            "耐药甲状腺癌火山图（@figure(cg1_resistant_volcano)）揭示 MHC-I 抗原呈递基因 @entity(B2M)、@entity(STAT1)、@entity(IRF1) 深度抑制"
+            "与 MAPK 逃逸轴 @entity(DUSP6)、@entity(CD274) 激活，并在 OOB 透视中捕获被 ylim 裁切的极值基因 @entity(HLA-A) 与 @entity(CXCL8)；"
+            "多源逆转热图（@figure(cg4_perturbation_reversal_heatmap)）与通路比较（@figure(cg2_cellgemma_comparecluster)）证伪地塞米松伪命中 "
+            "@hypothesis(HYP-DEX-FALSE-SENSITIZER)，并联动枢纽网络（@figure(cg3_mechanism_cnetplot)）实锤曲美替尼 + CRISPR MAP2K1 的 MHC-I 重开机制 @hypothesis(HYP-TRAMETINIB-MEK-MHCI)。"
+        ),
+        "steps": [
+            {
+                "step_id": "cg_step_1",
+                "title": "火山图 OOB 透视揪出被裁切极值基因",
+                "summary": "在耐药肿瘤火山图点击「越界点」透视被 ylim(0,12) 静默裁切的 @entity(HLA-A) 与 @entity(CXCL8)，定位 MHC-I 抗原呈递瓶颈。",
+                "figures": ["cg1_resistant_volcano", "cg4_perturbation_reversal_heatmap"],
+                "highlight_entities": ["HLA-A", "B2M", "DUSP6", "CD274"],
+            },
+            {
+                "step_id": "cg_step_2",
+                "title": "对撞实测热图证伪地塞米松伪命中",
+                "summary": "在 Perturbation Studio 与逆转热图对比发现地塞米松虽压低 @entity(IL6)，却进一步抑制 @entity(HLA-A) 与 @entity(STAT1)，证伪 @hypothesis(HYP-DEX-FALSE-SENSITIZER)。",
+                "figures": ["cg4_perturbation_reversal_heatmap", "cg2_cellgemma_comparecluster"],
+                "highlight_entities": ["HLA-A", "STAT1", "FKBP5"],
+                "focus_hypothesis": "HYP-DEX-FALSE-SENSITIZER",
+            },
+            {
+                "step_id": "cg_step_3",
+                "title": "四源实锤曲美替尼重开 MHC-I 免疫敏感性",
+                "summary": "曲美替尼与 CRISPR MAP2K1、clusterProfiler 双源 TF 裁决（@entity(IRF1)）及 GPSAdb 湿实验高度收敛，锁定 @hypothesis(HYP-TRAMETINIB-MEK-MHCI)。",
+                "figures": ["cg3_mechanism_cnetplot", "cg4_perturbation_reversal_heatmap"],
+                "highlight_entities": ["IRF1", "B2M", "TAP1", "DUSP6"],
+                "focus_hypothesis": "HYP-TRAMETINIB-MEK-MHCI",
+            },
+        ],
+    },
+    "selections": {
+        "fdr_gate": {
+            "trigger": "cutoff_gate",
+            "label": "显著性阈值标尺 (-log10 p.adj)",
+            "bind": {"figure": "cg1_resistant_volcano", "table": "raw", "field": "neg_log10_padj", "op": "gte"},
+            "init": 1.3,
+            "domain": [0.0, 11.5],
+            "step": 0.2,
+            "scope": "display_subset",
+        }
+    },
+    "views": [
+        {"zone": "in_coord", "figure": "cg1_resistant_volcano", "mark": "ThresholdRule", "from": "fdr_gate", "projection": "dim_unmatched"},
+        {"zone": "in_coord", "figure": "cg4_perturbation_reversal_heatmap", "mark": "MatrixCrosshair", "projection": "highlight"},
+        {"zone": "context_rail", "figure": "cg1_resistant_volcano", "slot_order": "contrast", "mark": "FunnelStepBar", "when": "always"},
+        {"zone": "context_rail", "figure": "cg1_resistant_volcano", "table": "raw", "fields": ["log2fc", "neg_log10_padj"], "slot_order": "contrast", "mark": "GroupContrastCard", "when": "has_selection"},
+        {"zone": "context_rail", "figure": "cg1_resistant_volcano", "slot_order": "epistemic", "mark": "EpistemicBalanceTree", "when": "always", "include_refuted": True},
+        {"zone": "context_rail", "slot_order": "discourse", "mark": "EntityMetroStrip", "when": "has_selection"},
+    ],
+}
+
+
 def main() -> int:
     jobs = [
         (
@@ -208,7 +268,7 @@ def main() -> int:
             "hcc-living-plate-spec",
             HCC_SPEC,
             [
-                ("c4_tcell_myeloid_vert.gloss", "CancerCell_Revision_HCC_Living_Unit.gloss.html", True, "manuscript-plate"),
+                ("c1_oncoprint_landscape.gloss", "CancerCell_Revision_HCC_Living_Unit.gloss.html", True, "manuscript-plate"),
                 ("c4_tcell_myeloid_vert.gloss", "c4_single_review.gloss.html", False, "workbench"),
             ],
         ),
@@ -229,6 +289,15 @@ def main() -> int:
             [
                 ("ibd4_cohort_multiomics_heatmap.gloss", "IBD_AntiTNF_MultiOmics_Living_Unit.gloss.html", True, "manuscript-plate"),
                 ("ibd4_cohort_multiomics_heatmap.gloss", "IBD_Heatmap_Single_Review.gloss.html", False, "workbench"),
+            ],
+        ),
+        (
+            "CELLGEMMA",
+            REPO_ROOT / "showcase" / "output_cellgemma",
+            "cellgemma-living-plate-spec",
+            CELLGEMMA_SPEC,
+            [
+                ("cg1_resistant_volcano.gloss", "cg1_resistant_volcano.gloss.html", True, "workbench"),
             ],
         ),
     ]

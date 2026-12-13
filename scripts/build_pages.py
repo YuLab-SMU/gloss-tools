@@ -13,6 +13,8 @@ Assembles a self-contained static site into `dist/pages` (or `--out <dir>`):
 from __future__ import annotations
 
 import argparse
+import base64
+import gzip
 import html as html_lib
 import json
 import re
@@ -255,75 +257,103 @@ DOC_CATALOG: list[dict[str, str]] = [
 
 DEMO_SPECS: list[dict[str, Any]] = [
     {
-        "id": "coffee-promo",
-        "bundle": "showcase/output/fig2_store_promo.gloss",
-        "project_dir": "showcase/output",
-        "preview_svg": "showcase/output/fig2_store_promo.gloss/scene/scene.svg",
-        "out_file": "demos/coffee-promo.gloss.html",
-        "badge_zh": "零门槛标杆 · 7 图联动",
-        "badge_en": "Zero-Jargon Hero · 7 Figures",
-        "title_zh": "56 家精品咖啡店半价促销悬案",
-        "title_en": "The 56-Coffee-Shop Promo Mystery",
-        "engines": ["ggplot2", "ComplexHeatmap", "patchwork", "Base R"],
-        "summary_zh": "10 秒读懂 gloss-tools 双闭环：点开 OOB X-Ray 揪出被 ylim 静默裁掉的 2 家冠军店，回炉证伪 Hub_B 配送仓谣言（REFUTES），跨图热图实锤等单超时与排班缺口（SUPPORTS），一键切换 Δ=0.000 pt 出版视图。",
-        "summary_en": "Understand both hero loops in 10 seconds: uncover 2 champion stores clipped by ylim via OOB X-Ray, refute the Hub_B delivery rumor against ground-truth tables, spotlight peak wait-time overload on the linked heatmap, and toggle Δ=0.000 pt publication views.",
+        "id": "ibd-multiomics",
+        "bundle": "showcase/output_ibd_story/ibd4_cohort_multiomics_heatmap.gloss",
+        "project_dir": "showcase/output_ibd_story",
+        "preview_svg": "showcase/output_ibd_story/ibd4_cohort_multiomics_heatmap.gloss/scene/scene.svg",
+        "out_file": "demos/ibd-multiomics.gloss.html",
+        "surface": "manuscript-plate",
+        "badge_zh": "多组学活图组版 · 7 图联动",
+        "badge_en": "Multi-Omics Living Plate · 7 Figures",
+        "title_zh": "溃疡性结肠炎抗 TNF 耐药多组学活图",
+        "title_en": "IBD Anti-TNF Resistance Multi-Omics Atlas",
+        "engines": ["ComplexHeatmap", "clusterProfiler", "ggtree", "survminer", "Plate Composer"],
+        "summary_zh": "一套覆盖 7 张异构 R 科研图的活体多组学案例：多轨临床热图、GSEA 紧连接前导基因曲线、28 株梭菌进化树、枢纽网络与 52 周生存曲线同屏联动；支持点击活体图注 @entity(UC_019) 跨图聚光、拖动阈值标尺、证伪冬季批次假说，并一键进入 v0.5 出版精修与多图拼版。",
+        "summary_en": "Seven heterogeneous R figures fused into one living multi-omics plate: multi-track clinical heatmap, GSEA leading-edge curve, 28-strain Clostridiales phylogeny, hub network, and 52-week survival. Click live legend pills, drag cutoff sliders, inspect refuted batch hypotheses, and open Publication Studio & Plate Composer.",
         "highlights_zh": [
-            "OOB X-Ray 透视 S25 / S26 截断冠军门店",
-            "四层账本回炉证伪 Hub_B 谣言并实锤排班缺口",
-            "nature-single / colorblind-safe 仿射残差 Δ=0.000 pt",
+            "开箱体验 2×2 交互组图版（组图版 / 叙事版 / 工作台 / 自由画布 / 关系图）",
+            "点选活体图注 @entity(UC_019) 瞬间跨 7 图穿透患者、基因与菌株",
+            "内含 v0.5 编辑排版工坊、多图拼版器与 36→46 例无损视图重放",
         ],
         "highlights_en": [
-            "OOB X-Ray reveals silently clipped champion stores S25 & S26",
-            "Reverified ledger refutes Hub_B rumor & supports wait-time overload",
-            "nature-single & colorblind-safe views locked at Δ=0.000 pt",
+            "Opens into a live 2×2 Manuscript Plate with all 5 v0.5 surfaces",
+            "Click @entity(UC_019) pills to spotlight patients, genes, and strains across 7 figures",
+            "Includes Publication Studio, Plate Composer, and zero-distortion 36→46 cohort replay",
         ],
     },
     {
-        "id": "natmed-myeloid",
-        "bundle": "showcase/output_natmed/nm2_comparecluster_gobp.gloss",
-        "project_dir": "showcase/output_natmed",
-        "preview_svg": "showcase/output_natmed/nm2_comparecluster_gobp.gloss/scene/scene.svg",
-        "out_file": "demos/natmed-myeloid.gloss.html",
-        "badge_zh": "高分生信标杆 · 5 图四重穿透",
-        "badge_en": "Bioinformatics Flagship · 5 Figures",
-        "title_zh": "Nature Medicine 2024 人脑边界与胶质瘤髓系谱系",
-        "title_en": "Nature Medicine 2024 CNS Border Myeloid Ontogeny",
-        "engines": ["ggtree", "clusterProfiler", "enrichplot", "GOSemSim", "ComplexHeatmap"],
-        "summary_zh": "跨 5 张异构 R 生信晶核的四重实体共振：击破胎脑与胶质瘤共享 GO:0001666 缺氧通路但基因重叠仅 5.9% 的同名假象，在进化支、富集点图、枢纽基因网络与空间蛋白热图间实时联动。",
-        "summary_en": "Cross-ontology resonance across 5 heterogeneous R bioinformatics crystals: break the GO:0001666 same-pathway illusion (5.9% gene Jaccard between fetal and GBM hypoxia) across phylogeny, enrichment dotplot, cnetplot, treeplot, and spatial heatmap.",
+        "id": "h5n1-phylogeny",
+        "bundle": "showcase/output_h5n1_story/h3_polar_multiring.gloss",
+        "project_dir": "showcase/output_h5n1_story",
+        "preview_svg": "showcase/output_h5n1_story/h3_polar_multiring.gloss/scene/scene.svg",
+        "out_file": "demos/h5n1-phylogeny.gloss.html",
+        "surface": "workbench",
+        "badge_zh": "进化树与多环注释 · 5 图联动",
+        "badge_en": "Polar Multi-Ring Phylogeny · 5 Figures",
+        "title_zh": "H5N1 跨物种进化树与奥司他韦耐药破案",
+        "title_en": "H5N1 Cross-Species Phylogeny & IC50 Atlas",
+        "engines": ["ggtree", "ggtreeExtra", "aplot", "ggplot2", "Publication Studio"],
+        "summary_zh": "围绕 24→28 株 H5N1 进化树构建的流行病学交互案例：在极坐标三环图与对齐 IC50 条形图间直接点击任意分支节点聚光哺乳动物跨宿主簇，拖动奥司他韦 IC50 阈值标尺，回炉证伪实验室批次假说（REFUTES），并体验 v0.5 矢量排版精修。",
+        "summary_en": "Interactive genomic epidemiology across 5 phylogenetic crystals: click internal clades on the polar multi-ring tree or aligned aplot IC50 bars to spotlight the mammalian spillover cluster, drag the live IC50 cutoff slider, refute lab batch artifacts, and refine typography in Publication Studio.",
         "highlights_zh": [
-            "进化支 ⇄ GO 通路 ⇄ 枢纽基因 ⇄ 空间蛋白四重共振",
-            "解包 GO:0001666 证实胎脑糖酵解 vs GBM 促血管轴分化",
-            "诚实标注未测模态 H3K18la（UNMEASURED）",
+            "极坐标三环进化树（宿主 × PB2-627 × IC50 × 测序深度）直点分支整支聚光",
+            "回炉证伪实验室批次伪影（REFUTES）并实锤 PB2-E627K 哺乳动物适应支",
+            "支持 v1→v2 新增 2025 毒株后的 MRCA 视图无损重放与出版精修",
         ],
         "highlights_en": [
-            "4-way live resonance: Clade ⇄ GO Term ⇄ Hub Gene ⇄ Spatial Matrix",
-            "Unpacks GO:0001666 to separate fetal glycolysis from GBM VEGFA/NRP1",
-            "Honest epistemic tracking of unmeasured H3K18la modality",
+            "Click any clade on the polar multi-ring phylogeny (Host × PB2-627 × IC50 × Depth)",
+            "Deterministically refutes lab batch artifact & supports PB2-E627K mammalian clade",
+            "Zero-distortion MRCA view replay onto 2025 surveillance expansion + Publication Studio",
         ],
     },
     {
         "id": "cellgemma-perturbation",
-        "bundle": "showcase/output_cellgemma/cg2_cellgemma_comparecluster.gloss",
+        "bundle": "showcase/output_cellgemma/cg1_resistant_volcano.gloss",
         "project_dir": "showcase/output_cellgemma",
-        "preview_svg": "showcase/output_cellgemma/cg2_cellgemma_comparecluster.gloss/scene/scene.svg",
+        "preview_svg": "showcase/output_cellgemma/cg1_resistant_volcano.gloss/scene/scene.svg",
         "out_file": "demos/cellgemma-perturbation.gloss.html",
-        "badge_zh": "开放世界发现 · 含 Agent 定制微件",
-        "badge_en": "Open-World AI Discovery · Custom Widget",
-        "title_zh": "CellGemma × clusterProfiler 耐药肿瘤虚拟药筛裁决",
-        "title_en": "CellGemma × clusterProfiler Virtual Perturbation Studio",
-        "engines": ["ggplot2", "clusterProfiler 4.21.6", "ComplexHeatmap", "window.gloss SDK"],
-        "summary_zh": "展示 Agent 按需生长的专属微件：围绕耐药甲状腺癌母核运行 CellGemma 虚拟药筛与双源 TF 机制裁决，证伪地塞米松伪命中（REFUTES），实锤曲美替尼重开 MHC-I 通路，并在侧栏挂载双向交互 Perturbation Studio 微件。",
-        "summary_en": "Showcases Agent-authored bespoke widgets: couples a resistant thyroid tumor volcano crystal with CellGemma in-silico perturbation and dual-source TF adjudication, refuting dexamethasone while confirming Trametinib MHC-I reactivation via an embedded Perturbation Studio lens.",
+        "surface": "workbench",
+        "badge_zh": "越界点透视 + Agent 定制微件 · 4 图",
+        "badge_en": "OOB X-Ray + AI Custom Widget · 4 Figures",
+        "title_zh": "CellGemma 耐药肿瘤虚拟药筛与越界点透视",
+        "title_en": "CellGemma Virtual Perturbation Studio & OOB X-Ray",
+        "engines": ["ggplot2", "clusterProfiler 4.21", "ComplexHeatmap", "window.gloss SDK"],
+        "summary_zh": "389 基因耐药甲状腺癌火山图 + 嵌入式 Agent 微件实战：点击底部「越界点」一键透视被 ylim(0,12) 静默裁切的 HLA-A 与 CXCL8，在内置 Perturbation Studio 微件中切换药物双向联动主图与逆转热图，自动证伪地塞米松伪命中并实锤曲美替尼重开 MHC-I 通路。",
+        "summary_en": "A 389-gene resistant thyroid carcinoma volcano paired with an embedded Agent-authored Perturbation Studio widget: click OOB X-Ray to reveal silently clipped HLA-A and CXCL8, switch virtual perturbations live via window.gloss SDK, refute the Dexamethasone trap, and confirm Trametinib MHC-I rescue.",
         "highlights_zh": [
-            "内嵌 Agent 生成的 Perturbation Studio 沙箱微件",
-            "地塞米松伪命中自动证伪 vs 曲美替尼 + CRISPR MAP2K1 实锤",
-            "基于 window.gloss SDK 双向驱动纯矢量主图",
+            "点击「越界点」OOB X-Ray 透视被 ylim 静默裁切的极值基因 HLA-A / CXCL8",
+            "内置 Agent 生成的 Perturbation Studio 沙箱微件与主图双向实时高亮",
+            "四源对撞证伪地塞米松伪命中（REFUTES）vs 实锤曲美替尼 + CRISPR MAP2K1",
         ],
         "highlights_en": [
-            "Embedded Agent-authored Perturbation Studio sandboxed widget",
-            "Refutes Dexamethasone trap vs confirms Trametinib + CRISPR MAP2K1",
-            "Bidirectional widget-to-vector control via window.gloss SDK",
+            "OOB X-Ray uncovers silently clipped extreme genes HLA-A & CXCL8 above ylim(0,12)",
+            "Embedded Agent-authored Perturbation Studio widget drives the SVG canvas bidirectionally",
+            "Refutes Dexamethasone trap vs confirms Trametinib + CRISPR MAP2K1 + wet-lab MEK KD",
+        ],
+    },
+    {
+        "id": "hcc-oncoprint",
+        "bundle": "showcase/output_hcc_story/c1_oncoprint_landscape.gloss",
+        "project_dir": "showcase/output_hcc_story",
+        "preview_svg": "showcase/output_hcc_story/c1_oncoprint_landscape.gloss/scene/scene.svg",
+        "out_file": "demos/hcc-oncoprint.gloss.html",
+        "surface": "manuscript-plate",
+        "badge_zh": "期刊修回全景 · OncoPrint + 弦图 · 8 图",
+        "badge_en": "Oncology Revision · OncoPrint + Chord · 8 Figures",
+        "title_zh": "肝癌抗 PD-1 免疫耐药修回多组学全景",
+        "title_en": "HCC Anti-PD-1 Resistance OncoPrint & CellChat Atlas",
+        "engines": ["ComplexHeatmap", "circlize", "ggbreak", "survminer", "Plate Composer"],
+        "summary_zh": "完整再现 Cancer Cell 十四天修回战：整合 48 例 OncoPrint 突变全景、单细胞 CellChat 环形通讯弦图、240 基因光栅热图、AFP 断轴散点与生存曲线；追踪高 TMB 耐药异常病例 HCC_P19，证伪 FFPE 批次降解并锁定 Macro_SPP1→CD8_Tex 免疫排斥轴。",
+        "summary_en": "A complete Cancer Cell revision workspace uniting a 48-patient OncoPrint, CellChat circular ligand-receptor chord diagram, 240-gene raster heatmap, broken-axis AFP scatter, and Kaplan-Meier survival. Traces high-TMB non-responder HCC_P19 to the Macro_SPP1→CD8_Tex exclusion axis.",
+        "highlights_zh": [
+            "OncoPrint 突变全景 + CellChat 环形弦图 + 堆叠热图 + 生存曲线 2×2 活体组图",
+            "断轴 ggbreak 审计精准捕获落入截断区间的患者 HCC_P37",
+            "完整保留 FFPE 批次证伪链与 n=48→56 扩展队列无损视图重放",
+        ],
+        "highlights_en": [
+            "2×2 living plate uniting OncoPrint, CellChat chord diagram, dual heatmap, and KM curve",
+            "Broken-axis ggbreak audit catches hidden patient HCC_P37 inside the cut gap",
+            "Preserves refuted FFPE batch hypothesis and zero-distortion n=48→56 cohort replay",
         ],
     },
 ]
@@ -713,11 +743,53 @@ def _sanitize_public_value(obj: Any, repo_root_str: str) -> Any:
     return obj
 
 
+def _read_project_version() -> str:
+    pyproj = REPO_ROOT / "pyproject.toml"
+    if pyproj.is_file():
+        m = re.search(r'^version\s*=\s*"([^"]+)"', pyproj.read_text(encoding="utf-8"), re.M)
+        if m:
+            return m.group(1).strip()
+    return "0.5.0"
+
+
+_PAYLOAD_SCRIPT_RE = re.compile(
+    r'<script\s+id="gloss-crystal-payload"\s+type="[^"]+">.*?</script>',
+    re.S,
+)
+_LAZY_CHUNK_RE = re.compile(
+    r'<script\s+type="application/x-gloss-gzip"\s+[^>]*>.*?</script>',
+    re.S,
+)
+
+
+def _rewrap_preserved_demo_html(src_html: Path, dst_html: Path, latest_tmpl: str) -> int:
+    """Upgrade a preserved `.gloss.html` demo to the latest Canvas template without touching its hashed payload."""
+    marker = '<script id="gloss-crystal-payload" type="application/gloss+json"></script>'
+    if marker not in latest_tmpl:
+        raise RuntimeError("Latest Canvas template missing #gloss-crystal-payload marker")
+    raw_old = src_html.read_text(encoding="utf-8")
+    m_payload = _PAYLOAD_SCRIPT_RE.search(raw_old)
+    if not m_payload:
+        dst_html.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_html, dst_html)
+        return dst_html.stat().st_size
+
+    injected_parts = [m_payload.group(0)]
+    for m_chunk in _LAZY_CHUNK_RE.finditer(raw_old):
+        injected_parts.append(m_chunk.group(0))
+    injected = "\n".join(injected_parts)
+    upgraded = latest_tmpl.replace(marker, injected, 1)
+    dst_html.parent.mkdir(parents=True, exist_ok=True)
+    dst_html.write_text(upgraded, encoding="utf-8")
+    return dst_html.stat().st_size
+
+
 def _export_public_demo(spec: dict[str, Any], out_dir: Path) -> dict[str, Any] | None:
-    """Freshly export a Living Research Unit `.gloss.html` using the latest Canvas template."""
+    """Freshly export a Living Research Unit `.gloss.html` using the latest full v0.5+ Canvas template."""
     from gloss_tools.audit import audit_bundle
     from gloss_tools.bundle import load_bundle
     from gloss_tools.living_unit import build_crystal_envelope, load_canvas_template
+    from gloss_tools.receipts import aggregate_checks, evaluate_views_check, make_check
 
     bundle_path = REPO_ROOT / spec["bundle"]
     project_dir = REPO_ROOT / spec["project_dir"]
@@ -725,10 +797,13 @@ def _export_public_demo(spec: dict[str, Any], out_dir: Path) -> dict[str, Any] |
         return None
 
     b = load_bundle(bundle_path)
+    lazy_chunks: list[dict[str, Any]] = []
     envelope = build_crystal_envelope(
         b,
         project_dir=project_dir,
         include_project_crystals=True,
+        surface=spec.get("surface"),
+        lazy_chunks_out=lazy_chunks,
     )
 
     repo_root_str = str(REPO_ROOT.resolve())
@@ -743,10 +818,41 @@ def _export_public_demo(spec: dict[str, Any], out_dir: Path) -> dict[str, Any] |
                     if subk in fc:
                         fc[subk] = _sanitize_public_value(fc[subk], repo_root_str)
 
-    safe_json = json.dumps(envelope, separators=(",", ":")).replace("</", "<\\/")
-    tmpl = load_canvas_template()
+    # Attach unified v0.5 delivery receipt so the Trust Modal and checks render cleanly
+    aud_sum = envelope.get("audit_summary") or {}
+    checks: dict[str, dict[str, Any]] = dict(aud_sum.get("checks") or {})
+    checks["view_fidelity"] = evaluate_views_check(envelope.get("views") or {})
+    checks["share_scope"] = make_check(
+        "PASS",
+        f"mode=archive, scope=multi_figure ({len(envelope.get('project_crystals') or {})} figure(s)).",
+        evidence=sorted((envelope.get("project_crystals") or {}).keys()),
+        required=True,
+        details={"share_mode": "archive", "derived_package": False},
+    )
+    overall_ok, gate_status = aggregate_checks(checks, required_keys=("bundle_integrity", "share_scope"))
+    envelope["audit_summary"]["checks"] = checks
+    envelope["audit_summary"]["gate_status"] = gate_status
+    envelope["audit_summary"]["ok"] = overall_ok
+    envelope["delivery_receipt"] = {
+        "ok": overall_ok,
+        "gate_status": gate_status,
+        "diagnostic_only": bool(not overall_ok),
+        "share_mode": "archive",
+        "derived_package": False,
+        "checks": checks,
+    }
+
+    raw_bytes = json.dumps(envelope, separators=(",", ":")).encode("utf-8")
+    gz_b64 = base64.b64encode(gzip.compress(raw_bytes, compresslevel=6)).decode("ascii")
+    tmpl = load_canvas_template(profile="full")
     marker = '<script id="gloss-crystal-payload" type="application/gloss+json"></script>'
-    injected = f'<script id="gloss-crystal-payload" type="application/gloss+json">{safe_json}</script>'
+    injected = f'<script id="gloss-crystal-payload" type="application/gloss+gzip-base64">{gz_b64}</script>'
+    if lazy_chunks:
+        chunk_tags = "\n".join(
+            f'<script type="application/x-gloss-gzip" data-crystal="{c["crystal"]}" data-file="{c["rel"]}">{c["gz_b64"]}</script>'
+            for c in lazy_chunks
+        )
+        injected = injected + "\n" + chunk_tags
     if marker not in tmpl:
         raise RuntimeError("Canvas template missing #gloss-crystal-payload marker")
 
@@ -771,10 +877,24 @@ def _export_public_demo(spec: dict[str, Any], out_dir: Path) -> dict[str, Any] |
     else:
         preview_rel = ""
 
+    # Count project-wide views, evidence, hypotheses, artifacts across all crystals in the deck
+    pcs = envelope.get("project_crystals") or {}
+    total_views = sum(len((fc.get("views") or {})) for fc in pcs.values()) or len(envelope.get("views") or {})
+    total_ev = sum(len(((fc.get("workspace") or {}).get("evidence") or [])) for fc in pcs.values()) or len((envelope.get("workspace") or {}).get("evidence") or [])
+    total_hyp = len({
+        h.get("hypothesis_id")
+        for fc in pcs.values()
+        for h in ((fc.get("workspace") or {}).get("hypotheses") or [])
+        if isinstance(h, dict) and h.get("hypothesis_id")
+    }) or len((envelope.get("workspace") or {}).get("hypotheses") or [])
+    total_art = len(((envelope.get("artifacts") or {}).get("items")) or []) + len(((envelope.get("project_artifacts") or {}).get("items")) or [])
+
     return {
         "id": spec["id"],
         "url": spec["out_file"],
         "preview_svg": preview_rel,
+        "surface": spec.get("surface") or "workbench",
+        "canvas_version": _read_project_version(),
         "badge_zh": spec["badge_zh"],
         "badge_en": spec["badge_en"],
         "title_zh": spec["title_zh"],
@@ -785,11 +905,11 @@ def _export_public_demo(spec: dict[str, Any], out_dir: Path) -> dict[str, Any] |
         "highlights_zh": spec["highlights_zh"],
         "highlights_en": spec["highlights_en"],
         "stats": {
-            "figures": len(envelope.get("project_crystals") or {}),
-            "views": len(envelope.get("views") or {}),
-            "evidence": len((envelope.get("workspace") or {}).get("evidence") or []),
-            "hypotheses": len((envelope.get("workspace") or {}).get("hypotheses") or []),
-            "artifacts": len(((envelope.get("artifacts") or {}).get("items")) or []),
+            "figures": len(pcs) or 1,
+            "views": total_views,
+            "evidence": total_ev,
+            "hypotheses": total_hyp,
+            "artifacts": total_art,
             "bytes": out_html.stat().st_size,
             "sha256_verified": True,
         },
@@ -842,7 +962,7 @@ def _collect_ecosystem_data() -> dict[str, Any]:
     canvas_bytes = (CANVAS_DIR / "index.html").stat().st_size if (CANVAS_DIR / "index.html").is_file() else 0
     return {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "version": "0.2.0",
+        "version": _read_project_version(),
         "schema_version": "1.3.0",
         "python_requires": ">=3.11",
         "external_python_deps": 0,
@@ -964,15 +1084,34 @@ def build_pages(
             if meta is not None:
                 demos_meta.append(meta)
     elif preserve_demos_from and preserve_demos_from.is_dir():
+        from gloss_tools.living_unit import load_canvas_template
+
         prev_demos = preserve_demos_from / "demos"
         prev_previews = preserve_demos_from / "assets" / "previews"
         prev_meta = preserve_demos_from / "data" / "demos.json"
+        latest_tmpl = load_canvas_template(profile="full")
+        upgraded_sizes: dict[str, int] = {}
         if prev_demos.is_dir():
-            shutil.copytree(prev_demos, out_dir / "demos", dirs_exist_ok=True)
+            for demo_file in sorted(prev_demos.glob("*.gloss.html")):
+                dst_demo = out_dir / "demos" / demo_file.name
+                upgraded_sizes[f"demos/{demo_file.name}"] = _rewrap_preserved_demo_html(
+                    demo_file, dst_demo, latest_tmpl
+                )
         if prev_previews.is_dir():
             shutil.copytree(prev_previews, out_dir / "assets" / "previews", dirs_exist_ok=True)
         if prev_meta.is_file():
             demos_meta = json.loads(prev_meta.read_text(encoding="utf-8")).get("demos") or []
+            spec_by_id = {s["id"]: s for s in DEMO_SPECS}
+            cur_ver = _read_project_version()
+            for dm in demos_meta:
+                dm["canvas_version"] = cur_ver
+                sp = spec_by_id.get(dm.get("id", ""))
+                if sp:
+                    for k in ("badge_zh", "badge_en", "title_zh", "title_en", "engines", "summary_zh", "summary_en", "highlights_zh", "highlights_en", "surface"):
+                        if k in sp:
+                            dm[k] = sp[k]
+                if isinstance(dm.get("stats"), dict) and dm.get("url") in upgraded_sizes:
+                    dm["stats"]["bytes"] = upgraded_sizes[dm["url"]]
 
     # Always emit demo metadata so cards render cleanly even without local showcase exports
     if not demos_meta:

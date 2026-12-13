@@ -98,6 +98,38 @@ volc_df$program <- ifelse(
   )
 )
 
+# Realistic background transcriptome cloud (~300 valid human symbols from org.Hs.eg.db)
+# so the volcano plot reflects an authentic RNA-seq distribution while preserving all 49
+# signature genes, 3 unmapped bitr() aliases, and 2 OOB clipped extremes (HLA-A, CXCL8)!
+set.seed(202604)
+all_hs_syms <- AnnotationDbi::keys(org.Hs.eg.db, keytype = "SYMBOL")
+valid_pool <- all_hs_syms[grepl("^[A-Z][A-Z0-9]{2,8}$", all_hs_syms)]
+valid_pool <- setdiff(valid_pool, c(volc_df$gene, "LOC105371234", "C19orf80", "H3F3A_PSEUDO"))
+n_bg <- 340L
+bg_syms <- sample(valid_pool, n_bg)
+bg_lfc <- stats::rnorm(n_bg, mean = 0, sd = 0.68)
+bg_lfc <- pmax(-2.1, pmin(2.1, bg_lfc))
+# Natural smooth volcano density: modest -log10(p) near 0 with smooth parabolic wings (zero flat cutoffs!)
+bg_y <- stats::rgamma(n_bg, shape = 1.35, rate = 1.25) + 0.52 * (abs(bg_lfc)^1.55) * stats::runif(n_bg, 0.35, 1.15)
+bg_program <- ifelse(
+  bg_lfc <= -1.0 & bg_y >= 1.3,
+  "Suppressed MHC-I / IFN Axis",
+  ifelse(
+    bg_lfc >= 1.0 & bg_y >= 1.3,
+    "Hyperactive MAPK / Evasion",
+    "Baseline / Steroid Background"
+  )
+)
+bg_df <- data.frame(
+  gene = bg_syms,
+  log2fc = round(bg_lfc, 3),
+  neg_log10_padj = round(pmin(bg_y, 5.2), 3),
+  module = rep("Transcriptome_Background", n_bg),
+  program = bg_program,
+  stringsAsFactors = FALSE
+)
+volc_plot_df <- rbind(bg_df, volc_df)
+
 # Realistic pre-plot upstream table including 3 obsolete/non-coding aliases that fail bitr()
 unmapped_aliases <- data.frame(
   gene = c("LOC105371234", "C19orf80", "H3F3A_PSEUDO"),
@@ -107,57 +139,92 @@ unmapped_aliases <- data.frame(
   program = c("Dropped_Unmapped_ID", "Dropped_Unmapped_ID", "Dropped_Unmapped_ID"),
   stringsAsFactors = FALSE
 )
-upstream_volc_df <- rbind(volc_df, unmapped_aliases)
+upstream_volc_df <- rbind(volc_plot_df, unmapped_aliases)
+volc_plot_df$program <- factor(
+  volc_plot_df$program,
+  levels = c(
+    "Suppressed MHC-I / IFN Axis",
+    "Hyperactive MAPK / Evasion",
+    "Baseline / Steroid Background"
+  )
+)
 
-# Verify real bitr mapping funnel on the 3 aliases + 49 valid symbols
+# Verify real bitr mapping funnel on the 3 aliases + valid symbols
 all_map <- suppressWarnings(suppressMessages(
   bitr(upstream_volc_df$gene, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
 ))
 dropped_symbols <- setdiff(upstream_volc_df$gene, all_map$SYMBOL)
 
 volc_cols <- c(
-  "Suppressed MHC-I / IFN Axis" = "#0284c7",
-  "Hyperactive MAPK / Evasion"  = "#dc2626",
-  "Baseline / Steroid Background" = "#94a3b8"
+  "Suppressed MHC-I / IFN Axis"   = "#0284C7",
+  "Hyperactive MAPK / Evasion"    = "#E11D48",
+  "Baseline / Steroid Background" = "#94A3B8"
 )
 
-label_genes <- c("B2M", "TAP1", "STAT1", "IRF1", "NLRC5", "CXCL10", "DUSP6", "ETV4", "VEGFA", "CD274", "IL6", "FKBP5")
-volc_labels <- volc_df[volc_df$gene %in% label_genes & volc_df$neg_log10_padj <= 12, , drop = FALSE]
+label_genes <- c("B2M", "TAP1", "STAT1", "IRF1", "NLRC5", "CXCL10", "DUSP6", "ETV4", "VEGFA", "CD274", "IL6", "MMP9", "FKBP5")
+volc_labels <- volc_plot_df[volc_plot_df$gene %in% label_genes & volc_plot_df$neg_log10_padj <= 12, , drop = FALSE]
+volc_plot_df$pt_tier <- ifelse(
+  volc_plot_df$module == "Transcriptome_Background",
+  ifelse(volc_plot_df$program == "Baseline / Steroid Background", "bg", "shoulder"),
+  "core"
+)
 
 set.seed(42)
-p_volc <- ggplot(volc_df, aes(x = log2fc, y = neg_log10_padj, color = program)) +
-  geom_vline(xintercept = c(-1, 1), linetype = "dashed", color = "#cbd5e1", linewidth = 0.45) +
-  geom_hline(yintercept = 1.3, linetype = "dashed", color = "#cbd5e1", linewidth = 0.45) +
-  geom_point(size = 2.8, alpha = 0.92) +
+p_volc <- ggplot(volc_plot_df, aes(x = log2fc, y = neg_log10_padj, color = program)) +
+  annotate("rect", xmin = -Inf, xmax = -1, ymin = 1.3, ymax = Inf, fill = "#EFF6FF", alpha = 0.65) +
+  annotate("rect", xmin = 1, xmax = Inf, ymin = 1.3, ymax = Inf, fill = "#FFF1F2", alpha = 0.65) +
+  geom_vline(xintercept = c(-1, 1), linetype = "dashed", color = "#94A3B8", linewidth = 0.45) +
+  geom_hline(yintercept = 1.3, linetype = "dashed", color = "#94A3B8", linewidth = 0.45) +
+  geom_point(aes(size = pt_tier, alpha = pt_tier)) +
+  scale_size_manual(
+    values = c("core" = 3.0, "shoulder" = 2.0, "bg" = 1.65),
+    guide = "none"
+  ) +
+  scale_alpha_manual(
+    values = c("core" = 0.94, "shoulder" = 0.62, "bg" = 0.38),
+    guide = "none"
+  ) +
   ggrepel::geom_text_repel(
     data = volc_labels,
     aes(label = gene),
-    size = 2.9,
+    size = 2.95,
     fontface = "bold",
-    max.overlaps = 20,
-    box.padding = 0.35,
+    max.overlaps = 40,
+    box.padding = 0.62,
+    point.padding = 0.42,
+    min.segment.length = 0,
+    segment.color = "#64748B",
+    segment.size = 0.32,
+    force = 6.0,
+    force_pull = 0.4,
     show.legend = FALSE
   ) +
-  scale_color_manual(values = volc_cols, name = "Tumor Program") +
+  scale_color_manual(values = volc_cols, name = NULL) +
+  scale_x_continuous(limits = c(-3.4, 3.5), breaks = seq(-3, 3, 1)) +
   ylim(0, 12) +
   labs(
-    title = "Immunotherapy-Resistant Thyroid Tumor Transcriptome (Parent Crystal)",
-    subtitle = "Blue pole: suppressed MHC-I/IFN antigen presentation · Red pole: hyperactive MAPK/PD-L1 evasion (2 extreme genes clipped >12)",
+    title = "Immunotherapy-Resistant Thyroid Tumor Transcriptome (n = 389 Genes)",
+    subtitle = "Suppressed MHC-I/IFN axis (blue) vs. hyperactive MAPK/PD-L1 evasion (crimson) · 2 extremes clipped >12 (inspect via OOB X-Ray)",
     x = "log2 Fold Change (Resistant vs. Immune-Sensitive)",
     y = "-log10(adjusted p-value)"
   ) +
-  theme_minimal(base_size = 10) +
+  theme_minimal(base_size = 10.5) +
   theme(
-    plot.title = element_text(face = "bold", size = 10.8),
-    plot.subtitle = element_text(size = 8.1, color = "#475569"),
-    legend.position = "right"
+    plot.title = element_text(face = "bold", size = 11.5, color = "#0F172A"),
+    plot.subtitle = element_text(size = 8.4, color = "#475569", margin = margin(b = 8)),
+    panel.grid.minor = element_blank(),
+    panel.grid.major = element_line(color = "#E2E8F0", linewidth = 0.35),
+    axis.line = element_line(color = "#CBD5E1", linewidth = 0.5),
+    legend.position = "bottom",
+    legend.text = element_text(size = 9.0),
+    plot.margin = margin(10, 14, 8, 10)
   )
 
 cap1 <- gloss(
   p_volc,
   sources = r1_file,
-  width = 8.4,
-  height = 5.3,
+  width = 8.8,
+  height = 5.8,
   entities = c(gene_symbol = "gene", program = "program"),
   upstream = upstream_volc_df
 )
@@ -374,7 +441,7 @@ meta_summary <- list(
   clusterProfiler_version = as.character(packageVersion("clusterProfiler")),
   gloss_version = as.character(packageVersion("gloss")),
   volcano_upstream_n = nrow(upstream_volc_df),
-  volcano_plotted_n = nrow(volc_df),
+  volcano_plotted_n = nrow(volc_plot_df),
   bitr_dropped_symbols = as.list(dropped_symbols),
   comparecluster_raw_n = nrow(ck_raw_df),
   comparecluster_simplified_n = nrow(ck_simp_df),

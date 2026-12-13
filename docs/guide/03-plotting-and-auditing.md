@@ -68,7 +68,7 @@
 
 ![实机演示：开启底部「越界点」透视隐藏样本，点开顶栏核验胶囊查看完整漏斗与边界说明](assets/01-silent-drop-xray.gif)
 
-> **想亲手点一下试试？** 去门户的 **[在线交互示例 → 咖啡店促销分析](https://yulab-smu.top/gloss-tools/examples.html#coffee-promo)**，15 秒亲手体验如何用「越界点」透视揪出散点图里凭空消失的 2 家门店。
+> **想亲手点一下试试？** 去门户的 **[在线交互示例 → CellGemma 耐药肿瘤虚拟药筛与越界点透视](https://yulab-smu.top/gloss-tools/examples.html#cellgemma-perturbation)**，15 秒亲手体验如何用「越界点」透视揪出火山图里被 `ylim(0,12)` 静默裁切的极值基因 `HLA-A` 与 `CXCL8`。
 
 ---
 

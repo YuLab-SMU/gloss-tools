@@ -64,7 +64,7 @@
 
 ![实机演示：在工作台、组图版与跨图关系图之间切换，并在窄屏/分栏下自动收敛为极简视图容器](assets/04-adaptive-viewport-views.gif)
 
-> **真实案例延伸阅读**：想看这套“圈选离群毒株 → 跨源排查冷链记录 → 证伪误判分支”的完整实战过程，可以阅读 **[故事一：林澈的 H5N1 进化树破案实录](../stories/01-lin-che-h5n1-phylogeny.md)**，或在门户打开 **[髓系细胞与缺氧通路在线示例](https://yulab-smu.top/gloss-tools/examples.html#natmed-myeloid)** 亲手体验跨图联动。
+> **真实案例延伸阅读**：想看这套“圈选离群毒株 → 跨源排查冷链记录 → 证伪误判分支”的完整实战过程，可以阅读 **[故事一：林澈的 H5N1 进化树破案实录](../stories/01-lin-che-h5n1-phylogeny.md)**，并直接在门户打开 **[H5N1 跨物种进化树与奥司他韦耐药在线示例](https://yulab-smu.top/gloss-tools/examples.html#h5n1-phylogeny)** 亲手体验分支聚光与跨图联动。
 
 ---
 

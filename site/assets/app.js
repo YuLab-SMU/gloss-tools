@@ -4,7 +4,7 @@
   var state = {
     lang: document.documentElement.getAttribute("data-lang") || "zh",
     spaceTab: "crystal",
-    demoId: "coffee-promo",
+    demoId: "ibd-multiomics",
     embedActive: false,
     promptMode: document.documentElement.lang === "en" ? "en-remote" : "zh-remote",
     clientTab: "claude-code",
@@ -197,6 +197,7 @@
       var st = cur.stats || {};
       barMeta.innerHTML =
         '<span class="pill accent">' + esc(cur.id + ".gloss.html") + '</span>' +
+        (cur.canvas_version ? '<span class="pill violet">v' + esc(cur.canvas_version) + ' Canvas</span>' : '') +
         (st.sha256_verified ? '<span class="pill green">SHA-256 PASS</span>' : '') +
         (st.figures ? '<span class="pill">' + st.figures + ' ' + esc(t("张联动图", "figures")) + '</span>' : '') +
         (st.bytes ? '<span class="pill">' + esc(fmtSize(st.bytes)) + '</span>' : '');
@@ -216,9 +217,10 @@
     var svgFrame = document.getElementById("demo-svg-frame");
     if (svgFrame) {
       var preview = cur.preview_svg || {
-        "coffee-promo": "assets/coffee.svg",
-        "natmed-myeloid": "assets/myeloid.svg",
-        "cellgemma-perturbation": "assets/perturbation.svg"
+        "ibd-multiomics": "assets/perturbation.svg",
+        "h5n1-phylogeny": "assets/myeloid.svg",
+        "cellgemma-perturbation": "assets/coffee.svg",
+        "hcc-oncoprint": "assets/perturbation.svg"
       }[cur.id];
       svgFrame.innerHTML = preview
         ? '<img src="./' + esc(preview) + '" alt="' + esc(t(cur.title_zh, cur.title_en)) + '">'
@@ -612,8 +614,14 @@
     }
   }
 
+  var DEMO_ALIASES = {
+    "coffee-promo": "cellgemma-perturbation",
+    "natmed-myeloid": "ibd-multiomics"
+  };
+
   function selectDemo() {
-    var id = window.location.hash.slice(1);
+    var rawId = window.location.hash.slice(1);
+    var id = DEMO_ALIASES[rawId] || rawId;
     var current = state.demos.find(function (d) { return d.id === id; }) || state.demos[0];
     if (current.id !== state.demoId) closeDemoEmbed();
     state.demoId = current.id;

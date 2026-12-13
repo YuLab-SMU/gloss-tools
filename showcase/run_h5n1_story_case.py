@@ -172,11 +172,11 @@ writeLines(c(
   "p2_composite <- p_ic50 %>% aplot::insert_left(p_tr_base, width = 1.35) %>% aplot::insert_right(p_mut, width = 0.55)"
 ), f2_src)
 
-p_tr_base <- ggtree(tr_v1, size = 0.6, color = "#334155") %<+% meta_v1 +
-  geom_tippoint(aes(color = host), size = 2.5) +
-  geom_tiplab(size = 2.7, offset = 0.0006, align = TRUE, linesize = 0.25) +
+p_tr_base <- ggtree(tr_v1, size = 0.65, color = "#334155") %<+% meta_v1 +
+  geom_tippoint(aes(color = host), size = 2.6) +
+  geom_tiplab(size = 2.65, offset = 0.0006, align = TRUE, linesize = 0.25) +
   scale_color_manual(values = host_cols, name = "Host") +
-  xlim(0, 0.035) +
+  xlim(0, 0.041) +
   labs(title = "Aligned H5N1 Phylogeny & Oseltamivir IC50") +
   theme(plot.title = element_text(size = 10.5, face = "bold"))
 
@@ -209,8 +209,8 @@ p_mut <- ggplot(mut_long, aes(x = site, y = label, fill = state)) +
     plot.title = element_text(size = 9.5, face = "bold", hjust = 0.5)
   )
 
-p2_comp <- p_ic50 %>% aplot::insert_left(p_tr_base, width = 1.65) %>% aplot::insert_right(p_mut, width = 0.48)
-cap2 <- gloss(p2_comp, sources = f2_src, width = 9.2, height = 5.8)
+p2_comp <- p_ic50 %>% aplot::insert_left(p_tr_base, width = 1.82) %>% aplot::insert_right(p_mut, width = 0.50)
+cap2 <- gloss(p2_comp, sources = f2_src, width = 9.8, height = 5.8)
 gl_asset_bundle(cap2, path = file.path(out_dir, "h2_tree_ic50_aplot.gloss"))
 
 # --- Figure 3: Polar Multi-Ring Tree (ggtreeExtra + ggnewscale + constant #3B82F6 depth bars) ---
@@ -225,40 +225,45 @@ build_polar_ring <- function(tr_obj, df_meta, title_txt) {
   df_ic50 <- data.frame(strain_id = df_meta$label, ring_ic50  = df_meta$oseltamivir_ic50_nM, stringsAsFactors = FALSE)
   df_dep  <- data.frame(strain_id = df_meta$label, ring_depth = df_meta$seq_depth_x, stringsAsFactors = FALSE)
 
-  p <- ggtree(tr_obj, layout = "fan", open.angle = 24, size = 0.55, color = "#334155") %<+% df_meta +
-    geom_tippoint(aes(color = host), size = 2.4) +
-    geom_tiplab(size = 2.45, offset = 0.0022) +
+  p <- ggtree(tr_obj, layout = "fan", open.angle = 22, size = 0.6, color = "#334155") %<+% df_meta +
+    geom_tippoint(aes(color = host), size = 2.5) +
+    geom_tiplab(size = 2.2, offset = 0.0010, align = TRUE, linesize = 0.18, linetype = "dotted") +
     scale_color_manual(values = host_cols, name = "Host") +
     geom_fruit(
       data = df_pb2, geom = geom_tile,
       mapping = aes(y = strain_id, x = 1, fill = ring_pb2),
-      offset = 0.42, pwidth = 0.08, width = 0.0024, color = "white"
+      offset = 1.12, pwidth = 0.11, width = 0.0028, color = "white", linewidth = 0.35
     ) +
     scale_fill_manual(values = c("E (Avian)" = "#CBD5E1", "K (Mammal)" = "#EF4444"), name = "PB2-627") +
     ggnewscale::new_scale_fill() +
     geom_fruit(
       data = df_ic50, geom = geom_tile,
       mapping = aes(y = strain_id, x = 1, fill = ring_ic50),
-      offset = 0.10, pwidth = 0.08, width = 0.0024, color = "white"
+      offset = 0.08, pwidth = 0.10, width = 0.0028, color = "white", linewidth = 0.35
     ) +
     scale_fill_viridis_c(option = "D", name = "IC50 (nM)") +
     geom_fruit(
       data = df_dep, geom = geom_col,
       mapping = aes(y = strain_id, x = ring_depth),
-      fill = "#3B82F6", offset = 0.07, pwidth = 0.16, orientation = "y"
+      fill = "#3B82F6", offset = 0.08, pwidth = 0.18, orientation = "y"
     ) +
-    labs(title = title_txt) +
+    labs(
+      title = title_txt,
+      subtitle = "Inner ring: PB2-627 E/K · Middle ring: Oseltamivir IC50 (nM) · Outer bars: Sequencing depth (x)"
+    ) +
     theme(
-      plot.title = element_text(size = 11, face = "bold", hjust = 0.5),
+      plot.title = element_text(size = 11.5, face = "bold", hjust = 0.5),
+      plot.subtitle = element_text(size = 8.4, color = "#475569", hjust = 0.5),
+      plot.margin = margin(8, 12, 8, 8),
       legend.position = "right",
       legend.box = "vertical",
-      legend.key.size = unit(0.38, "cm")
+      legend.key.size = unit(0.40, "cm")
     )
   p
 }
 
 p3 <- build_polar_ring(tr_v1, meta_v1, "H5N1 Multi-Ring Host, PB2-627 & IC50 Atlas (v1 · n = 24)")
-cap3 <- gloss(p3, sources = f3_src, width = 8.8, height = 6.2)
+cap3 <- gloss(p3, sources = f3_src, width = 9.4, height = 6.8)
 gl_asset_bundle(cap3, path = file.path(out_dir, "h3_polar_multiring.gloss"))
 
 # --- Figure 4: viewClade() Zoomed Mammal Clade (triggers genuine viewport clip disclosure!) ---
@@ -322,7 +327,7 @@ new_2025 <- data.frame(
 meta_v2 <- rbind(meta_v1, new_2025)
 
 p5 <- build_polar_ring(tr_v2, meta_v2, "H5N1 Multi-Ring Host, PB2-627 & IC50 Atlas (v2 · n = 28, +2025 CA)")
-cap5 <- gloss(p5, sources = f3_src, width = 8.8, height = 6.2, parent = cap3)
+cap5 <- gloss(p5, sources = f3_src, width = 9.4, height = 6.8, parent = cap3)
 gl_asset_bundle(cap5, path = file.path(out_dir, "h5_polar_multiring_v2.gloss"))
 
 cat("Built 5 H5N1 crystals cleanly!\n")

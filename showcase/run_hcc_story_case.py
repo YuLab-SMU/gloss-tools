@@ -140,22 +140,26 @@ alter_fun <- list(
   Splice     = function(x, y, w, h) grid.rect(x, y, w * 0.55, h - unit(1.2, "pt"), gp = gpar(fill = mut_cols["Splice"], col = NA))
 )
 ha_onco <- HeatmapAnnotation(
-  TMB = anno_barplot(clin_df$tmb_mut_mb, gp = gpar(fill = "#334155", col = NA), height = unit(1.1, "cm")),
+  TMB = anno_barplot(clin_df$tmb_mut_mb, gp = gpar(fill = "#334155", col = NA), height = unit(1.15, "cm")),
   Response = clin_df$response,
-  col = list(Response = c("Responder" = "#2563EB", "NonResponder" = "#EA580C"))
+  col = list(Response = c("Responder" = "#2563EB", "NonResponder" = "#EA580C")),
+  annotation_name_side = "left",
+  annotation_name_gp = gpar(fontsize = 8.5, fontface = "bold")
 )
 ht_onco <- oncoPrint(
   onco_mat,
   alter_fun = alter_fun,
   col = mut_cols,
   top_annotation = ha_onco,
-  column_title = "HCC Anti-PD-1 Cohort Genomic Landscape (n = 48 · High-TMB Outlier HCC_P19)",
+  column_title = "HCC Anti-PD-1 Genomic Landscape (n = 48 · Outlier HCC_P19)",
+  column_title_gp = gpar(fontsize = 11.5, fontface = "bold"),
   show_column_names = TRUE,
-  column_names_gp = gpar(fontsize = 6.5),
+  column_names_gp = gpar(fontsize = 6.4),
   row_names_gp = gpar(fontsize = 9, fontface = "italic"),
-   alter_fun_is_vectorized = FALSE
+  pct_gp = gpar(fontsize = 8.5),
+  alter_fun_is_vectorized = FALSE
 )
-cap_c1 <- gloss(ht_onco, sources = c1_src, width = 9.6, height = 5.4)
+cap_c1 <- gloss(ht_onco, sources = c1_src, width = 10.4, height = 5.6)
 gl_asset_bundle(cap_c1, path = file.path(out_dir, "c1_oncoprint_landscape.gloss"))
 
 # --- Crystal 2: 240-Gene Rasterized ComplexHeatmap (use_raster = TRUE) ---
@@ -270,7 +274,7 @@ ha_clin <- HeatmapAnnotation(
   )
 )
 col_fn <- colorRamp2(c(-2.5, 0, 2.5), c("#1D4ED8", "#FFFFFF", "#B91C1C"))
-ht_tc <- Heatmap(mat_tc, name = "T_cell_Z", col = col_fn, top_annotation = ha_clin, row_title = "CD8 Effector Module", show_column_names = FALSE, row_names_gp = gpar(fontsize = 8.5, fontface = "italic"), column_title = "Stacked T-Cell vs Macro_SPP1 Polarity Modules (T_cell %v% Myeloid)")
+ht_tc <- Heatmap(mat_tc, name = "T_cell_Z", col = col_fn, top_annotation = ha_clin, row_title = "CD8 Effector Module", show_column_names = FALSE, row_names_gp = gpar(fontsize = 8.5, fontface = "italic"), column_title = "Stacked T-Cell vs Macro-SPP1 Polarity Modules (T-cell %v% Myeloid)")
 ht_my <- Heatmap(mat_my, name = "Myeloid_Z", col = col_fn, row_title = "Macro_SPP1 Module", show_column_names = TRUE, column_names_gp = gpar(fontsize = 6.5), row_names_gp = gpar(fontsize = 8.5, fontface = "italic"))
 cap_c4 <- gloss(ht_tc %v% ht_my, sources = c4_src, width = 9.4, height = 5.8)
 gl_asset_bundle(cap_c4, path = file.path(out_dir, "c4_tcell_myeloid_vert.gloss"))
@@ -310,11 +314,11 @@ comm_mat <- matrix(
 cell_cols <- c("Macro_SPP1" = "#DC2626", "CD8_Tex" = "#7C3AED", "CAF_FAP" = "#D97706", "Endo_PLVAP" = "#059669", "CD8_CXCL13" = "#2563EB")
 cap_c5 <- gloss({
   circlize::circos.clear()
-  par(mar = c(1.2, 1.2, 2.4, 1.2))
-  circlize::chordDiagram(comm_mat, grid.col = cell_cols, transparency = 0.25, directional = 1)
-  title("scRNA-seq CellChat Communication: Macro_SPP1 -> CD8_Tex Exclusion Axis")
+  par(mar = c(0.8, 0.8, 2.4, 0.8))
+  circlize::chordDiagram(comm_mat, grid.col = cell_cols, transparency = 0.24, directional = 1)
+  title("CellChat Signaling: Macro-SPP1 -> CD8-Tex Exclusion Axis", cex.main = 1.08)
   circlize::circos.clear()
-}, sources = c5_src, width = 7.2, height = 5.8)
+}, sources = c5_src, width = 7.6, height = 6.2)
 gl_asset_bundle(cap_c5, path = file.path(out_dir, "c5_cellchat_chord.gloss"))
 
 # --- Crystal 6: survminer::ggsurvplot KM Curve (cohort_n = 48 vs timepoint rows, protects '+' censored marks) ---
@@ -340,11 +344,17 @@ km_obj <- survminer::ggsurvplot(
   pval = TRUE,
   risk.table = FALSE,
   palette = c("#EA580C", "#2563EB"),
-  title = "HCC Anti-PD-1 Overall Survival (n = 48 Cohort · '+' Censored Marks Locked)",
+  title = "HCC Anti-PD-1 Overall Survival (n = 48)",
   xlab = "Months from First Anti-PD-1 Infusion",
   ylab = "Overall Survival Probability"
 )
-cap_c6 <- gloss(km_obj$plot, sources = c6_src, width = 7.8, height = 5.2)
+km_plot <- km_obj$plot +
+  labs(subtitle = "Censored '+' marks locked · Anti-PD-1 responder vs non-responder") +
+  theme(
+    plot.title = element_text(size = 11.5, face = "bold"),
+    plot.subtitle = element_text(size = 8.8, color = "#475569")
+  )
+cap_c6 <- gloss(km_plot, sources = c6_src, width = 8.0, height = 5.3)
 gl_asset_bundle(cap_c6, path = file.path(out_dir, "c6_km_survival.gloss"))
 
 # --- Crystal 7: Day 12 Validation Expansion v2 (+8 new patients -> n = 56) ---

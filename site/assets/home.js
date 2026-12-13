@@ -2,12 +2,22 @@
   "use strict";
 
   // The published site includes standalone demos. Preview builds can still open the guide.
+  for (const img of document.querySelectorAll(".example img[data-fallback]")) {
+    img.addEventListener("error", () => {
+      if (img.dataset.fallback && img.src !== img.dataset.fallback) {
+        img.src = img.dataset.fallback;
+      }
+    }, { once: true });
+  }
   fetch("./data/demos.json")
     .then(response => response.json())
     .then(({ demos }) => {
       for (const link of document.querySelectorAll(".example")) {
-        const demo = demos.find(item => item.id === link.hash.slice(1));
+        const id = link.hash.slice(1);
+        const demo = demos.find(item => item.id === id);
         if (demo && demo.url) link.href = "./" + demo.url;
+        const img = link.querySelector("img");
+        if (demo && demo.preview_svg && img) img.src = "./" + demo.preview_svg;
       }
     })
     .catch(() => { /* Keep the static guide links. */ });

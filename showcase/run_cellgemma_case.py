@@ -328,82 +328,95 @@ def run_case(mode: str = "replay_snapshot", studio_csv: str | None = None, reuse
         assert ev_cg["ok"], ev_cg
         in_silico_ev_ids[pt["perturbation_id"]] = ev_cg["evidence"]["evidence_id"]
 
-    # 6. Mandatory Deterministic Data Reverification against `cg4_perturbation_reversal_heatmap.gloss`!
-    # Hypothesis 1 (REFUTES): Dexamethasone false-positive sensitizer trap
-    h_dex = upsert_hypothesis(
-        cg2,
-        hypothesis_id="HYP-DEX-FALSE-SENSITIZER",
-        focus_id="FOC-MHCI-RESCUE",
-        statement="假说1（虚拟筛选伪命中陷阱）：地塞米松压低了 IL6/CXCL8/MMP9 炎症信号，因此也能逆转耐药肿瘤的 MHC-I 抗原呈递抑制",
-        supporting_evidence_ids=[in_silico_ev_ids["Dexamethasone_1uM"]],
-        check_spec={
-            "check_id": "CHK-DEX-HLAA",
-            "target_bundle": str(cg4),
-            "feature_row": "HLA-A",
-            "focus_entities": ["Dexamethasone_1uM_CG"],
-            "reference_entities": ["Trametinib_1uM_CG", "CRISPR_MAP2K1_CG", "GPSAdb_MEK_KD_WetLab"],
-            "expect_direction": "higher",
-            "min_abs_z": 1.5,
-        },
-    )
-    assert h_dex["hypothesis"]["reverification_status"] == "refutes", h_dex
+    # Attach core evidence, reverified hypotheses, and human rulings to BOTH cg1 (primary volcano) and cg2
+    for target_h in (cg1, cg2):
+        add_evidence(
+            target_h,
+            domain="public_world",
+            category="primary_literature",
+            title="DeepMind CellGemma 甲状腺癌免疫增敏基准 & MAPK→MHC-I 文献先验",
+            claim_summary=(
+                "Google DeepMind CellGemma 在耐药甲状腺癌虚拟筛选中发现小分子可重塑肿瘤转录态并恢复 CAR-T/T 细胞敏感性；"
+                "既往研究证实 MEK1/2 抑制解除 MAPK/ETV4 信号后可通过 STAT1/IRF1/NLRC5 上调 MHC-I 抗原呈递，"
+                "而糖皮质激素（地塞米松）抑制干扰素信号并削弱免疫疗效。"
+            ),
+            source_uri="https://doi.org/10.1158/2326-6066.CIR-15-0244",
+            anchors={"entity_ids": ["B2M", "HLA-A", "TAP1", "STAT1", "IRF1", "DUSP6"]},
+            added_by="agent:literature-harvester",
+        ) if target_h == cg1 else None
 
-    # Hypothesis 2 (SUPPORTS): Trametinib + CRISPR MAP2K1 concordantly match GPSAdb wet-lab MEK KD
-    h_tram = upsert_hypothesis(
-        cg2,
-        hypothesis_id="HYP-TRAMETINIB-MEK-MHCI",
-        focus_id="FOC-MHCI-RESCUE",
-        statement="假说2（药—基因—湿实验三源实锤）：曲美替尼 (1 uM) 通过靶向抑制 MEK1/2 解除 MAPK 压制并经 IRF1/CIITA 重启 HLA-A/B2M/TAP1 抗原呈递轴，与 CRISPR MAP2K1 及 GPSAdb 湿实验敲降高度一致",
-        supporting_evidence_ids=[
-            ev_lit["evidence"]["evidence_id"],
-            ev_cp_tf["evidence"]["evidence_id"],
-            in_silico_ev_ids["Trametinib_1uM"],
-            in_silico_ev_ids["CRISPR_KO_MAP2K1"],
-        ],
-        check_spec={
-            "check_id": "CHK-TRAM-B2M-CONCORDANCE",
-            "target_bundle": str(cg4),
-            "feature_row": "B2M",
-            "focus_entities": ["Trametinib_1uM_CG", "CRISPR_MAP2K1_CG", "GPSAdb_MEK_KD_WetLab"],
-            "reference_entities": ["Resistant_Baseline", "Dexamethasone_1uM_CG"],
-            "expect_direction": "higher",
-            "min_abs_z": 1.5,
-        },
-    )
-    assert h_tram["hypothesis"]["reverification_status"] == "supports", h_tram
+    for target_h in (cg1, cg2):
+        h_dex = upsert_hypothesis(
+            target_h,
+            hypothesis_id="HYP-DEX-FALSE-SENSITIZER",
+            focus_id="FOC-MHCI-RESCUE",
+            statement="假说1（虚拟筛选伪命中陷阱）：地塞米松压低了 IL6/CXCL8/MMP9 炎症信号，因此也能逆转耐药肿瘤的 MHC-I 抗原呈递抑制",
+            supporting_evidence_ids=[in_silico_ev_ids["Dexamethasone_1uM"]],
+            check_spec={
+                "check_id": "CHK-DEX-HLAA",
+                "target_bundle": str(cg4),
+                "feature_row": "HLA-A",
+                "focus_entities": ["Dexamethasone_1uM_CG"],
+                "reference_entities": ["Trametinib_1uM_CG", "CRISPR_MAP2K1_CG", "GPSAdb_MEK_KD_WetLab"],
+                "expect_direction": "higher",
+                "min_abs_z": 1.5,
+            },
+        )
+        assert h_dex["hypothesis"]["reverification_status"] == "refutes", h_dex
 
-    # Hypothesis 3 (UNMEASURED): Functional CAR-T cytolysis / surface HLA-I protein FACS
-    h_unm = upsert_hypothesis(
-        cg2,
-        hypothesis_id="HYP-CART-COCULTURE-KILLING",
-        focus_id="FOC-MHCI-RESCUE",
-        statement="假说3（待湿实验补测）：曲美替尼预处理 24h 后肿瘤表面 HLA-I 蛋白流式 MFI 升高 >= 2 倍并直接提升 CAR-T 共培养杀伤率",
-        supporting_evidence_ids=[in_silico_ev_ids["Trametinib_1uM"]],
-        check_spec={
-            "check_id": "CHK-CART-FACS-KILLING",
-            "table_id": "raw",
-            "metric_column": "cart_coculture_lysis_pct",
-            "focus_entities": ["Trametinib_1uM"],
-        },
-    )
-    assert h_unm["hypothesis"]["reverification_status"] == "unmeasured", h_unm
+        h_tram = upsert_hypothesis(
+            target_h,
+            hypothesis_id="HYP-TRAMETINIB-MEK-MHCI",
+            focus_id="FOC-MHCI-RESCUE",
+            statement="假说2（药—基因—湿实验三源实锤）：曲美替尼 (1 uM) 通过靶向抑制 MEK1/2 解除 MAPK 压制并经 IRF1/CIITA 重启 HLA-A/B2M/TAP1 抗原呈递轴，与 CRISPR MAP2K1 及 GPSAdb 湿实验敲降高度一致",
+            supporting_evidence_ids=[
+                ev_lit["evidence"]["evidence_id"],
+                ev_cp_tf["evidence"]["evidence_id"],
+                in_silico_ev_ids["Trametinib_1uM"],
+                in_silico_ev_ids["CRISPR_KO_MAP2K1"],
+            ],
+            check_spec={
+                "check_id": "CHK-TRAM-B2M-CONCORDANCE",
+                "target_bundle": str(cg4),
+                "feature_row": "B2M",
+                "focus_entities": ["Trametinib_1uM_CG", "CRISPR_MAP2K1_CG", "GPSAdb_MEK_KD_WetLab"],
+                "reference_entities": ["Resistant_Baseline", "Dexamethasone_1uM_CG"],
+                "expect_direction": "higher",
+                "min_abs_z": 1.5,
+            },
+        )
+        assert h_tram["hypothesis"]["reverification_status"] == "supports", h_tram
 
-    # Human scientific commitments
-    record_decision(
-        cg2,
-        target_id="HYP-DEX-FALSE-SENSITIZER",
-        disposition="ruled_out",
-        rationale="地塞米松虽压低 IL6/CXCL8，但 CellGemma + 热图对撞证实其诱导 FKBP5/TSC22D3 并进一步压低 HLA-A/B2M/STAT1，排除出免疫增敏候选池。",
-        reviewer="translational_oncology_lead",
-    )
-    record_decision(
-        cg2,
-        target_id="HYP-TRAMETINIB-MEK-MHCI",
-        disposition="spawn_verification",
-        rationale="CellGemma 虚拟药筛、CRISPR MAP2K1、clusterProfiler IRF1/CIITA 双源裁决与 GPSAdb 湿实验 MEK 敲降四方一致；批准推进至 24h 曲美替尼 + CAR-T 共培养湿实验验证。",
-        reviewer="translational_oncology_lead",
-        spawned_capture_ids=[compile_meta["captures"]["cg3"], compile_meta["captures"]["cg4"]],
-    )
+        h_unm = upsert_hypothesis(
+            target_h,
+            hypothesis_id="HYP-CART-COCULTURE-KILLING",
+            focus_id="FOC-MHCI-RESCUE",
+            statement="假说3（待湿实验补测）：曲美替尼预处理 24h 后肿瘤表面 HLA-I 蛋白流式 MFI 升高 >= 2 倍并直接提升 CAR-T 共培养杀伤率",
+            supporting_evidence_ids=[in_silico_ev_ids["Trametinib_1uM"]],
+            check_spec={
+                "check_id": "CHK-CART-FACS-KILLING",
+                "table_id": "raw",
+                "metric_column": "cart_coculture_lysis_pct",
+                "focus_entities": ["Trametinib_1uM"],
+            },
+        )
+        assert h_unm["hypothesis"]["reverification_status"] == "unmeasured", h_unm
+
+        record_decision(
+            target_h,
+            target_id="HYP-DEX-FALSE-SENSITIZER",
+            disposition="ruled_out",
+            rationale="地塞米松虽压低 IL6/CXCL8，但 CellGemma + 热图对撞证实其诱导 FKBP5/TSC22D3 并进一步压低 HLA-A/B2M/STAT1，排除出免疫增敏候选池。",
+            reviewer="translational_oncology_lead",
+        )
+        record_decision(
+            target_h,
+            target_id="HYP-TRAMETINIB-MEK-MHCI",
+            disposition="spawn_verification",
+            rationale="CellGemma 虚拟药筛、CRISPR MAP2K1、clusterProfiler IRF1/CIITA 双源裁决与 GPSAdb 湿实验 MEK 敲降四方一致；批准推进至 24h 曲美替尼 + CAR-T 共培养湿实验验证。",
+            reviewer="translational_oncology_lead",
+            spawned_capture_ids=[compile_meta["captures"]["cg3"], compile_meta["captures"]["cg4"]],
+        )
 
     # 7. Accrete Stage 1..4 crystal facets & rich gene/perturbation entity dossiers
     accrete_context(
