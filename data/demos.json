@@ -5,7 +5,7 @@
       "url": "demos/ibd-multiomics.gloss.html",
       "preview_svg": "assets/previews/ibd-multiomics.svg",
       "surface": "manuscript-plate",
-      "canvas_version": "0.5.0",
+      "canvas_version": "0.6.0",
       "badge_zh": "多组学活图组版 · 7 图联动",
       "badge_en": "Multi-Omics Living Plate · 7 Figures",
       "title_zh": "溃疡性结肠炎抗 TNF 耐药多组学活图",
@@ -35,7 +35,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 1,
-        "bytes": 2894470,
+        "bytes": 3234426,
         "sha256_verified": true
       }
     },
@@ -44,7 +44,7 @@
       "url": "demos/h5n1-phylogeny.gloss.html",
       "preview_svg": "assets/previews/h5n1-phylogeny.svg",
       "surface": "workbench",
-      "canvas_version": "0.5.0",
+      "canvas_version": "0.6.0",
       "badge_zh": "进化树与多环注释 · 5 图联动",
       "badge_en": "Polar Multi-Ring Phylogeny · 5 Figures",
       "title_zh": "H5N1 跨物种进化树与奥司他韦耐药破案",
@@ -74,7 +74,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 2925071,
+        "bytes": 3265027,
         "sha256_verified": true
       }
     },
@@ -83,7 +83,7 @@
       "url": "demos/cellgemma-perturbation.gloss.html",
       "preview_svg": "assets/previews/cellgemma-perturbation.svg",
       "surface": "workbench",
-      "canvas_version": "0.5.0",
+      "canvas_version": "0.6.0",
       "badge_zh": "越界点透视 + Agent 定制微件 · 4 图",
       "badge_en": "OOB X-Ray + AI Custom Widget · 4 Figures",
       "title_zh": "CellGemma 耐药肿瘤虚拟药筛与越界点透视",
@@ -112,7 +112,7 @@
         "evidence": 6,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 2721350,
+        "bytes": 3061306,
         "sha256_verified": true
       }
     },
@@ -121,7 +121,7 @@
       "url": "demos/hcc-oncoprint.gloss.html",
       "preview_svg": "assets/previews/hcc-oncoprint.svg",
       "surface": "manuscript-plate",
-      "canvas_version": "0.5.0",
+      "canvas_version": "0.6.0",
       "badge_zh": "期刊修回全景 · OncoPrint + 弦图 · 8 图",
       "badge_en": "Oncology Revision · OncoPrint + Chord · 8 Figures",
       "title_zh": "肝癌抗 PD-1 免疫耐药修回多组学全景",
@@ -151,7 +151,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 4254302,
+        "bytes": 4594258,
         "sha256_verified": true
       }
     }
