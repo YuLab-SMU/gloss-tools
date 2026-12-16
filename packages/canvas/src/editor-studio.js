@@ -190,10 +190,10 @@
     ];
 
     var _collapsedSections = {
-      chrome: false,
-      marks: false,
-      legend: false,
-      typography: false,
+      chrome: true,
+      marks: true,
+      legend: true,
+      typography: true,
       palette: false,
       presets: false,
       verify: false,
@@ -777,7 +777,7 @@
       return { model: model, tokenToHex: tokenToHex, oldToNewByScale: oldToNewByScale, continuousPlans: continuousPlans };
     }
 
-    function applyToSvg(crys, svg) {
+    function applyToSvg(crys, svg, options) {
       if (!crys || !svg) return;
       var doc = ensureEditDocShape(crys.editDoc);
       crys.editDoc = doc;
@@ -809,6 +809,8 @@
       nodes.forEach(function (nd) {
         var tg = nd.tagName ? nd.tagName.toLowerCase() : "";
         if (tg !== "text") {
+          // Detached exports already contain the measured line and its style.
+          if (options && options.preserveLeaders && ["leader_line", "leader"].includes(crys.elMeta[nd.getAttribute("data-gloss-el")]?.semantic_role)) return;
           _cacheOrigGeom(nd);
           _restoreOrigGeom(nd);
         }
@@ -2204,6 +2206,7 @@
       if (o.shapeKind) state.shapeKind = o.shapeKind;
       state.calloutTool = (state.editTool === "callout");
       if (state.editTool !== "select") {
+        state.panTool = false;
         state.brushTool = false;
         state.commentTool = false;
       }
@@ -2224,6 +2227,7 @@
         var sk = b.getAttribute("data-st-shape") || "";
         var act = (t === state.editTool) && (!sk || sk === state.shapeKind);
         b.classList.toggle("active", act);
+        b.setAttribute("aria-pressed", String(act));
       });
     }
 
@@ -2560,7 +2564,7 @@
 
       // 6. Dragging on blank space in Edit Mode -> Vector Text Marquee Multi-Select!
       var anyEl = ev.target && ev.target.closest ? ev.target.closest("[data-gloss-el]") : null;
-      if (!anyEl && !ev.shiftKey && state.editTool === "select" && state.zoom <= 1.01) {
+      if (!anyEl && !ev.target.closest("[data-leader-hit]") && !ev.shiftKey && state.editTool === "select" && state.zoom <= 1.01) {
         ev.stopPropagation(); ev.preventDefault();
         _startVectorTextMarquee(crys, boardEl, svg, ev);
         return true;
@@ -2654,9 +2658,19 @@
           (badgeHtml || "") +
         "</div>" +
         '<div class="st-card-body"></div>';
-      sec.querySelector("[data-st-toggle]").addEventListener("click", function () {
+      var heading = sec.querySelector("[data-st-toggle]");
+      var toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "st-expand";
+      toggle.setAttribute("aria-label", heading.firstElementChild.textContent);
+      toggle.setAttribute("aria-expanded", String(!_collapsedSections[key]));
+      toggle.innerHTML = ico("chevDown");
+      heading.appendChild(toggle);
+      heading.addEventListener("click", function (ev) {
+        if (ev.target.closest("button") && !toggle.contains(ev.target)) return;
         _collapsedSections[key] = !_collapsedSections[key];
         sec.classList.toggle("collapsed", _collapsedSections[key]);
+        toggle.setAttribute("aria-expanded", String(!_collapsedSections[key]));
       });
       return { root: sec, body: sec.querySelector(".st-card-body") };
     }
@@ -2685,7 +2699,7 @@
       var hdrBar = document.createElement("div");
       hdrBar.className = "st-row wrap";
       hdrBar.innerHTML =
-        '<span class="studio-rail-pill">' + ico("shield", "sm") + "数据坐标锁死 · Δ = 0.000 pt</span>" +
+        '<span class="studio-rail-pill">' + ico("shield", "sm") + "数据坐标已锁定</span>" +
         '<div style="display:flex;gap:4px;">' +
           '<button class="btn sm" id="btn-st-deov" type="button" title="自动拉开重叠的数据标签">' + ico("sparkle", "sm") + "自动避让</button>" +
           '<button class="btn sm" id="btn-st-reset" type="button" title="重置本图全部编辑排版">全部复位</button>' +
@@ -2712,7 +2726,11 @@
 
       /* ----- CONTEXTUAL INSPECTOR A: SELECTED TEXT (INCLUDING STYLE-ONLY AXIS TICKS!) ----- */
       if (state.selectedTextEl && state.selectedTextEl.figId === crys.figure_id) {
-        _renderSelectedTextStudioCard(container, crys, svg, doc);
+        if (!GlossLeaderEditor.inspector(container, crys, svg, _commitStudioMutation)) {
+          _renderSelectedTextStudioCard(container, crys, svg, doc);
+        }
+      } else if (!state.selectedAnnotation && !state.selectedLegendGuideId && svg && svg.__leaders && Object.keys(svg.__leaders).length) {
+        container.appendChild(GlossLeaderEditor.picker(crys, svg));
       }
 
       /* ----- CONTEXTUAL INSPECTOR B: SELECTED LEGEND GROUP ----- */
@@ -2726,7 +2744,7 @@
       }
 
       /* ----- SECTION 1: JOURNAL PHYSICAL SIZE & ONE-CLICK PRESETS ----- */
-      var secPres = _makeCollapsibleSection("presets", ico("wand", "sm") + "期刊物理规格 & 一键排版", doc.physicalSize ? ('<span class="chip active" style="font-size:9.5px;padding:1px 6px;">' + doc.physicalSize.width_mm + " mm</span>") : "", false);
+      var secPres = _makeCollapsibleSection("presets", ico("wand", "sm") + "画幅与预设", doc.physicalSize ? ('<span class="chip active" style="font-size:9.5px;padding:1px 6px;">' + doc.physicalSize.width_mm + " mm</span>") : "", false);
       var curWmm = doc.physicalSize ? doc.physicalSize.width_mm : Number((crys.widthPt * 25.4 / 72).toFixed(1));
       var curHmm = Number((curWmm * crys.heightPt / Math.max(1, crys.widthPt)).toFixed(1));
       secPres.body.innerHTML =
@@ -2749,7 +2767,7 @@
           var pres = JOURNAL_PRESETS.find(function (x) { return x.id === pid; });
           if (!pres) return;
           _commitStudioMutation(crys, function (d) { pres.apply(d, crys); }, { denseRefresh: true });
-          showToast("已套用「" + pres.title + "」（数据坐标 Δ = 0.000 pt，⌘Z 可撤销）");
+          showToast("已套用「" + pres.title + "」，可撤销");
         });
       });
       secPres.body.querySelector("#inp-st-wmm").addEventListener("change", function (ev) {
@@ -2764,7 +2782,7 @@
       var palPlan = _resolveScaleColorMap(crys, svg);
       var nScales = palPlan.model.discrete.length + palPlan.model.continuous.length;
       if (nScales > 0) {
-        var secPal = _makeCollapsibleSection("palette", ico("palette", "sm") + "语义配色与色标（图元+图例同步）", '<span class="st-role-cnt">' + nScales + " 色标</span>", false);
+        var secPal = _makeCollapsibleSection("palette", ico("palette", "sm") + "配色与色标", '<span class="st-role-cnt">' + nScales + " 色标</span>", false);
         var palHtml = "";
 
         if (palPlan.model.discrete.length) {
@@ -2881,7 +2899,7 @@
 
       /* ----- SECTION 3: GLOBAL & ROLE TYPOGRAPHY (INCLUDING AXIS TICK ROTATION) ----- */
       var roles = extractRoleSummary(crys, svg);
-      var secTyp = _makeCollapsibleSection("typography", ico("typeText", "sm") + "全局与分角色字体排版", '<span class="st-role-cnt">' + roles.length + " 角色</span>", false);
+      var secTyp = _makeCollapsibleSection("typography", ico("typeText", "sm") + "字体与字号", '<span class="st-role-cnt">' + roles.length + " 角色</span>", false);
       var tickRot = (doc.globalTypography.roleStyles && doc.globalTypography.roleStyles.axis_tick && doc.globalTypography.roleStyles.axis_tick.rotation) || 0;
       secTyp.body.innerHTML =
         '<div class="st-row">' +
@@ -2975,7 +2993,7 @@
       container.appendChild(secTyp.root);
 
       /* ----- SECTION 4: PLOT CHROME (BG, FRAME / L-AXES, GRIDS, AXES) ----- */
-      var secChr = _makeCollapsibleSection("chrome", ico("sliders", "sm") + "图面降噪与坐标轴", "", false);
+      var secChr = _makeCollapsibleSection("chrome", ico("sliders", "sm") + "背景与坐标轴", "", false);
       var ch = doc.chrome || {};
       var curGridOp = ch.gridOpacity !== null && ch.gridOpacity !== undefined ? Number(ch.gridOpacity) : 1.0;
       var curAxSw = ch.axisStrokeWidth !== null && ch.axisStrokeWidth !== undefined ? Number(ch.axisStrokeWidth) : 0.75;
@@ -3026,7 +3044,7 @@
       container.appendChild(secChr.root);
 
       /* ----- SECTION 5: DATA MARK VISUAL STYLING (LOCKED GEOMETRY!) ----- */
-      var secMk = _makeCollapsibleSection("marks", ico("layers", "sm") + "数据图元样式（坐标锁死）", "", false);
+      var secMk = _makeCollapsibleSection("marks", ico("layers", "sm") + "数据标记", "", false);
       var mk = doc.marks || {};
       var curPtSc = Number(mk.pointScale || 1.0);
       var curMkOp = mk.opacity !== null && mk.opacity !== undefined ? Number(mk.opacity) : 1.0;
@@ -3055,7 +3073,7 @@
       var guideLids = extractGuideLeaves(crys);
       var hiddenIds = Object.keys(doc.textStyles || {}).filter(function (k) { return doc.textStyles[k] && doc.textStyles[k].hidden; });
       if (guideLids.length || hiddenIds.length || (doc.translations && Object.keys(doc.translations).length)) {
-        var secLg = _makeCollapsibleSection("legend", ico("legendBox", "sm") + "图例整组排布与标签", "", false);
+        var secLg = _makeCollapsibleSection("legend", ico("legendBox", "sm") + "图例与标签", "", false);
         secLg.body.innerHTML =
           (guideLids.length
             ? '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
@@ -3124,20 +3142,23 @@
       }
 
       /* ----- SECTION 7 (P3): VERIFY & PROMOTE TO REPLAYABLE `.gloss.view/` ----- */
-      var secVer = _makeCollapsibleSection("verify", ico("shield", "sm") + "数学保真核验 & 跨版本重放固化", "", false);
+      var secVer = _makeCollapsibleSection("verify", ico("shield", "sm") + "核验与保存版本", "", false);
       var recHtml = "";
       if (state.studioLastReceipt && state.studioLastReceipt.figId === crys.figure_id) {
         var rr = state.studioLastReceipt;
-        recHtml = '<div class="st-receipt-box' + (rr.ok ? "" : " fail") + '">' +
-          '<strong>' + (rr.ok ? "✓ 保真门控通过 (PASS)" : "✗ 保真门控拦截 (FAIL)") + " · Δ = " + Number(rr.max_affine_residual_pt || 0).toFixed(4) + " pt</strong>" +
-          '<span>已核验 ' + (rr.checked_primitives || 0) + " 图元 · 引擎：" + escHtml(rr.engine_backend || "local") + (rr.view_id ? (" · 视图 `" + escHtml(rr.view_id) + "`") : "") + "</span>" +
-        "</div>";
+        var tone = rr.gate_status === "FAIL" ? " fail" : rr.gate_status === "PASS" ? "" : " warn";
+        var first = (rr.violations || [])[0] || {};
+        recHtml = '<div role="status" class="st-receipt-box' + tone + '">' +
+          '<strong>' + escHtml(verificationLabel(rr)) + '</strong>' +
+          (rr.checked_primitives != null ? '<span>已检查 ' + Number(rr.checked_primitives) + ' 个图元 · ' + escHtml(rr.engine_backend || "本地引擎") + '</span>' : "") +
+          (rr.message || first.kind || rr.error_code ? '<span>' + escHtml(rr.message || first.kind || rr.error_code) + '</span>' : "") +
+          '</div>';
       }
       secVer.body.innerHTML =
         recHtml +
         '<div style="display:flex;gap:5px;flex-wrap:wrap;">' +
           '<button class="btn sm ink" id="btn-st-promote" type="button">' + (state.liveServer ? "固化为可重放视图 (.gloss.view)" : "导出可重放规范 (.view-spec.json)") + "</button>" +
-          '<button class="btn sm" id="btn-st-verify" type="button">即时验真 (Δ=0pt)</button>' +
+          '<button class="btn sm" id="btn-st-verify" type="button">核验当前图</button>' +
         "</div>" +
         '<div style="font-size:10.5px;color:var(--text-muted);line-height:1.4;">画布排版自动编译为语义选择器规范，下次补样本重跑 v2 时可通过 <code>glt view replay</code> 一键无损继承。</div>';
       secVer.body.querySelector("#btn-st-promote").addEventListener("click", function () {
@@ -3151,7 +3172,7 @@
         }
       });
       secVer.body.querySelector("#btn-st-verify").addEventListener("click", function () {
-        verifyCurrentSvgInBrowser(crys);
+        GlossMotion.withButtonLoading(this, function () { return verifyCurrentSvgInBrowser(crys); });
       });
       container.appendChild(secVer.root);
     }
@@ -3217,7 +3238,7 @@
       if (!isLockedTick) {
         html += '<div class="st-row wrap">' +
           '<label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-sec);cursor:pointer;"><input type="checkbox" id="chk-st-halo"' + (sty.halo ? " checked" : "") + " /> 白边描边</label>" +
-          (!isMulti && movedDist > 7 ? '<label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-sec);cursor:pointer;"><input type="checkbox" id="chk-st-ldr"' + (sty.leader ? " checked" : "") + " /> 牵引线</label>" : "") +
+          (!isMulti && movedDist > 7 && !(svg && svg.__leaders && svg.__leaders[eid]) ? '<label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-sec);cursor:pointer;"><input type="checkbox" id="chk-st-ldr"' + (sty.leader ? " checked" : "") + " /> 牵引线</label>" : "") +
           '<div class="st-seg">' +
             '<button class="st-seg-btn' + (sty.textAnchor === "start" ? " active" : "") + '" data-st-ta="start" type="button">左</button>' +
             '<button class="st-seg-btn' + (sty.textAnchor === "middle" ? " active" : "") + '" data-st-ta="middle" type="button">中</button>' +
@@ -3314,7 +3335,8 @@
         showToast("已将当前样式同步到全部「" + (ROLE_LABELS[role] || role) + "」");
       });
       var bHid = sec.body.querySelector("#btn-st-hide-txt");
-      if (bHid) bHid.addEventListener("click", function () {
+      if (bHid && protectedLeader(crys, selIds)) bHid.remove();
+      else if (bHid) bHid.addEventListener("click", function () {
         mutateSel(function (s) { s.hidden = true; });
         state.selectedTextEl = null; state.selectedTextIds = [];
         renderDock();
@@ -3571,6 +3593,12 @@
         });
       });
 
+      Object.keys(doc.leaderStyles || {}).forEach(function (eid) {
+        var em = crys.elMeta[eid];
+        if (em && em.tag === "text") ops.push({ op: "style_leader", element_id: eid, semantic_role: em.semantic_role,
+          label_text: em.text || "", style: cloneJson(doc.leaderStyles[eid]) });
+      });
+
       Object.keys(doc.textOverrides || {}).forEach(function (eid) {
         var em = crys.elMeta[eid];
         if (!em || em.edit_policy === "geometry_locked" || em.semantic_role === "axis_tick") return;
@@ -3643,57 +3671,53 @@
       };
     }
 
-    function verifyCurrentSvgInBrowser(crys) {
-      if (!crys) return Promise.resolve(null);
-      var derivedSvg = getCleanActiveSvgString();
-      if (state.liveServer && typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.apiPostJson) {
-        return GlossDataAdapter.apiPostJson("/api/verify-canvas-svg", {
-          figure_id: crys.figure_id,
-          derived_svg: derivedSvg,
-        }).then(function (res) {
-          state.studioLastReceipt = Object.assign({ figId: crys.figure_id }, res);
-          renderDock();
-          showToast(res.ok ? ("数学保真验真通过 · Δ = " + Number(res.max_affine_residual_pt || 0).toFixed(4) + " pt") : ("保真告警：" + (res.error_code || "FAIL")));
-          return res;
-        }).catch(function () { return _verifyWithWasmFallback(crys, derivedSvg); });
+    function verificationLabel(res) {
+      var first = (res.violations || [])[0];
+      if (res.gate_status === "FAIL" && first) {
+        if (first.kind === "leader_anchor_drift") return "引线锚点偏移 · " + Number(first.max_delta_pt).toFixed(4) + " pt";
+        if (first.kind === "missing_leader") return "核验未通过 · 原图引线缺失";
+        if (first.kind === "unmapped_mark_recolored") return "核验未通过 · 未映射的图元发生改色";
+        if (first.kind === "stale_legend_color") return "核验未通过 · 图例与数据颜色不一致";
       }
-      return _verifyWithWasmFallback(crys, derivedSvg);
+      var label = { PASS: "几何核验通过", FAIL: "几何核验未通过", WARN: "需复核" }[res.gate_status] || "暂未核验";
+      return label + (Number.isFinite(res.max_affine_residual_pt) ? " · Δ = " + res.max_affine_residual_pt.toFixed(4) + " pt" : "");
     }
 
-    function _verifyWithWasmFallback(crys, derivedSvg) {
-      if (typeof window !== "undefined" && window.GlossWasmCore && window.GlossWasmCore.verifyView) {
-        var leaves = Object.keys(crys.leafById || {}).map(function (k) { return crys.leafById[k]; });
-        var elements = Object.keys(crys.elMeta || {}).map(function (k) { return crys.elMeta[k]; });
-        return window.GlossWasmCore.verifyView({
-          asset_map: crys.assetMap,
-          leaves: leaves,
-          elements: elements,
-          orig_svg_utf8: crys.origSvg || "",
-          derived_svg_utf8: derivedSvg,
-          authorized_gates: [],
-          tol_pt: 0.05,
-          allow_label_move: true,
-        }).then(function (res) {
-          state.studioLastReceipt = Object.assign({ figId: crys.figure_id, engine_backend: "wasm" }, res);
-          renderDock();
-          showToast(res.ok ? ("WASM 保真验真通过 · Δ = " + Number(res.max_affine_residual_pt || 0).toFixed(4) + " pt") : "WASM 检测到保真异常");
-          return res;
-        }).catch(function () {
-          return _verifyLightweightLocal(crys, derivedSvg);
-        });
+    async function verifyCurrentSvgInBrowser(crys) {
+      if (!crys) return null;
+      var revision = crys.editRevision;
+      var result;
+      try {
+        var svg = getCleanActiveSvgString();
+        if (state.liveServer && typeof GlossDataAdapter !== "undefined") {
+          result = await GlossDataAdapter.apiPostJson("/api/verify-canvas-svg", { figure_id: crys.figure_id, derived_svg: svg });
+        } else {
+          if (!crys.sceneElements || !crys.sceneElements.length) throw new Error("缺少图元信息，请用完整的源图核验");
+          var core = window.GlossWasmCore;
+          if (!core || !(await core.ensureLoaded())) throw new Error("核验引擎不可用，请用完整工作台打开图表");
+          result = core.verifyView({
+            asset_map: crys.assetMap, leaves: Object.values(crys.leafById || {}), elements: crys.sceneElements || [],
+            orig_svg: crys.origSvg, derived_svg: svg, authorized_gates: [], tol_pt: 0.05, allow_label_move: true,
+          });
+          var violations = GlossLeaderEditor.checkAnchors(crys, svg);
+          if (violations.length) {
+            result.ok = false;
+            result.gate_status = "FAIL";
+            result.violations = violations.concat(result.violations || []);
+          }
+        }
+        if (!result || !result.gate_status) throw new Error("未收到核验结果，请检查连接后重试");
+        if (result.gate_status === "PASS" && !(result.checked_primitives > 0)) {
+          result = { ok: false, gate_status: "NOT_RUN", message: "没有可核验的图元，请载入含图元信息的源图" };
+        }
+      } catch (err) {
+        result = { ok: false, gate_status: "NOT_RUN", message: err.message || "核验未完成，请重试" };
       }
-      return Promise.resolve(_verifyLightweightLocal(crys, derivedSvg));
-    }
-
-    function _verifyLightweightLocal(crys, derivedSvg) {
-      // Deterministic client-side invariant check when offline without WASM
-      var nMarks = Object.keys(crys.elMeta || {}).filter(function (k) { return crys.elMeta[k] && crys.elMeta[k].semantic_role === "data_mark"; }).length;
-      var ok = Boolean(derivedSvg && derivedSvg.indexOf("<svg") >= 0);
-      var res = { figId: crys.figure_id, ok: ok, max_affine_residual_pt: 0.0, checked_primitives: nMarks, engine_backend: "client-rail" };
-      state.studioLastReceipt = res;
+      if (getActiveCrystal() !== crys || revision !== crys.editRevision) return null;
+      state.studioLastReceipt = Object.assign({ figId: crys.figure_id }, result);
       renderDock();
-      showToast("Data-Rail 本地校验通过 · " + nMarks + " 个数据图元 Δ = 0.0000 pt");
-      return res;
+      showToast(verificationLabel(result));
+      return result;
     }
 
     function promoteToVerifiedView(crys, viewId) {
@@ -3718,7 +3742,7 @@
       return req.then(function (res) {
         state.studioLastReceipt = Object.assign({ figId: crys.figure_id }, res);
         if (res && res.ok) {
-          showToast("已固化为可重放视图「" + res.view_id + "」· 保真 Δ = " + Number(res.max_affine_residual_pt || 0).toFixed(4) + " pt");
+          showToast("已保存视图「" + res.view_id + "」 · " + verificationLabel(res));
           if (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.reloadFigureScene) {
             GlossDataAdapter.reloadFigureScene(crys.figure_id).then(function () { renderAll(); });
           } else {
@@ -3964,18 +3988,15 @@
     }
 
     function mountShellChrome() {
-      var footer = document.querySelector(".stage-footer");
-      var pill = document.getElementById("stage-pill");
-      if (footer && pill && !document.getElementById("studio-edit-toolbar")) {
+      var tools = document.getElementById("stage-tools");
+      if (tools && !document.getElementById("studio-edit-toolbar")) {
         var bar = document.createElement("div");
         bar.className = "studio-edit-toolbar";
         bar.id = "studio-edit-toolbar";
         bar.setAttribute("role", "toolbar");
         bar.setAttribute("aria-label", "矢量出版编辑工具");
         bar.innerHTML =
-          '<button class="studio-tool-btn active" data-st-tool="select" type="button" title="选择与框选文字/图元 (V)">' + ico("cursor", "sm") + "<span>选择</span></button>" +
           '<button class="studio-tool-btn" data-st-tool="text" type="button" title="自由富文本框：支持 *斜体*、^上标^、_下标_ (T)">' + ico("typeText", "sm") + "<span>文本</span></button>" +
-          '<button class="studio-tool-btn" data-st-tool="callout" type="button" title="点数据点加锁定引线，或拖拽画自由箭头 (C)">' + ico("pin", "sm") + "<span>引线</span></button>" +
           '<button class="studio-tool-btn" data-st-tool="bracket" type="button" title="拖拽添加科研显著性括号与星号 (S)">' + ico("bracket", "sm") + "<span>显著性</span></button>" +
           '<span class="studio-tool-sep"></span>' +
           '<button class="studio-tool-btn" data-st-tool="shape" data-st-shape="rect" type="button" title="绘制高亮矩形框 (R)">' + ico("shapeRect", "sm") + "<span>框</span></button>" +
@@ -3983,7 +4004,7 @@
           '<button class="studio-tool-btn" data-st-tool="shape" data-st-shape="arrow" type="button" title="绘制指向箭头">' + ico("arrowDiag", "sm") + "<span>箭头</span></button>" +
           '<button class="studio-tool-btn" data-st-tool="inset" type="button" title="拖拽框选局部放大插图 (Z)">' + ico("zoomInBox", "sm") + "<span>放大图</span></button>" +
           '<button class="studio-tool-btn" data-st-tool="legend" type="button" title="整组拖拽图例到空白区 (L)">' + ico("legendBox", "sm") + "<span>图例</span></button>";
-        footer.insertBefore(bar, pill);
+        tools.appendChild(bar);
         bar.querySelectorAll("[data-st-tool]").forEach(function (btn) {
           btn.addEventListener("click", function () {
             var tool = btn.getAttribute("data-st-tool");
@@ -4029,16 +4050,11 @@
 
     function mountExportCards(slotEl, crys, closeFn) {
       if (!slotEl || !crys) return;
-      slotEl.style.display = "flex";
-      slotEl.style.flexDirection = "column";
-      slotEl.style.gap = "8px";
       slotEl.innerHTML =
-        '<div class="art-card" id="exp-pdf"><div class="art-card-top"><span class="art-card-title">导出出版级矢量 PDF（投稿打印）</span><span class="mono">.pdf</span></div><div class="art-card-sum">保留矢量字形与毫米物理版心；连本地引擎直接导出 PDF，离线自动打开纯净矢量打印流。</div></div>' +
-        '<div class="art-card" id="exp-png600"><div class="art-card-top"><span class="art-card-title">下载 600 DPI 期刊印刷位图</span><span class="mono">600 DPI .png</span></div><div class="art-card-sum">满足 Nature / Cell / Science 高清投稿位图分辨率要求。</div></div>' +
-        (state.figureOrder.length > 1
-          ? '<div class="art-card" id="exp-plate-svg"><div class="art-card-top"><span class="art-card-title">导出多图合版出版矢量 SVG (Fig A–' + String.fromCharCode(64 + Math.min(26, state.figureOrder.length)) + ')</span><span class="mono">Plate .svg</span></div><div class="art-card-sum">按期刊双栏物理宽自动隔离 ID 合成单张多面板矢量图，可直接投稿或进组图版精调。</div></div>'
-          : "") +
-        '<div class="art-card" id="exp-view-spec"><div class="art-card-top"><span class="art-card-title">导出可跨版本重放视图规范</span><span class="mono">.view-spec.json</span></div><div class="art-card-sum">将当前画布全部精修保存为语义选择器规范，供 <code>glt view replay</code> 重放到新版 v2 图表。</div></div>';
+        exportOption("exp-pdf", "fileText", "PDF 矢量图", state.liveServer ? "下载打印文件" : "通过打印窗口另存为 PDF") +
+        exportOption("exp-png600", "download", "PNG 高清图", "600 DPI · 印刷") +
+        exportOption("exp-view-spec", "sliders", "样式规范 · JSON", "保存可重放的视图设置") +
+        (state.figureOrder.length > 1 ? exportOption("exp-plate-svg", "layers", "多图合版 · SVG", "合并项目中的图表") : "");
       slotEl.querySelector("#exp-pdf").addEventListener("click", function () {
         if (closeFn) closeFn();
         exportSvgStringAsPdf(getCleanActiveSvgString(), crys.figure_id + ".pdf");

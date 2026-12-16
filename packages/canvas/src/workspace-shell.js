@@ -150,7 +150,8 @@
     opts = opts || {};
     if (!nextLayout || !nextLayout.root) return;
     if (!opts.skipHistory && state.workspaceLayout) {
-      state.workspaceUndo = (state.workspaceUndo || []).concat([JSON.parse(JSON.stringify(state.workspaceLayout))]).slice(-25);
+      state.workspaceUndo = state.workspaceUndo.concat([state.workspaceLayout]).slice(-25);
+      state.workspaceRedo = [];
     }
     state.workspaceLayout = nextLayout;
     if (opts.closedInfo) {
@@ -160,16 +161,44 @@
     }
     if (state.activeSurface === "workspace") {
       renderActiveSurface();
+      renderTopbar();
     }
   }
 
-  function workspaceUndoLayout() {
-    if (!state.workspaceUndo || !state.workspaceUndo.length) return;
-    var prev = state.workspaceUndo.pop();
-    _wsLastClosed = null;
-    state.workspaceLayout = prev;
-    if (state.activeSurface === "workspace") renderActiveSurface();
-    showToast("已恢复上一步工作台排布");
+  function stepWorkspaceHistory(from, to) {
+    if (!from.length) return;
+    to.push(state.workspaceLayout);
+    _commitWorkspaceLayout(from.pop(), { skipHistory: true });
+  }
+
+  function workspaceUndoLayout() { stepWorkspaceHistory(state.workspaceUndo, state.workspaceRedo); }
+  function workspaceRedoLayout() { stepWorkspaceHistory(state.workspaceRedo, state.workspaceUndo); }
+
+  // Only persist layout grammar on explicit request. Data, searches, selected
+  // entities and comment text stay out of browser preferences.
+  function savedLayoutKey() { return "gloss.layout.v1." + JSON.stringify(state.figureOrder); }
+
+  function workspaceNavigateFigure(figId) {
+    if (!state.crystals[figId] || typeof GlossLayout === "undefined") return;
+    var lay = ensureWorkspaceLayout();
+    var groups = GlossLayout.listGroups(lay.root, []);
+    var group = groups.find(function (g) { return g.id === _wsFocusedGroupId; }) || groups[0];
+    var result;
+    groups.some(function (g) {
+      var id = g.views.find(function (vid) {
+        var view = lay.views[vid];
+        return view.type === "figure" && view.props.figureId === figId;
+      });
+      if (!id) return false;
+      group = g;
+      result = GlossLayout.selectTab(lay, g.id, id);
+      return true;
+    });
+    if (!group) return;
+    var next = result || GlossLayout.addViewToGroup(lay, group.id, { type: "figure", figureId: figId }).layout;
+    if (next.maximizedGroupId) next = Object.assign({}, next, { maximizedGroupId: group.id });
+    _wsFocusedGroupId = group.id;
+    _commitWorkspaceLayout(next, { skipHistory: Boolean(result) });
   }
 
   function workspaceSplitOpenFigure(fromGroupId, figId, side) {
@@ -182,8 +211,7 @@
       for (var j = 0; j < g.views.length; j++) {
         var v = lay.views[g.views[j]];
         if (v && v.type === "figure" && v.props && v.props.figureId === figId) {
-          state.activeFigId = figId;
-          _commitWorkspaceLayout(GlossLayout.selectTab(lay, g.id, v.id));
+          workspaceNavigateFigure(figId);
           return;
         }
       }
@@ -197,7 +225,7 @@
       0.52,
       { primaryFigureId: figId }
     );
-    state.activeFigId = figId;
+    _wsFocusedGroupId = res.groupId;
     _commitWorkspaceLayout(res.layout);
   }
 
@@ -206,7 +234,8 @@
     if (figA && state.crystals[figA]) list.push(figA);
     if (figB && state.crystals[figB] && list.indexOf(figB) < 0) list.push(figB);
     if (!list.length) return;
-    state.activeFigId = list[0];
+    activateFigureContext(list[0]);
+    _wsFocusedGroupId = null;
     state.selectedEntities = (highlightEntities || []).filter(Boolean);
     state.hoveredEntities = [];
     var expr = list.length >= 2
@@ -244,18 +273,16 @@
         "</select>"
       : '<span class="mono" style="font-size:11px;color:var(--text-sec);font-weight:600;">' + escHtml(getShortObjectLabel(crys, 0)) + "</span>";
 
-    var viewChipsHtml = viewIds.length
-      ? '<div class="board-view-bar">' +
-          '<button class="bv-chip' + (activeVid === "__original__" ? " active" : "") + '" data-ws-vid="__original__" title="' + escHtml(describeViewTooltip("__original__")) + '" type="button">原图</button>' +
-          viewIds.slice(0, 3).map(function (vid) {
-            return '<button class="bv-chip' + (activeVid === vid ? " active" : "") + '" data-ws-vid="' + escHtml(vid) + '" title="' + escHtml(describeViewTooltip(vid)) + '" type="button">' + escHtml(humanizeViewName(vid)) + "</button>";
-          }).join("") +
-        "</div>"
+    var versions = viewIds.length
+      ? '<select class="input ws-versions" aria-label="切换排版版本">' +
+        ["__original__"].concat(viewIds).map(function (vid) {
+          return '<option value="' + escHtml(vid) + '"' + (vid === activeVid ? " selected" : "") + ">" + escHtml(humanizeViewName(vid)) + "</option>";
+        }).join("") + "</select>"
       : "";
 
     var hasDrops = Boolean(crys.dropXray && crys.dropXray.n_unique_layer_drops > 0);
     toolbarEl.innerHTML =
-      '<div class="ws-tb-lead">' + figSelectHtml + viewChipsHtml + "</div>" +
+      '<div class="ws-tb-lead">' + figSelectHtml + versions + "</div>" +
       '<div class="ws-tb-trail">' +
         '<button class="btn sm' + (state.commentTool ? " active" : "") + '" data-ws-tool="comment" type="button" title="点击图面插图钉批注">' + ico("comment", "sm") + "批注</button>" +
         '<button class="btn sm' + (state.brushTool ? " active" : "") + '" data-ws-tool="brush" type="button" title="拖拽框选数据点">' + ico("boxSelect", "sm") + "框选</button>" +
@@ -321,7 +348,6 @@
       wireBoardInteractions(crys, board, svg);
       if (typeof GlossOnboarding !== "undefined") {
         GlossOnboarding.wireInteractiveLegend(crys, svg);
-        GlossOnboarding.renderCoachBeacon(crys, svg);
         GlossOnboarding.renderCanvasHintBar(bodyEl, crys, { svg: svg, compact: true, prepend: true, surface: "workspace" });
       }
       requestAnimationFrame(function () { fitSvgToPane(true); applyLocalTransform(); });
@@ -341,7 +367,7 @@
     }, { passive: false });
     stage.addEventListener("mousedown", function (ev) {
       if (ev.button !== 0) return;
-      state.activeFigId = crys.figure_id;
+      if (activateFigureContext(crys.figure_id)) renderTopbar();
       if ((state.spacePressed || localZoom > 1.02) && !state.brushTool && !state.commentTool) {
         var sx = ev.clientX, sy = ev.clientY, ox = localPanX, oy = localPanY, panRaf = 0;
         function onM(mv) {
@@ -371,18 +397,17 @@
     if (figSel) {
       figSel.addEventListener("change", function () {
         var nextFid = figSel.value;
-        state.activeFigId = nextFid;
+        activateFigureContext(nextFid);
         _commitWorkspaceLayout(GlossLayout.setViewProps(state.workspaceLayout, view.id, { figureId: nextFid }));
       });
     }
-    toolbarEl.querySelectorAll("[data-ws-vid]").forEach(function (vb) {
-      vb.addEventListener("click", function () {
-        crys.editDoc.activeViewId = vb.getAttribute("data-ws-vid");
-        state.activeFigId = crys.figure_id;
-        scheduleSaveCanvasEdits(crys);
-        renderActiveSurface();
-      });
-    });
+    var version = toolbarEl.querySelector(".ws-versions");
+    if (version) version.onchange = function () {
+      crys.editDoc.activeViewId = version.value;
+      activateFigureContext(crys.figure_id);
+      scheduleSaveCanvasEdits(crys);
+      renderActiveSurface();
+    };
     toolbarEl.querySelectorAll("[data-ws-tool]").forEach(function (tb) {
       tb.addEventListener("click", function () {
         var tk = tb.getAttribute("data-ws-tool");
@@ -391,15 +416,6 @@
         else if (tk === "callout") { state.calloutTool = !state.calloutTool; state.commentTool = false; state.brushTool = false; }
         else if (tk === "xray") { state.showOobXray = !state.showOobXray; }
         updateStageToolButtons();
-        toolbarEl.querySelectorAll("[data-ws-tool]").forEach(function (b2) {
-          var k2 = b2.getAttribute("data-ws-tool");
-          b2.classList.toggle("active",
-            (k2 === "comment" && state.commentTool) ||
-            (k2 === "brush" && state.brushTool) ||
-            (k2 === "callout" && state.calloutTool) ||
-            (k2 === "xray" && state.showOobXray)
-          );
-        });
         refreshWorkspaceViewsOnSelection();
       });
     });
@@ -874,7 +890,7 @@
   /* -------------------------------------------------------------------------
    * MAIN COMPOSABLE WORKSPACE SURFACE RENDERER (`workspace`)
    * ------------------------------------------------------------------------- */
-  function renderComposableWorkspace(hostEl) {
+  function cleanupWorkspace() {
     _closeWsFloatingMenu();
     _wsResizeObservers.forEach(function (ro) { try { ro.disconnect(); } catch (e) {} });
     _wsResizeObservers = [];
@@ -882,6 +898,10 @@
     _wsTableControllers = [];
     _wsSvgMounts = {};
     _wsPaneRefreshers = [];
+  }
+
+  function renderComposableWorkspace(hostEl) {
+    cleanupWorkspace();
     hostEl.innerHTML = "";
 
     var layout = ensureWorkspaceLayout();
@@ -890,11 +910,16 @@
       return;
     }
 
+    var compact = window.innerWidth < 860;
     var allGroups = GlossLayout.listGroups(layout.root, []);
     var totalViews = 0;
     allGroups.forEach(function (g) { totalViews += g.views.length; });
-    if (!_wsFocusedGroupId || !GlossLayout.findRegionById(layout.root, _wsFocusedGroupId)) {
-      _wsFocusedGroupId = allGroups[0] ? allGroups[0].id : null;
+    var focused = GlossLayout.findRegionById(layout.root, !compact && layout.maximizedGroupId || _wsFocusedGroupId);
+    if (!focused || focused.kind !== "tabs") focused = allGroups[0];
+    if (focused) {
+      _wsFocusedGroupId = focused.id;
+      var current = layout.views[focused.active];
+      if (current && current.type === "figure") activateFigureContext(current.props.figureId);
     }
 
     var wsRoot = document.createElement("div");
@@ -907,16 +932,37 @@
       '<div class="ws-preset-wrap">' +
         '<button class="btn sm" id="btn-ws-recipes" type="button" title="从常见起点快速排布，仍可任意拖拽拆改">' + ico("layers", "sm") + "快捷排布 ▾</button>" +
         '<button class="btn sm" id="btn-ws-add-global" type="button" title="向当前聚焦窗格添加任意面板（图表、宽表、关系图、批注等）">' + ico("plus", "sm") + "添加面板</button>" +
-        ((state.workspaceUndo && state.workspaceUndo.length)
-          ? '<button class="btn sm" id="btn-ws-undo" type="button" title="撤销上一步布局变更">' + ico("undo", "sm") + "撤销排布</button>"
-          : "") +
+        '<button class="icon-btn" id="btn-ws-undo" type="button" title="撤销布局 (⌘ / Ctrl Z)" aria-label="撤销布局"' + (state.workspaceUndo.length ? "" : " disabled") + '>' + ico("undo", "sm") + '</button>' +
+        '<button class="icon-btn" id="btn-ws-redo" type="button" title="重做布局 (⇧ ⌘ / Ctrl Z)" aria-label="重做布局"' + (state.workspaceRedo.length ? "" : " disabled") + '>' + ico("redo", "sm") + '</button>' +
       "</div>" +
-      '<div style="font-size:11.5px;color:var(--text-muted);flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">拖拽任意页签可自由分屏 · 窄栏数据表自动切换免横滚卡片流</div>' +
+      '<span class="ws-grammar-tip">拖动标签可分屏，拖动分隔线可调整比例</span>' +
       '<div class="ws-bar-right">' +
-        '<button class="btn sm' + (state.showTechFields ? " active" : "") + '" id="btn-ws-tech-fields" type="button" title="切换显示易读中文列名或原始代码变量名">' + (state.showTechFields ? "开发者字段: 开" : "显示原始字段") + "</button>" +
-        '<button class="btn sm" id="btn-ws-adv-grammar" type="button" title="高级用户 / AI 布局表达式设置">' + ico("code", "sm") + "高级语法 ▾</button>" +
+        '<button class="btn sm' + (state.showTechFields ? " active" : "") + '" id="btn-ws-tech-fields" type="button" title="切换显示易读中文列名或原始代码变量名">' + ico("table", "sm") + "<span>原始字段</span>" + "</button>" +
+        '<button class="btn sm" id="btn-ws-adv-grammar" type="button" title="高级用户 / AI 布局表达式设置">' + ico("code", "sm") + "<span>高级语法 ▾</span></button>" +
       "</div>";
     wsRoot.appendChild(gBar);
+    // Narrow screens present the same tree one group at a time. Resizing never
+    // changes pane weights, active tabs or the undo/redo history.
+    if (compact && allGroups.length > 1) {
+      var groupNav = document.createElement("nav");
+      groupNav.className = "ws-group-nav";
+      groupNav.setAttribute("aria-label", "切换窗格");
+      allGroups.forEach(function (group, index) {
+        var pick = document.createElement("button");
+        pick.type = "button";
+        pick.className = "btn sm" + (focused === group ? " active" : "");
+        pick.dataset.wsGroupPick = group.id;
+        pick.setAttribute("aria-pressed", String(focused === group));
+        pick.textContent = (index + 1) + " · " + _getViewTabTitle(layout.views[group.active]);
+        pick.onclick = function () {
+          _wsFocusedGroupId = group.id;
+          renderActiveSurface();
+          renderTopbar();
+        };
+        groupNav.appendChild(pick);
+      });
+      wsRoot.appendChild(groupNav);
+    }
 
     // 2. Recursive Split + Tabs Stage
     var stageEl = document.createElement("div");
@@ -959,7 +1005,20 @@
             divEl.className = "ws-divider";
             divEl.setAttribute("role", "separator");
             divEl.setAttribute("aria-orientation", region.axis === "horizontal" ? "vertical" : "horizontal");
-            divEl.title = "拖拽调整分屏比例";
+            divEl.title = "拖动或用方向键调整分屏比例";
+            divEl.tabIndex = 0;
+            divEl.setAttribute("aria-label", "调整分屏比例");
+            divEl.setAttribute("aria-valuenow", String(Math.round(w * 100)));
+            divEl.addEventListener("keydown", function (ev) {
+              var keys = region.axis === "horizontal" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+              var n = keys.indexOf(ev.key);
+              if (n < 0) return;
+              ev.preventDefault();
+              var idxInStage = Array.from(wsRoot.querySelectorAll(".ws-divider")).indexOf(divEl);
+              _commitWorkspaceLayout(GlossLayout.resizeSplit(layout, region.id, idx, n ? 0.04 : -0.04));
+              var updated = hostEl.querySelectorAll(".ws-divider")[idxInStage];
+              if (updated) updated.focus();
+            });
 
             divEl.addEventListener("pointerdown", function (ev) {
               if (ev.button !== 0) return;
@@ -987,14 +1046,12 @@
                 divEl.classList.remove("is-dragging");
                 window.removeEventListener("pointermove", onMove);
                 window.removeEventListener("pointerup", onUp);
-                if (latestLayout !== curLayout) {
-                  state.workspaceLayout = latestLayout;
-                  var algInp = wsRoot.querySelector("#inp-ws-algebra");
-                  if (algInp) algInp.value = GlossLayout.serializeAlgebra(latestLayout);
-                }
+                window.removeEventListener("pointercancel", onUp);
+                if (latestLayout !== curLayout && state.workspaceLayout === curLayout) _commitWorkspaceLayout(latestLayout);
               }
               window.addEventListener("pointermove", onMove);
               window.addEventListener("pointerup", onUp);
+              window.addEventListener("pointercancel", onUp);
             });
             splitEl.appendChild(divEl);
           }
@@ -1007,11 +1064,13 @@
       var grpEl = document.createElement("section");
       grpEl.className = "ws-group" + (region.id === _wsFocusedGroupId ? " is-focused" : "");
       grpEl.setAttribute("data-ws-group", region.id);
-      grpEl.addEventListener("mousedown", function () {
+      grpEl.addEventListener("pointerdown", function () {
         _wsFocusedGroupId = region.id;
         wsRoot.querySelectorAll(".ws-group.is-focused").forEach(function (x) { x.classList.remove("is-focused"); });
         grpEl.classList.add("is-focused");
-      });
+        var view = layout.views[region.active];
+        if (view && view.type === "figure" && activateFigureContext(view.props.figureId)) renderTopbar();
+      }, true);
 
       // Tab bar
       var tabbar = document.createElement("div");
@@ -1044,7 +1103,7 @@
         btn.addEventListener("click", function () {
           _wsFocusedGroupId = region.id;
           if (v.type === "figure" && v.props && v.props.figureId && state.crystals[v.props.figureId]) {
-            state.activeFigId = v.props.figureId;
+            activateFigureContext(v.props.figureId);
           }
           _commitWorkspaceLayout(GlossLayout.selectTab(state.workspaceLayout, region.id, vid), { skipHistory: true });
         });
@@ -1109,6 +1168,7 @@
         _openWsFloatingMenu(addBtn, function (menuEl, closeFn) {
           _populateAddElementMenu(menuEl, closeFn, function (spec) {
             var res = GlossLayout.addViewToGroup(state.workspaceLayout, region.id, spec, null, { primaryFigureId: state.activeFigId || state.figureOrder[0] });
+            if (res.groupId) _wsFocusedGroupId = res.groupId;
             _commitWorkspaceLayout(res.layout);
           });
         });
@@ -1118,7 +1178,7 @@
       fillEl.className = "ws-tabs-fill";
       fillEl.title = "双击最大化/还原此窗格";
       fillEl.addEventListener("dblclick", function () {
-        if (allGroups.length > 1 || isMax) {
+        if (!compact && (allGroups.length > 1 || isMax)) {
           _commitWorkspaceLayout(GlossLayout.toggleMaximize(state.workspaceLayout, region.id), { skipHistory: true });
         }
       });
@@ -1158,6 +1218,7 @@
         _openWsFloatingMenu(btnSplitR, function (menuEl, closeFn) {
           _populateAddElementMenu(menuEl, closeFn, function (spec) {
             var res = GlossLayout.splitGroupWithView(state.workspaceLayout, region.id, "right", spec, 0.45, { primaryFigureId: state.activeFigId || state.figureOrder[0] });
+            if (res.groupId) _wsFocusedGroupId = res.groupId;
             _commitWorkspaceLayout(res.layout);
           });
         });
@@ -1173,6 +1234,7 @@
         _openWsFloatingMenu(btnSplitD, function (menuEl, closeFn) {
           _populateAddElementMenu(menuEl, closeFn, function (spec) {
             var res = GlossLayout.splitGroupWithView(state.workspaceLayout, region.id, "bottom", spec, 0.42, { primaryFigureId: state.activeFigId || state.figureOrder[0] });
+            if (res.groupId) _wsFocusedGroupId = res.groupId;
             _commitWorkspaceLayout(res.layout);
           });
         });
@@ -1181,7 +1243,7 @@
       paneActs.appendChild(btnSplitR);
       paneActs.appendChild(btnSplitD);
 
-      if (allGroups.length > 1 || isMax) {
+      if (!compact && (allGroups.length > 1 || isMax)) {
         var btnMax = document.createElement("button");
         btnMax.className = "ws-pane-btn" + (isMax ? " active" : "");
         btnMax.type = "button";
@@ -1248,8 +1310,8 @@
     }
 
     // Render either the maximized group alone or the full split tree
-    var renderTarget = layout.root;
-    if (layout.maximizedGroupId) {
+    var renderTarget = compact && focused ? focused : layout.root;
+    if (!compact && layout.maximizedGroupId) {
       var maxGrp = GlossLayout.findRegionById(layout.root, layout.maximizedGroupId);
       if (maxGrp) renderTarget = maxGrp;
     }
@@ -1288,9 +1350,7 @@
         '<span>已关闭「' + escHtml(_getViewTabTitle(_wsLastClosed.view)) + '」</span>' +
         '<button type="button" data-ws-undo-close="1">撤销</button>';
       cToast.querySelector("[data-ws-undo-close]").addEventListener("click", function () {
-        var snap = _wsLastClosed && _wsLastClosed.prevLayout;
-        _wsLastClosed = null;
-        if (snap) _commitWorkspaceLayout(snap, { skipHistory: true });
+        workspaceUndoLayout();
       });
       stageEl.appendChild(cToast);
       clearTimeout(_wsClosedToastTimer);
@@ -1302,6 +1362,14 @@
 
     wsRoot.appendChild(stageEl);
     hostEl.appendChild(wsRoot);
+    if (groupNav) {
+      var active = groupNav.querySelector(".active");
+      if (active) groupNav.scrollLeft = active.offsetLeft - 12;
+    }
+    wsRoot.querySelectorAll(".ws-tabs").forEach(function (tabs) {
+      var tab = tabs.querySelector(".active");
+      if (tab && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = tab.offsetLeft - tabs.offsetLeft - 8;
+    });
 
     // Wire top workspace bar actions
     var btnTech = gBar.querySelector("#btn-ws-tech-fields");
@@ -1385,12 +1453,14 @@
         _openWsFloatingMenu(btnAddGlob, function (menuEl, closeFn) {
           _populateAddElementMenu(menuEl, closeFn, function (spec) {
             var res = GlossLayout.addViewToGroup(state.workspaceLayout, tg, spec, null, { primaryFigureId: state.activeFigId || state.figureOrder[0] });
+            if (res.groupId) _wsFocusedGroupId = res.groupId;
             _commitWorkspaceLayout(res.layout);
           });
         });
       });
     }
 
+    gBar.querySelector("#btn-ws-redo").addEventListener("click", workspaceRedoLayout);
     var btnUndo = gBar.querySelector("#btn-ws-undo");
     if (btnUndo) btnUndo.addEventListener("click", workspaceUndoLayout);
 
@@ -1414,13 +1484,33 @@
         recipes.push({ id: "story-studio", title: "叙事导览 + 联动主图", sub: "左侧分步讲解、右侧互动图表，适合组会汇报" });
 
         _openWsFloatingMenu(btnRecipes, function (menuEl, closeFn) {
-          menuEl.innerHTML = '<div class="ws-menu-sec">起始排布方案（加载后可任意拖拽分屏与增删）</div>' +
+          var saved = "";
+          try { saved = localStorage.getItem(savedLayoutKey()); } catch (e) {}
+          menuEl.innerHTML =
+            '<button class="ws-menu-item" type="button" id="btn-ws-save">' + ico("layers", "sm") + '在此浏览器保存布局</button>' +
+            (saved ? '<button class="ws-menu-item" type="button" id="btn-ws-restore">' + ico("undo", "sm") + '恢复已保存布局</button>' : "") +
+            '<div class="ws-menu-sec">常用布局</div>' +
             recipes.map(function (r) {
               return '<button class="ws-menu-item" data-ws-recipe="' + r.id + '" type="button">' +
                 ico("layers", "sm") +
                 '<span class="ws-menu-item-main"><span class="ws-menu-item-title">' + escHtml(r.title) + '</span><span class="ws-menu-item-sub">' + escHtml(r.sub) + "</span></span>" +
               "</button>";
             }).join("");
+          menuEl.querySelector("#btn-ws-save").onclick = function () {
+            closeFn();
+            var expr = GlossLayout.serializeAlgebra(state.workspaceLayout);
+            if (!GlossLayout.parseAlgebra(expr).ok) { showToast("当前布局无法保存，请检查图表标识"); return; }
+            try {
+              localStorage.setItem(savedLayoutKey(), expr);
+              showToast("布局已保存在此浏览器，可从快捷排布恢复");
+            } catch (e) { showToast("保存布局失败，浏览器存储不可用"); }
+          };
+          if (saved) menuEl.querySelector("#btn-ws-restore").onclick = function () {
+            closeFn();
+            var restored = GlossLayout.compileAlgebra(saved, { figureOrder: state.figureOrder, primaryFigureId: state.activeFigId });
+            if (restored) _commitWorkspaceLayout(restored);
+            else showToast("无法读取已保存的布局");
+          };
           menuEl.querySelectorAll("[data-ws-recipe]").forEach(function (b) {
             b.addEventListener("click", function () {
               var rid = b.getAttribute("data-ws-recipe");

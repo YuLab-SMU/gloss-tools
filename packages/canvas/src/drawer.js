@@ -8,6 +8,26 @@
     _activeDockTableCtrl = null;
   }
 
+  var stageTable = null;
+  function toggleStageTable(force) {
+    var c = getActiveCrystal();
+    if (!c || !c.primaryTableId) return;
+    state.focusFullscreen = false;
+    state.tableOpen = force || !state.tableOpen || !state.drawerOpen;
+    state.drawerOpen = state.tableOpen;
+    state._drawerUserToggled = true;
+    if (window.innerWidth < 860) { state.dockOpen = false; state.railOpen = false; renderDock(); }
+    renderDrawerSlot();
+    renderTopbar();
+    renderObjectStrip();
+  }
+
+  function refreshStageTable() {
+    if (!stageTable) return;
+    if (stageTable.crystal !== getActiveCrystal()) renderDrawerSlot();
+    else stageTable.ctrl.refreshSelection();
+  }
+
   function renderDrawerSlot() {
     var slotEl = document.getElementById("drawer-slot");
     var resizer = document.getElementById("drawer-resizer");
@@ -19,19 +39,28 @@
     var drawerArts = getAllVisibleArtifacts().filter(function (a) {
       return a.slot === "drawer" && !state.disabledArtifactIds[a.artifact_id];
     });
+    var c = getActiveCrystal();
+    var showTable = Boolean(state.tableOpen && state.drawerOpen && c && c.primaryTableId);
+    var tableBtn = document.getElementById("btn-stage-table");
+    tableBtn.classList.toggle("active", showTable);
+    tableBtn.setAttribute("aria-expanded", String(showTable));
     if (btnTog) {
       btnTog.style.display = drawerArts.length ? "inline-flex" : "none";
-      btnTog.classList.toggle("active", state.drawerOpen && drawerArts.length > 0);
+      btnTog.classList.toggle("active", state.drawerOpen && !showTable);
     }
-
-    if (!drawerArts.length || !state.drawerOpen) {
+    if (stageTable && (!showTable || stageTable.crystal !== c || stageTable.theme !== state.theme || stageTable.tid !== state.activeTableId)) {
+      stageTable.ctrl.destroy();
+      stageTable = null;
+      body.replaceChildren();
+    }
+    if ((!drawerArts.length && !showTable) || !state.drawerOpen) {
       slotEl.style.display = "none";
       if (resizer) resizer.style.display = "none";
       return;
     }
 
     var activeArt = drawerArts.find(function (a) { return a.artifact_id === state.activeDrawerArtifactId; }) || drawerArts[0];
-    state.activeDrawerArtifactId = activeArt.artifact_id;
+    if (activeArt) state.activeDrawerArtifactId = activeArt.artifact_id;
 
     slotEl.style.display = "flex";
     slotEl.style.height = state.drawerHeight + "px";
@@ -39,27 +68,44 @@
 
     hdr.innerHTML =
       '<div class="drawer-tabs">' +
+        (showTable ? '<select aria-label="切换数据表" class="input" id="drawer-table-id">' +
+          Object.keys(c.tables).map(function (tid) {
+            return '<option value="' + escHtml(tid) + '">' + escHtml(humanizeTableName(tid)) + " · " + (c.tables[tid]._lazy || c.tables[tid].remoteStream ? "预览 " : "") + c.tables[tid].rows.length + ' 行</option>';
+          }).join("") + '</select>' : "") +
         drawerArts.map(function (a) {
-          return '<button class="dock-tab' + (a.artifact_id === activeArt.artifact_id ? " active" : "") + '" data-drawer-art="' + escHtml(a.artifact_id) + '" type="button">' + escHtml(a.title || a.artifact_id) + "</button>";
+          return '<button class="dock-tab' + (!showTable && a.artifact_id === activeArt.artifact_id ? " active" : "") + '" data-drawer-art="' + escHtml(a.artifact_id) + '" type="button">' + escHtml(a.title || a.artifact_id) + "</button>";
         }).join("") +
       '</div><button class="icon-btn" id="btn-drawer-close" type="button" title="收起底部槽">' + ico("close", "sm") + "</button>";
 
     hdr.querySelectorAll("[data-drawer-art]").forEach(function (btn) {
       btn.addEventListener("click", function () {
+        state.tableOpen = false;
         state.activeDrawerArtifactId = btn.getAttribute("data-drawer-art");
         renderDrawerSlot();
       });
     });
     var cBtn = document.getElementById("btn-drawer-close");
     if (cBtn) cBtn.addEventListener("click", function () {
-      state.drawerOpen = false;
+      state.drawerOpen = state.tableOpen = false;
       state._drawerUserToggled = true;
       renderDrawerSlot();
-      renderStage();
     });
 
-    body.innerHTML = "";
-    body.appendChild(mountArtifactNode(activeArt, "widget-frame"));
+    if (showTable) {
+      if (!c.tables[state.activeTableId]) state.activeTableId = c.primaryTableId;
+      var picker = hdr.querySelector("#drawer-table-id");
+      picker.value = state.activeTableId;
+      picker.onchange = function () { state.activeTableId = picker.value; renderDrawerSlot(); };
+      if (!stageTable) {
+        stageTable = {
+          crystal: c, theme: state.theme, tid: state.activeTableId,
+          ctrl: GlossDataGrid.mountTableView(body, c, state.activeTableId, {}),
+        };
+        if (state.selectedEntities.length) refreshStageTable();
+      }
+    } else {
+      body.replaceChildren(mountArtifactNode(activeArt, "widget-frame"));
+    }
   }
 
   function renderOverlaySlot() {
@@ -273,7 +319,7 @@
         (state.liveServer
           ? '<button class="btn sm" id="btn-dock-imp-rev" type="button" title="导入导师或合作者发回的 .gloss-comments.json 批注回执">导入批注</button>' +
             '<button class="btn sm" id="btn-dock-copy-ref" type="button" title="复制待处理批注摘要">' + ico("copy", "sm") + "复制引用</button>"
-          : '<button class="btn sm accent" id="btn-dock-exp-rev" type="button" title="下载约 2 KB 的轻量批注回执文件，可直接微信或邮件发回作者">' + ico("download", "sm") + "导出批注回执 (.json)</button>" +
+          : '<button class="btn sm accent" id="btn-dock-exp-rev" type="button" title="下载批注回执">' + ico("download", "sm") + "导出批注回执 (.json)</button>" +
             '<button class="btn sm" id="btn-dock-copy-md" type="button" title="复制 Markdown 格式审阅意见清单">复制意见</button>') +
       "</div>";
     container.appendChild(topBar);
@@ -308,9 +354,8 @@
         '<div class="k-body"><div class="muted-empty" style="text-align:left;padding:4px 2px;">' +
           (scopedComments.length
             ? "当前筛选条件下没有批注。"
-            : (state.liveServer
-                ? '还没有图面批注。<br/><br/>• <strong>点击图中任意数据点或文字</strong> → 点击浮出的「+ 批注」<br/>• 点击底部 <strong>「框选」</strong> 圈选区域，或点击 <strong>「批注」</strong> 直接在图上插图钉留言<br/>• 也可点击上方「导入批注」合并导师发回的 <code>.gloss-comments.json</code> 审阅回执。'
-                : '还没有审阅批注。<br/><br/>• <strong>点击底部「批注」按钮</strong>，在图中任意位置点一下即可插图钉写审改意见<br/>• 或点击底部 <strong>「框选」</strong> 圈出一片可疑数据点批量留言<br/><br/><strong>如何发回作者？</strong> 全部写完后，点击上方蓝色的 <strong>「导出批注回执 (.json)」</strong>（仅约 2 KB），微信或邮件发回学生即可直接合并，无需重传整份大网页。')) +
+            : '还没有批注。选择「批注」后在图上点击，或框选多个数据点后添加意见。<br/><br/>' +
+              (state.liveServer ? '可导入协作者发回的批注回执。' : '完成后可导出批注回执发给作者。')) +
         "</div></div>";
       container.appendChild(emptyDiv);
       return;
@@ -487,14 +532,16 @@
     subBar.className = "chip-row";
     subBar.setAttribute("data-inspect-subbar", "1");
     [
-      { id: "selection", label: "数据检视" },
-      { id: "table", label: "原始表 (" + bizTableCount + ")" },
-      { id: "source", label: "绘图代码 (" + crys.sources.length + ")" },
-      { id: "trust", label: "版本与核验" },
+      { id: "selection", label: "选区" },
+      { id: "table", label: "表格 " + bizTableCount },
+      { id: "source", label: "代码" },
+      { id: "trust", label: "核验" },
     ].forEach(function (t) {
       var b = document.createElement("button");
       b.className = "chip" + (state.inspectSubTab === t.id ? " active" : "");
       b.type = "button";
+      b.dataset.inspect = t.id;
+      if (t.id === "source" && !crys.sources.length || t.id === "table" && !bizTableCount) return;
       b.textContent = t.label;
       b.addEventListener("click", function () { state.inspectSubTab = t.id; renderDock(); });
       subBar.appendChild(b);
@@ -563,7 +610,7 @@
                 '<button class="chip' + (curFont === "serif" ? " active" : "") + '" data-ff="serif" type="button">Serif</button>' +
                 '<button class="chip' + (curFont === "mono" ? " active" : "") + '" data-ff="mono" type="button">Mono</button>' +
               "</div>" +
-              (!isMultiText && movedDist > 7 ? '<button class="btn sm' + (curLeader ? " accent" : "") + '" id="btn-toggle-leader" type="button">' + (curLeader ? "✓ 牵引线已开" : "显示牵引线") + "</button>" : "") +
+              (!isMultiText && movedDist > 7 && !(_svgMountCache[crys.figure_id]?.__leaders?.[eid]) ? '<button class="btn sm' + (curLeader ? " accent" : "") + '" id="btn-toggle-leader" type="button">' + (curLeader ? "✓ 牵引线已开" : "显示牵引线") + "</button>" : "") +
             "</div>" +
             (isMultiText
               ? '<div style="display:flex;gap:4px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border-subtle);">' +
@@ -648,7 +695,8 @@
             mutateStyle(function (s) { s.fill = hx; });
           });
         });
-        tSec.querySelector("#btn-hide-txt").addEventListener("click", function () {
+        if (protectedLeader(crys, selTextIds)) tSec.querySelector("#btn-hide-txt").remove();
+        else tSec.querySelector("#btn-hide-txt").addEventListener("click", function () {
           mutateStyle(function (s) { s.hidden = true; });
           state.selectedTextEl = null;
           state.selectedTextIds = [];
@@ -712,6 +760,7 @@
         return crys.editDoc.textStyles[k] && crys.editDoc.textStyles[k].hidden;
       });
       var hasAnyVectorEdits =
+        Object.keys(crys.editDoc.leaderStyles || {}).length > 0 ||
         Object.keys((crys.editDoc && crys.editDoc.textOffsets) || {}).length > 0 ||
         Object.keys((crys.editDoc && crys.editDoc.textOverrides) || {}).length > 0 ||
         Object.keys((crys.editDoc && crys.editDoc.textStyles) || {}).length > 0;
@@ -757,6 +806,7 @@
         var bResetAll = polSec.querySelector("#btn-reset-all-layout");
         if (bResetAll) bResetAll.addEventListener("click", function () {
           pushEditHistory(crys);
+          crys.editDoc.leaderStyles = {};
           crys.editDoc.textOffsets = {};
           crys.editDoc.textOverrides = {};
           crys.editDoc.textStyles = {};
@@ -951,11 +1001,12 @@
             (state.selectedEntities.length > 30 ? '<span class="chip">+' + (state.selectedEntities.length - 30) + " 项</span>" : "") +
           "</div>" + bmTableHtml + "</div>";
       } else {
-        mSec.innerHTML =
-          '<div class="k-hdr"><span class="k-title">点击图表查数 · 圈选问 AI</span></div>' +
-          '<div class="k-body"><div class="muted-empty" style="text-align:left;padding:4px 2px;">• <strong>点击任意数据点或样本</strong>：查看原始数值，点「问 AI」即可把该点同步给 AI Agent 继续排查<br/>• <strong>点击底部「框选」或「批注」</strong>：圈选离群群体或插钉留言，回到聊天框直接说“按我标的改”即可</div></div>';
+        mSec.innerHTML = '<div class="k-body"><strong>' + escHtml(getLiveDisplayName(crys)) +
+          '</strong><div>在图上点选或框选数据，查看对应数值与跨图匹配。</div></div>';
       }
-      container.appendChild(mSec);
+      if (state.selectedMark || state.selectedEntities.length || state.brushedMarks.length) {
+        container.insertBefore(mSec, subBar.nextSibling);
+      } else if (!state.selectedTextEl && !state.selectedCalloutId) container.appendChild(mSec);
       mSec.querySelectorAll("[data-sel-ent]").forEach(function (b) {
         b.addEventListener("click", function () {
           setSelection([b.getAttribute("data-sel-ent")], { openInspect: true });
@@ -1031,7 +1082,7 @@
         '</div><span class="mono" id="tbl-match-count" style="font-size:10px;color:var(--text-muted);"></span></div>' +
         '<div class="k-body" style="padding:8px;">' +
           '<div id="tbl-results-host"></div>' +
-          '<div style="font-size:10.5px;color:var(--text-muted);">点击任意卡片或数据行可在左侧图面上反向定位高亮 · 窄栏自动卡片流，点「全屏宽表」浏览完整宽表</div>' +
+          '<div style="font-size:10.5px;color:var(--text-muted);">点击数据行可在图中定位，打开全屏宽表可查看所有列。</div>' +
         "</div>";
       container.appendChild(tSec2);
 
@@ -1111,18 +1162,19 @@
     // 1. Trust & Fidelity Kernel
     var trSec = document.createElement("div");
     trSec.className = "k-section";
-    var gate = aud.gate_status || "PASS";
-    var gateCls = gate === "FAIL" ? "bad" : (gate === "WARN" ? "warn" : "ok");
-    var gateLabel = gate === "FAIL" ? "校验未通过" : (gate === "WARN" ? "存在展示筛选提示" : "渲染层几何通过");
+    var gate = aud.gate_status;
+    var gateCls = !gate ? "" : gate === "FAIL" ? "bad" : (gate === "WARN" ? "warn" : "ok");
+    var gateLabel = !gate ? "未核验" : gate === "FAIL" ? "校验未通过" : (gate === "WARN" ? "存在展示筛选提示" : aud.files_only ? "文件核验通过" : "渲染层几何通过");
+    if (crys.editedOffline && gate === "PASS" && !aud.files_only) { gateCls = "warn"; gateLabel = "编辑待复核"; }
     trSec.innerHTML =
       '<div class="k-hdr"><span class="k-title">图形保真与核验记录</span><span class="chip ' + gateCls + '">' + escHtml(gateLabel) + "</span></div>" +
       '<div class="k-body"><div class="kv-grid">' +
         '<span class="kv-k">源文件指纹</span><span class="kv-v mono">' + escHtml((crys.capture_id || "").slice(0, 22)) + "…</span>" +
         '<span class="kv-k">绘图引擎</span><span class="kv-v">' + escHtml(typeof GlossHumanizer !== "undefined" ? GlossHumanizer.humanizeEngine(crys.engine) : (crys.engine || "R/SVG")) + "</span>" +
-        '<span class="kv-k">文件完整性</span><span class="kv-v">' + (aud.manifest_valid !== false ? ("未篡改 (" + (aud.checked_files || "—") + " 项已核对)") : "检测到文件改动") + "</span>" +
-        '<span class="kv-k">几何位置偏差</span><span class="kv-v">' + getActiveReceiptDelta(crys) + " pt（零手工拖偏）</span>" +
+        '<span class="kv-k">文件完整性</span><span class="kv-v">' + (aud.manifest_valid == null ? "未核验" : aud.manifest_valid ? ("未篡改 (" + (aud.checked_files || "—") + " 项已核对)") : "检测到文件改动") + "</span>" +
+        (getActiveReceiptDelta(crys) ? '<span class="kv-k">几何位置偏差</span><span class="kv-v">' + getActiveReceiptDelta(crys) + " pt</span>" : "") +
       "</div>" +
-      '<div style="font-size:10.8px;color:var(--text-muted);line-height:1.45;background:var(--bg-subtle);padding:6px 8px;border-radius:6px;">注：本校验仅证明成图坐标与作图输入表一致、无静默越界丢点；上游实验设计、分组合理性与统计检验方法仍需研究者与审稿人独立把关。</div>' +
+      '<div style="font-size:10.8px;color:var(--text-muted);line-height:1.45;background:var(--bg-subtle);padding:6px 8px;border-radius:6px;">核验范围以实际完成的检查为准，不涉及实验设计和统计方法。</div>' +
       (crys.dropXray && (crys.dropXray.n_upstream_excluded > 0 || crys.dropXray.n_unique_layer_drops > 0)
         ? '<div class="chip warn" style="width:fit-content;">入图前筛选 ' + (crys.dropXray.n_upstream_excluded || 0) + " 项 · 坐标越界隐藏 " + (crys.dropXray.n_unique_layer_drops || 0) + " 项</div>"
         : "") +
@@ -1693,10 +1745,15 @@
     var scrollEl = document.getElementById("dock-scroll");
     if (!pane || !tabsEl || !scrollEl) return;
 
+    if (state.dockOpen && window.innerWidth < 860 && state.drawerOpen) {
+      state.drawerOpen = false;
+      renderDrawerSlot();
+    }
+    document.getElementById("btn-toggle-dock").classList.toggle("active", state.dockOpen);
     pane.classList.toggle("collapsed", !state.dockOpen);
     pane.style.width = window.innerWidth <= 820 ? "" : (state.dockWidth + "px");
     if (resizer) resizer.classList.toggle("collapsed", !state.dockOpen);
-    if (!state.dockOpen) return;
+    if (!state.dockOpen) { _destroyDockTableCtrl(); return; }
 
     var crysAct = getActiveCrystal();
     var artCount = getAllVisibleArtifacts().length;
@@ -1705,10 +1762,10 @@
     var openCmtCount = activeOpenCmt || totalOpenCmt;
     var tabDefs = [];
     if (state.uiMode === "edit" && typeof GlossEditorStudio !== "undefined") {
-      tabDefs.push({ id: "studio", label: "编辑排版", badge: null, amber: false });
+      tabDefs.push({ id: "studio", label: "样式", badge: null, amber: false });
     }
     tabDefs.push(
-      { id: "inspect", label: "数据检视", badge: state.selectedEntities.length || null, amber: false },
+      { id: "inspect", label: "数据", badge: state.selectedEntities.length || null, amber: false },
       { id: "comments", label: "批注", badge: openCmtCount || null, amber: openCmtCount > 0 }
     );
     if (state.dockTab === "studio" && (state.uiMode !== "edit" || typeof GlossEditorStudio === "undefined")) {
@@ -1718,14 +1775,15 @@
       var diffPair = resolveDefaultDiffPair();
       var diffHub = diffPair ? computeDiffHubSummary(state.crystals[diffPair.oldFid], state.crystals[diffPair.newFid]) : null;
       var diffBadge = diffHub && diffHub.actionableCount > 0 ? diffHub.actionableCount : null;
-      tabDefs.push({ id: "diff", label: "版本对比", badge: diffBadge, amber: Boolean(diffBadge) });
+      tabDefs.push({ id: "diff", label: "对比", badge: diffBadge, amber: Boolean(diffBadge) });
     }
     if (artCount > 0 || state.liveServer) {
-      tabDefs.push({ id: "artifacts", label: "辅助工具", badge: artCount || null, amber: false });
+      tabDefs.push({ id: "artifacts", label: "工具", badge: artCount || null, amber: false });
     }
+    if (!tabDefs.some(function (tab) { return tab.id === state.dockTab; })) state.dockTab = "inspect";
     tabsEl.innerHTML = tabDefs.map(function (t) {
       return (
-        '<button class="dock-tab' + (state.dockTab === t.id ? " active" : "") + '" data-dock-tab="' + t.id + '" role="tab" type="button">' +
+        '<button class="dock-tab' + (state.dockTab === t.id ? " active" : "") + '" data-dock-tab="' + t.id + '" role="tab" aria-selected="' + (state.dockTab === t.id) + '" type="button">' +
           "<span>" + t.label + "</span>" +
           (t.badge ? '<span class="tab-badge' + (t.amber ? " amber" : "") + '">' + t.badge + "</span>" : "") +
         "</button>"
@@ -1741,10 +1799,28 @@
     var activeDockTabBtn = tabsEl.querySelector(".dock-tab.active");
     if (activeDockTabBtn) {
       requestAnimationFrame(function () {
-        GlossMotion.syncSlidingIndicator(tabsEl, activeDockTabBtn, "dock-tab-indicator");
+        if (activeDockTabBtn.isConnected && tabsEl.offsetWidth) {
+          activeDockTabBtn.scrollIntoView({ block: "nearest", inline: "nearest" });
+          GlossMotion.syncSlidingIndicator(tabsEl, activeDockTabBtn, "dock-tab-indicator");
+        }
       });
     }
 
+    var key = [state.activeFigId, state.dockTab, state.dockTab === "inspect" ? state.inspectSubTab : ""].join("/");
+    var samePanel = scrollEl.dataset.panel === key;
+    if (samePanel && _activeDockTableCtrl && state.dockTab === "inspect" && state.inspectSubTab === "table" &&
+        scrollEl._crystal === crysAct && scrollEl._theme === state.theme && scrollEl._table === state.activeTableId &&
+        scrollEl._internal === state.showInternalTables) {
+      _activeDockTableCtrl.refreshSelection();
+      return;
+    }
+    var target = state.dockTab === "inspect" ? state.selectedMark || state.brushedBoxPt : state.selectedTextEl;
+    var scrollTop = samePanel && scrollEl._target === target ? scrollEl.scrollTop : 0;
+    scrollEl._target = target;
+    scrollEl.dataset.panel = key;
+    scrollEl._crystal = crysAct;
+    scrollEl._theme = state.theme;
+    scrollEl._internal = state.showInternalTables;
     var preserveArtifactsDom = (state.dockTab === "artifacts" && scrollEl.getAttribute("data-rendered-tab") === "artifacts");
     if (!preserveArtifactsDom) {
       _destroyDockTableCtrl();
@@ -1756,24 +1832,32 @@
     else if (state.dockTab === "diff") renderDiffTab(scrollEl);
     else if (state.dockTab === "artifacts") renderArtifactsTab(scrollEl);
     else renderInspectTab(scrollEl);
-    if (!preserveArtifactsDom) {
+    scrollEl._table = state.activeTableId;
+    scrollEl.scrollTop = scrollTop;
+    if (!preserveArtifactsDom && !samePanel) {
       GlossMotion.staggerEnter(scrollEl, ".gk-card, .comment-card, .art-card", { maxItems: 7, stepSec: 0.03 });
     }
   }
 
+  var lastModalFocus;
   function openModal(title, bodyHtml) {
     var bd = document.getElementById("modal-backdrop");
     var tt = document.getElementById("modal-title");
     var mb = document.getElementById("modal-body");
     if (!bd || !tt || !mb) return;
+    if (bd.style.display === "none") lastModalFocus = document.activeElement;
+    hideCanvasActionPill();
     tt.textContent = title;
     mb.innerHTML = bodyHtml;
     bd.style.display = "flex";
+    mb.scrollTop = 0;
+    document.getElementById("btn-modal-close").focus();
   }
 
   function closeModal() {
     var bd = document.getElementById("modal-backdrop");
     if (bd) bd.style.display = "none";
+    if (lastModalFocus && lastModalFocus.isConnected) lastModalFocus.focus();
   }
 
   function describeAuditFinding(f) {
@@ -1805,8 +1889,8 @@
     if (!crys) return;
     var aud = crys.auditSummary || {};
     var hasDrops = Boolean(crys.dropXray && crys.dropXray.n_unique_layer_drops > 0);
-    var gate = aud.gate_status || "PASS";
-    var gateCn = gate === "FAIL" ? "存在阻断告警 (FAIL)" : (gate === "WARN" ? "有展示筛选/越界提示 (需核对图注)" : "成图几何与文件指纹校验通过");
+    var gate = aud.gate_status;
+    var gateCn = !gate ? "未提供核验结果" : gate === "FAIL" ? "存在阻断告警 (FAIL)" : (gate === "WARN" ? "有展示筛选/越界提示 (需核对图注)"  : aud.files_only ? "文件指纹已核验" : "成图核验通过");
     var findings = (aud.findings || []).map(function (f) {
       var sev = f.severity || "INFO";
       var cls = sev === "FAIL" ? "bad" : (sev === "WARN" ? "warn" : "ok");
@@ -1821,7 +1905,7 @@
           (rem ? '<div style="font-size:11px;color:var(--text-muted);">建议：' + escHtml(rem) + "</div>" : "") +
         "</div>"
       );
-    }).join("") || '<div class="muted-empty">成图几何坐标与输入数据表核对一致，未检出静默越界丢点。</div>';
+    }).join("") || '<div class="muted-empty">没有其他核验记录。</div>';
     var checksObj = aud.checks || (state.deliveryReceipt && state.deliveryReceipt.checks) || null;
     var checksHtml = "";
     if (checksObj) {
@@ -1846,22 +1930,22 @@
     var derivedNotice = state.derivedPackage
       ? '<div style="margin:6px 0;padding:7px 10px;border-radius:8px;background:var(--warn-soft, rgba(217,119,6,0.1));border:1px solid var(--warn, #d97706);font-size:11.5px;">' +
           '<strong>派生分享包 (' + escHtml(state.shareMode) + ')：</strong>当前离线包仅展示导出时核验结果，部分源表/脚本已按分享策略裁去，不可当作完整 <code>.gloss/</code> 重新审计。' +
-          (state.offlineEditedAfterVerify ? " <em>（当前已做离线编辑，结果待复核）</em>" : "") +
+          (crys.editedOffline ? " <em>（当前已做离线编辑，结果待复核）</em>" : "") +
         "</div>"
-      : (state.offlineEditedAfterVerify ? '<div style="margin:6px 0;font-size:11.5px;color:var(--warn, #d97706);">当前已做离线编辑，待重新核验。</div>' : "");
+      : (crys.editedOffline ? '<div style="margin:6px 0;font-size:11.5px;color:var(--warn, #d97706);">当前已做离线编辑，待重新核验。</div>' : "");
     openModal(
       "绘图几何校验与核验边界说明",
       '<div class="kv-grid">' +
         '<span class="kv-k">当前图表</span><span class="kv-v">' + escHtml(getLiveDisplayName(crys)) + "</span>" +
         '<span class="kv-k">包类型</span><span class="kv-v">' + escHtml(state.shareMode === "review" ? "外部审阅派生包 (Review)" : (state.shareMode === "public" ? "公开展示包 (Public)" : "内部完整归档 (Archive)")) + "</span>" +
-        '<span class="kv-k">渲染层结论</span><span class="kv-v">' + escHtml(gateCn) + "</span>" +
-        '<span class="kv-k">几何偏移量</span><span class="kv-v">Δ = ' + getActiveReceiptDelta(crys) + " pt（数据点未被手工拖偏）</span>" +
+        '<span class="kv-k">源图核验</span><span class="kv-v">' + escHtml(gateCn) + "</span>" +
+        (getActiveReceiptDelta(crys) ? '<span class="kv-k">几何偏移量</span><span class="kv-v">Δ = ' + getActiveReceiptDelta(crys) + " pt</span>" : "") +
         '<span class="kv-k">源文件指纹</span><span class="kv-v mono">' + escHtml((crys.capture_id || "").slice(0, 30)) + "…</span>" +
       "</div>" +
       derivedNotice +
       checksHtml +
       '<div style="margin:10px 0;padding:8px 10px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);font-size:11.8px;color:var(--text-sec);line-height:1.5;">' +
-        "<strong>严谨边界声明：</strong>本绿标仅证明「绘图脚本生成的几何位置与打包后文件未被篡改」，<strong>不代表对上游实验设计、样本分组合理性或统计检验方法的背书</strong>，科学结论仍须经研究者与同行审稿人独立把关。" +
+        "<strong>严谨边界声明</strong><br/>文件核验只检查清单中的文件指纹。图形保真、数据完整和数值声明需要分别核验，研究结论仍需独立判断。" +
       "</div>" +
       (hasDrops
         ? '<div style="display:flex;justify-content:flex-end;"><button class="btn sm accent" id="btn-modal-xray" type="button">' + ico("eye", "sm") + (state.showOobXray ? "关闭越界丢点透视" : "在图中透视越界隐藏点") + "</button></div>"
@@ -1877,6 +1961,12 @@
     });
   }
 
+  function exportOption(id, icon, label, hint, title, disabled) {
+    return '<button class="export-option" type="button" id="' + id + '"' +
+      (title ? ' title="' + escHtml(title) + '"' : "") + (disabled ? " disabled" : "") + '>' +
+      ico(icon, "md") + '<span>' + escHtml(label) + '<small>' + escHtml(hint) + '</small></span></button>';
+  }
+
   function openExportModal() {
     var crys = getActiveCrystal();
     if (!crys) return;
@@ -1889,43 +1979,28 @@
         return t + "(" + (revPrev.included_columns[t] || []).length + "列)";
       }).join(" · ") || "无原始表";
       prevHtml =
-        '<div id="share-preview-box" style="margin-bottom:10px;padding:8px 10px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);font-size:11.5px;line-height:1.5;">' +
-          '<div style="font-weight:600;margin-bottom:4px;">分享内容预览（单图 ' + escHtml(revPrev.share_mode.toUpperCase()) + '）</div>' +
-          '<div>包含图表：<code>' + escHtml((revPrev.included_figures || []).join(", ")) + '</code> · 文件 ' + (revPrev.included_files || []).length + ' 项 · 约 ' + revPrev.estimated_kb + ' KB</div>' +
-          '<div>允许列：<code>' + escHtml(colSummary) + '</code> · 批注 ' + (revPrev.n_comments || 0) + ' 条 · 证据 ' + (revPrev.n_evidence || 0) + ' 条</div>' +
-          '<div style="color:var(--text-muted);">已默认裁去：' + escHtml((revPrev.omitted_categories || []).join(", ") || "无") + '</div>' +
-        "</div>";
+        '<details id="share-preview-box"><summary>查看' + (isPub ? "公开" : "审阅") + '范围 · 约 ' + revPrev.estimated_kb + ' KB 数据</summary>' +
+          '<div>包含 ' + (revPrev.included_files || []).length + ' 个文件 · ' + escHtml(colSummary) + ' · 批注 ' + (revPrev.n_comments || 0) + ' 条 · 证据 ' + (revPrev.n_evidence || 0) + ' 条</div>' +
+          '<div>已移除 ' + escHtml((revPrev.omitted_categories || []).join(", ") || "无") + '</div>' +
+        "</details>";
     }
-    var archiveCard = isDerived
-      ? '<div class="art-card" id="exp-living" style="opacity:0.55;cursor:not-allowed;"><div class="art-card-top"><span class="art-card-title">导出完整归档包 (Archive · 不可用)</span><span class="mono">受限于当前包</span></div><div class="art-card-sum">当前打开的是派生分享包，原始脚本与未授权列已被裁去，无法还原为完整内部归档。</div></div>'
-      : '<div class="art-card" id="exp-living"><div class="art-card-top"><span class="art-card-title">导出内部完整归档包 (Archive)</span><span class="mono">全集 .gloss.html</span></div><div class="art-card-sum">完整打包课题全部选中源包、SHA-256 清单、视图与工作记录，仅供内部归档与继续工作。</div></div>';
-    var offlineCapNote = !state.liveServer
-      ? '<div id="offline-cap-note" style="margin-bottom:8px;padding:6px 10px;border-radius:6px;background:var(--bg-subtle);font-size:11.2px;color:var(--text-muted);">当前为纯静态离线模式：不支持在线重跑分析脚本，但可完整阅读图表、对照版本差异、写批注并导出 <code>.gloss-comments.json</code> 回执。</div>'
-      : "";
-    var pubCard =
-      '<div class="art-card" id="exp-public-card" style="cursor:default;">' +
-        '<div class="art-card-top"><span class="art-card-title">导出公开展示包 (Public · 仅画面与汇总)</span><span class="mono">_public.gloss.html</span></div>' +
-        '<div class="art-card-sum">剔除全部原始表、源码、批注、证据与微件，仅保留确认画面与图例。</div>' +
-        '<label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;cursor:pointer;">' +
-          '<input type="checkbox" id="chk-confirm-public-review" />' +
-          '<span>我已人工核查图面文字、姓名标签与图像不含敏感信息</span>' +
-        '</label>' +
-        '<div style="margin-top:6px;display:flex;justify-content:flex-end;">' +
-          '<button class="btn sm" id="btn-export-public" type="button" disabled>确认并导出 Public 包</button>' +
-        '</div>' +
-      '</div>';
     openModal(
-      "导出图表与分享清单",
-      offlineCapNote +
-      prevHtml +
-      '<div class="art-card" id="exp-review-json" style="border-color:var(--accent);background:var(--accent-soft);"><div class="art-card-top"><span class="art-card-title">导出轻量批注回执（推荐合作者/审稿人回传）</span><span class="mono">~2 KB .json</span></div><div class="art-card-sum">仅打包您在图上留下的审阅批注、源版本标识与语义锚点，微信/邮件秒发；作者运行 glt comment import 即可核验并合并。</div></div>' +
-      '<div class="art-card" id="exp-single-html"><div class="art-card-top"><span class="art-card-title">导出单图外部审阅包 (Review · 白名单隔离)</span><span class="mono">单图 _review.gloss.html</span></div><div class="art-card-sum">严格裁去兄弟图、跨图索引、源码脚本、私有工作台记录与未授权列，仅保留本图、获准列与批注。</div></div>' +
-      pubCard +
-      '<div class="art-card" id="exp-svg"><div class="art-card-top"><span class="art-card-title">导出纯净出版级矢量 SVG</span><span class="mono">.svg</span></div><div class="art-card-sum">自动剔除交互选框与压暗态，无损保留排版、白边与引线标注，可直接用于期刊投稿。</div></div>' +
-      '<div id="exp-studio-slot"></div>' +
-      '<div class="art-card" id="exp-png"><div class="art-card-top"><span class="art-card-title">下载 300 DPI 高清位图</span><span class="mono">.png</span></div><div class="art-card-sum">适合插入组会 PPT 或 Word 初稿。</div></div>' +
-      '<div class="art-card" id="exp-copy-png"><div class="art-card-top"><span class="art-card-title">复制 300 DPI 高清图到剪贴板</span><span class="mono">Clipboard</span></div><div class="art-card-sum">一键直接粘贴至 PowerPoint / Keynote / Word / 飞书。</div></div>' +
-      archiveCard
+      "导出与分享",
+      '<div class="export-group"><h4>当前图表 · ' + escHtml(getLiveDisplayName(crys)) + '</h4>' +
+        exportOption("exp-svg", "pen", "SVG 矢量图", "保留文字与标注") +
+        exportOption("exp-png", "download", "PNG 图片", "300 DPI · 文档与演示") +
+        exportOption("exp-copy-png", "copy", "复制图片", "300 DPI · 写入剪贴板") +
+        '<div id="exp-studio-slot"></div>' +
+      '</div><div class="export-group"><h4>交互文件与批注</h4>' +
+        (isPub ? "" : exportOption("exp-single-html", "fileText", "单图审阅 · HTML", "仅保留获准列和批注", "导出单图外部审阅包 (Review · 白名单隔离)")) +
+        exportOption("exp-review-json", "comment", "批注回执 · JSON", "仅含批注与定位信息") +
+        exportOption("exp-living", "layers", "内部归档 · HTML", isDerived ? "派生文件无法还原完整归档" : "全部图表、原始数据与工作记录", "导出内部完整归档包 (Archive)", isDerived) +
+      '</div>' + prevHtml +
+      '<div id="exp-public-card"><label><input type="checkbox" id="chk-confirm-public-review" />' +
+        '我已核查图中文字和图像不含敏感信息</label>' +
+        '<button class="btn sm" id="btn-export-public" type="button" disabled>导出公开版 · 仅画面与汇总</button>' +
+      '</div>' +
+      (!state.liveServer ? '<div id="offline-cap-note">离线文件可查看图表和批注，无法重跑分析脚本。</div>' : "")
     );
     var mb = document.getElementById("modal-body");
     var pubChk = mb.querySelector("#chk-confirm-public-review");
@@ -1934,12 +2009,12 @@
       pubChk.addEventListener("change", function () { pubBtn.disabled = !pubChk.checked; });
       pubBtn.addEventListener("click", function () {
         if (!pubChk.checked) return;
-        downloadShareHtml("public", { singleFigure: true });
+        downloadShareHtml("public", { singleFigure: true, allowPublic: true });
         closeModal();
       });
     }
     mb.querySelector("#exp-review-json").addEventListener("click", function () { closeModal(); downloadReviewReceiptJson(); });
-    mb.querySelector("#exp-single-html").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadSingleFigureHtml(); closeModal(); }); });
+    if (!isPub) mb.querySelector("#exp-single-html").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadSingleFigureHtml(); closeModal(); }); });
     mb.querySelector("#exp-svg").addEventListener("click", function (ev) { GlossMotion.withButtonLoading(ev.currentTarget, function () { downloadActiveSvg(); closeModal(); }); });
     var stSlot = mb.querySelector("#exp-studio-slot");
     if (stSlot && typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.mountExportCards) {
@@ -1954,21 +2029,25 @@
 
   function openShortcutsModal() {
     var rows = [
-      ["⌘K / Ctrl+K", "打开全局搜索与指令面板（实体 / 视图 / 微件 / 指令）"],
-      ["Space + 拖拽", "任意缩放比例下抓手平移画布"],
-      ["⌘/Ctrl + 滚轮", "以鼠标指针为中心无级缩放画布"],
-      ["+ / − / 0 / 双击空白", "放大 / 缩小 / 适应 100% 视口"],
-      ["Shift + 点击文字", "多选矢量标签（支持成组拖拽、批量字号/斜体/改色与对齐分布）"],
-      ["方向键 / Shift+方向键", "精确微调选中文本 1pt / 5pt（同步配对白边）"],
-      ["拖拽文字（按住 Alt）", "自动吸附对齐参考线（按住 Alt 临时取消吸附）"],
-      ["双击文本 / 引线", "原位改字（主标题实时同步顶栏）"],
-      ["Delete / Backspace", "隐藏选中冗余标签或删除选中锚定引线"],
-      ["M / B / C", "图面批注图钉 / 框选区域 / 物理锚定引线工具"],
-      ["V / T / S / R / Z / L", "编辑模式：选择 / 自由富文本 / 显著性括号 / 高亮框 / 局部放大 / 图例拖拽"],
-      ["⌘D / Delete", "复制选中标注 / 隐藏选中文本或删除选中标注"],
-      ["⌘Z / ⌘⇧Z", "撤销 / 重做直接操纵（自动保存至 canvas_edits.json）"],
-      ["] / ? / Esc", "展开收起右侧栏 / 快捷键清单 / 退出当前工具与选中"],
+      ["⌘K / Ctrl+K", "搜索图表、数据与操作"],
+      ["Space + 拖动", "平移画布"],
+      ["⌘/Ctrl + 滚轮", "以指针为中心缩放"],
+      ["+ / − / 0", "放大 / 缩小 / 适应窗口"],
+      ["V / H / F", "选择 / 平移 / 专注看图"],
+      ["[ / ] / D", "图表导航 / 右侧面板 / 数据表"],
+      ["M / B / C", "批注 / 框选 / 引线"],
+      ["Shift + 点击文字", "多选文字"],
+      ["方向键 / Shift + 方向键", "移动 1 pt / 5 pt"],
+      ["Alt + 拖动文字", "临时关闭吸附"],
+      ["双击文字或引线", "编辑内容"],
+      ["Delete / Backspace", "隐藏所选文字或删除标注"],
+      ["⌘Z / ⌘⇧Z", "撤销 / 重做"],
+      ["? / Esc", "查看快捷键 / 退出工具或取消选择"],
     ];
+    if (typeof GlossEditorStudio !== "undefined") {
+      rows.push(["T / S / R / Z / L", "编辑模式下添加文字、括号、矩形、局部放大或移动图例"]);
+      rows.push(["⌘D / Ctrl+D", "复制所选标注"]);
+    }
     openModal(
       "画布快捷键速查",
       '<div class="shortcut-grid">' +

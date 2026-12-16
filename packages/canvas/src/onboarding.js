@@ -1,7 +1,7 @@
   /* ===== DISCOVERABILITY, ONBOARDING & INTERACTIVE LEGEND (`GlossOnboarding`) =====
    * Solves "users don't know where to click" via:
    *  1. Chart-type-adaptive Contextual Hint Bar (1-line dismissible tip)
-   *  2. First-Visit Pulsing SVG Coach Beacon anchored to a real interactive mark
+   *  2. Optional SVG coach beacon anchored to an interactive mark
    *  3. Driver.js 3-Step Interactive Spotlight Tour (triggered via `? 引导`)
    *  4. Clickable & hover-previewable ggplot/heatmap Legend Group Spotlighting
    */
@@ -136,6 +136,7 @@
         closeBtn.addEventListener("click", function (ev) {
           ev.stopPropagation();
           if (typeof state !== "undefined" && state) state.hintBarDismissed = true;
+          if (typeof savePreferences === "function") savePreferences();
           if (typeof document !== "undefined") {
             document.querySelectorAll(".gloss-hint-bar").forEach(function (n) { n.remove(); });
           }
@@ -463,8 +464,8 @@
           steps.push({
             element: figPane,
             popover: {
-              title: "① 点图查真值 · 拖框批量选",
-              description: "悬停或单击图中的数据点、多边形、进化支或图例即可实时聚光；按住 Shift+拖拽可框选多点查看明细。",
+              title: "① 点图查数，拖动框选",
+              description: "点击数据点或图例即可高亮。使用框选工具或按住 Shift 拖动，可查看多条记录。",
               side: "right",
               align: "center",
             },
@@ -476,7 +477,7 @@
             element: tblOrTabs,
             popover: {
               title: "② 自由分屏与自适应宽表",
-              description: "拖动标签页可左右/上下分屏；窄窗格自动切换「卡片流」，点击「全屏宽表」即可用专业表格排序、筛选与导出 CSV。",
+              description: "拖动标签可上下或左右分屏，拖动分隔线可调整比例。窄屏可在顶部切换窗格。",
               side: "bottom",
               align: "start",
             },
@@ -516,19 +517,20 @@
             element: stageTarget,
             popover: {
               title: "① 直接点击图元查原始数值",
-              description: "所有数据点、空间微区、树节点和图例都可悬停或点击；底层坐标物理锁定，绝不篡改科学数据。",
+              description: "点选图中标记，再点「查数」查看对应记录。图中可用的操作取决于原文件保留的数据。",
               side: "right",
               align: "center",
             },
           });
         }
-        var dockTarget = document.getElementById("dock-pane");
+        var dockTarget = document.getElementById("btn-stage-table");
+        if (!_isVisibleEl(dockTarget)) dockTarget = document.getElementById("btn-stage-inspect");
         if (_isVisibleEl(dockTarget)) {
           steps.push({
             element: dockTarget,
             popover: {
-              title: "② 右侧检视、原始表与批注",
-              description: "选中任意图元后这里自动展示中文指标与分布对比；切到「原始表」支持卡片阅读和一键「全屏宽表」排序筛选。",
+              title: "② 选区和数据表",
+              description: "底栏显示当前选区。图表附带数据表时，点击「数据表」可搜索样本并在图中定位。",
               side: "left",
               align: "start",
             },
@@ -542,19 +544,19 @@
           element: pillTarget,
           popover: {
             title: "③ 框选对比、图钉批注与导出",
-            description: "点「框选」圈选局部样本，点「批注」在图上插图钉写意见，右上角可随时导出 2 KB 批注回执或无损投稿 SVG。",
+            description: "用「框选」圈出多个样本，或用「批注」在图中留下意见。右上角可导出图片和批注回执。",
             side: "top",
             align: "center",
           },
         });
       } else {
-        var topRight = document.getElementById("surface-switch") || document.getElementById("btn-export-open");
+        var topRight = document.getElementById("btn-export-open");
         if (_isVisibleEl(topRight)) {
           steps.push({
             element: topRight,
             popover: {
               title: "③ 随时切换视图与无损导出",
-              description: "顶栏可一键切换「自由画布 / 工作台 / 组图版 / 关系图」，也可随时导出无损矢量 SVG、高清 PNG 或批注回执。",
+              description: "从顶栏切换视图，或导出矢量 SVG、高清 PNG 和批注回执。",
               side: "bottom",
               align: "end",
             },

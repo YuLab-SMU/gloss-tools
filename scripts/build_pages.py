@@ -749,7 +749,7 @@ def _read_project_version() -> str:
         m = re.search(r'^version\s*=\s*"([^"]+)"', pyproj.read_text(encoding="utf-8"), re.M)
         if m:
             return m.group(1).strip()
-    return "0.5.0"
+    return "0.6.0"
 
 
 _PAYLOAD_SCRIPT_RE = re.compile(

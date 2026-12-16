@@ -2,16 +2,12 @@
 
 /* Edit Mode visual banner & Data-Rail indicator */
 .studio-edit-toolbar {
-  pointer-events: auto;
   display: none;
   align-items: center;
-  gap: 3px;
-  padding: 4px 6px;
-  border-radius: var(--r-md);
-  background: var(--bg-hud);
-  border: 1px solid var(--accent-ring);
-  box-shadow: var(--shadow-float);
-  backdrop-filter: blur(8px);
+  gap: 2px;
+  padding-left: 5px;
+  border-left: 1px solid var(--border);
+  margin-left: 3px;
 }
 body[data-ui-mode="edit"][data-surface="workbench"] .studio-edit-toolbar {
   display: inline-flex;
@@ -29,7 +25,7 @@ body[data-ui-mode="edit"][data-surface="workbench"] .studio-edit-toolbar {
   white-space: nowrap;
 }
 .studio-tool-btn {
-  height: 26px;
+  height: 32px;
   padding: 0 7px;
   border: 0;
   border-radius: var(--r-xs);
@@ -38,7 +34,7 @@ body[data-ui-mode="edit"][data-surface="workbench"] .studio-edit-toolbar {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font: 500 11px/1 var(--font-sans);
+  font: 500 12px/1 var(--font-sans);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -150,7 +146,7 @@ body[data-ui-mode="edit"][data-surface="workbench"] .studio-edit-toolbar {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font: 600 11px/1.25 var(--font-sans);
+  font: 600 13px/1.25 var(--font-sans);
   color: var(--text);
   letter-spacing: 0.02em;
 }
@@ -411,6 +407,7 @@ body[data-ui-mode="edit"][data-surface="workbench"] .studio-edit-toolbar {
   flex-direction: column;
   gap: 3px;
 }
+.st-receipt-box.warn { background: var(--amber-soft); color: var(--amber); border-color: var(--amber-border); }
 .st-receipt-box.fail {
   border-color: var(--rose-border);
   background: var(--rose-soft);
@@ -455,3 +452,68 @@ body[data-ui-mode="edit"][data-surface="workbench"] .studio-edit-toolbar {
   font-size: 10.5px;
   color: var(--text-muted);
 }
+
+.st-expand { background: none; border: none; color: var(--text-muted); padding: 2px; cursor: pointer; }
+.st-card.collapsed .st-expand { transform: rotate(-90deg); }
+.st-card-hdr { background: transparent; min-height: 38px; padding: 7px 0; }
+.st-card-hdr:hover { color: var(--accent); }
+.st-card-title { margin-right: auto; }
+.st-card-body { padding: 10px 2px 14px; gap: 10px; }
+.st-card:not(.is-focus) { border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+.st-card.is-focus { padding: 0 10px; margin: 8px 0; }
+.dock-scroll[data-rendered-tab="studio"] { gap: 0; padding: 6px 16px 16px; }
+.dock-scroll[data-rendered-tab="studio"] > .st-row { padding: 8px 0 12px; }
+.st-num { min-width: 68px; }
+.st-lbl, .st-row .btn, .st-preset-name { font-size: 12px; }
+@container stage (max-width: 1210px) {
+  .studio-tool-btn span { display: none; }
+}
+@container stage (max-width: 860px) {
+  body[data-ui-mode="edit"] .stage-tools .labeled > span:not([data-ico]) { display: none; }
+}
+@container stage (max-width: 660px) {
+  body[data-ui-mode="edit"] .stage-pill { height: auto; flex-wrap: wrap; padding-block: 4px; }
+  body[data-ui-mode="edit"] .stage-tools { display: contents; }
+  .studio-edit-toolbar { order: 5; width: 100%; border: none; border-top: 1px solid var(--border-subtle); padding: 4px 0 0; margin: 0; justify-content: space-evenly; }
+  .studio-tool-btn { min-width: 32px; justify-content: center; }
+}
+
+/* A wider, screen-space picking stroke leaves printed stroke widths alone. */
+.crystal-board [data-leader-hit] {
+  pointer-events: stroke;
+  cursor: grab;
+  fill: none;
+  stroke-linecap: round;
+  stroke: var(--accent);
+  stroke-width: 12;
+  stroke-opacity: 0;
+  touch-action: none;
+}
+.crystal-board [data-leader-hit]:hover { stroke-opacity: .16; }
+.crystal-board [data-leader-hit]:active { cursor: grabbing; }
+.leader-header, .leader-colors, .leader-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.leader-header { justify-content: space-between; margin-block: 2px 4px; }
+#leader-picker { min-width: 0; width: 100%; font-size: 12px; text-overflow: ellipsis; cursor: pointer; }
+.dock-scroll > #leader-picker { margin-bottom: 10px; }
+.leader-header #leader-picker { font-weight: 600; font-size: 13px; }
+body[data-ui-mode="edit"] .crystal-board .board-svg-host { touch-action: none; }
+.leader-header .st-seg { flex-shrink: 0; }
+.leader-header .st-seg-btn { min-width: 54px; }
+.leader-card { display: flex; flex-direction: column; gap: 12px; }
+.st-card.leader-card { padding: 12px; }
+.leader-guide { font-size: 12px; color: var(--text-sec); line-height: 1.6; }
+.leader-card .st-seg-btn svg { display: block; margin: 3px 0; }
+.leader-slider {
+  display: grid;
+  grid-template-columns: 54px minmax(45px,1fr) 58px;
+  align-items: center;
+  gap: 8px;
+}
+.leader-slider input { width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.leader-slider output { text-align: right; font: 11px var(--font-mono); }
+.leader-actions { padding-top: 10px; border-top: 1px solid var(--border-subtle); flex-wrap: wrap; }
+.leader-actions #leader-sync { margin-left: auto; }

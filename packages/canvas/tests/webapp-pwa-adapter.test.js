@@ -210,6 +210,22 @@ describe("M1/M2/M4 Modular Web App, GlossDataAdapter & GlossBrowserFS", () => {
     expect(badEnv.audit_summary.gate_status).toBe("FAIL");
   });
 
+  test("reports absent manifest digests and leaves unverified files ungraded", async () => {
+    const { GlossBrowserFS } = evalModules({ window: {} });
+    const entries = [
+      { name: "asset-map.json", text: "{}" },
+      { name: "scene/scene.svg", text: "<svg/>" },
+    ];
+    const file = { name: "figure.gloss.zip", arrayBuffer: async () => buildTestZip(entries) };
+    const bare = await GlossBrowserFS.importZipFile(file);
+    expect(bare.audit_summary.manifest_valid).toBeNull();
+    expect(bare.audit_summary.gate_status).toBeNull();
+    entries.push({ name: "manifest.json", text: JSON.stringify({ files: [{ path: "asset-map.json" }] }) });
+    const incomplete = await GlossBrowserFS.importZipFile(file);
+    expect(incomplete.audit_summary.gate_status).toBe("FAIL");
+    expect(incomplete.audit_summary.findings[0].code).toBe("missing_sha256");
+  });
+
   test("GlossBrowserFS mounts multi-figure project dir, reads binary range, writes .gloss.work/, and blocks .gloss/ writes", async () => {
     const { GlossBrowserFS } = evalModules({ window: {} });
     const binPayload = new Uint8Array([10, 20, 30, 40, 50, 60, 70, 80]);
@@ -244,6 +260,11 @@ describe("M1/M2/M4 Modular Web App, GlossDataAdapter & GlossBrowserFS", () => {
     // Zero-copy binary Range read on sparse_expr.bin
     const slicedAb = await GlossBrowserFS.readBinaryRange("fig1", "tables/sparse_expr.bin", 2, 5);
     expect(Array.from(new Uint8Array(slicedAb))).toEqual([30, 40, 50, 60]);
+    expect(env.audit_summary.gate_status).toBeNull();
+    const portable = structuredClone(env);
+    await GlossBrowserFS.inlineArchiveBinaries(portable);
+    expect(portable.bundle_files["tables/sparse_expr.bin"].base64).toEqual(Buffer.from(binPayload).toString("base64"));
+    expect(env.bundle_files["tables/sparse_expr.bin"].remote_stream).toBe(true);
 
     // In-place write to .gloss.work/ succeeds
     const wr = await GlossBrowserFS.writeWorkJson("fig1", "canvas_edits.json", { activeViewId: "nature_cb" });

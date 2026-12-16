@@ -64,7 +64,7 @@ dependencies = [
 
 [[package]]
 name = "gloss-cli"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "gloss-core",
  "serde_json",
@@ -72,7 +72,7 @@ dependencies = [
 
 [[package]]
 name = "gloss-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "miniz_oxide",
  "roxmltree",
@@ -83,14 +83,14 @@ dependencies = [
 
 [[package]]
 name = "gloss-ffi"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "gloss-core",
 ]
 
 [[package]]
 name = "gloss-wasm"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "gloss-core",
 ]

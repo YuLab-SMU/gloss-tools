@@ -3,6 +3,7 @@
   function defaultEditDoc() {
     return {
       activeViewId: "__original__",
+      leaderStyles: {},  // { labelId: { stroke, width, dash, gap } } — never store a data coordinate
       textOffsets: {},   // { eid: { dx, dy } }
       textOverrides: {}, // { eid: "new text (supports *italic*, **bold**, ^sup^, _sub_, \\n)" }
       textStyles: {},    // { eid: { fontSize, fontWeight, fontStyle, fontFamily, fill, rotation, textAnchor, halo, leader, hidden } }
@@ -88,7 +89,6 @@
     derivedPackage: false,
     derivedManifest: null,
     deliveryReceipt: null,
-    offlineEditedAfterVerify: false,
     activeProjectId: null,
     availableProjects: [],
     crystals: {},        // { figId: hydratedCrystal }
@@ -106,7 +106,7 @@
     selectedEntities: [],
     hoveredEntities: [],
     selectedMark: null,     // { figId, elementId, role, row, entities, text, editPolicy }
-    selectedTextEl: null,   // { figId, elementId }
+    selectedTextEl: null,   // { figId, elementId, part?: "leader" }
     selectedTextIds: [],    // [eid1, eid2, ...] for Shift+Click batch styling & alignment on activeFigId
     selectedCalloutId: null,
     editTool: "select",     // "select" | "text" | "callout" | "bracket" | "shape" | "inset" | "legend"
@@ -118,6 +118,9 @@
     brushedMarks: [],       // [{ figId, elementId, entities, row }]
     brushedBoxPt: null,     // [x0, y0, x1, y1] on activeFigId when marquee-brushed
     brushTool: false,
+    panTool: false,
+    railOpen: null,
+    tableOpen: false,
     calloutTool: false,
     commentTool: false,
     hideResolvedPins: false,
@@ -163,6 +166,7 @@
     _surfaceUserSet: false,
     workspaceLayout: null,        // Composable Split+Tabs WorkspaceLayout tree (Rho-inspired)
     workspaceUndo: [],
+    workspaceRedo: [],
     activeStoryStepIdx: 0,
     activeClade: null,            // { figId, treeId, nodeId, nodeKey, members, nMembers, tableId, treeKind }
     hoveredClade: null,           // { figId, treeId, nodeId, nodeKey, members, nMembers, tableId, treeKind, cx, cy }
@@ -190,6 +194,7 @@
 
   function pushEditHistory(crys) {
     if (!crys) return;
+    if (!state.liveServer) crys.editedOffline = true;
     crys.editUndo.push(cloneJson(crys.editDoc));
     if (crys.editUndo.length > 40) crys.editUndo.shift();
     crys.editRedo = [];
@@ -218,14 +223,17 @@
   var _saveEditsTimers = {};
   function scheduleSaveCanvasEdits(crys) {
     if (!crys) return;
+    crys.editRevision = (crys.editRevision || 0) + 1;
+    if (state.studioLastReceipt && state.studioLastReceipt.figId === crys.figure_id) state.studioLastReceipt = null;
     if (!crys.workspace) crys.workspace = {};
+    // Keep the editable workspace live, pack the entire project only on export.
     crys.workspace.canvas_edits = cloneJson(crys.editDoc);
-    syncEnvelopeFromState();
     if (!state.liveServer) {
       if (typeof GlossBrowserFS !== "undefined" && GlossBrowserFS.canWrite && GlossBrowserFS.canWrite()) {
         var bfid = crys.figure_id;
         clearTimeout(_saveEditsTimers[bfid]);
         _saveEditsTimers[bfid] = setTimeout(function () {
+          if (state.crystals[bfid] !== crys) return;
           GlossBrowserFS.writeWorkJson(bfid, "canvas_edits.json", crys.editDoc).catch(function () {});
         }, 320);
       }
@@ -234,6 +242,7 @@
     var fid = crys.figure_id;
     clearTimeout(_saveEditsTimers[fid]);
     _saveEditsTimers[fid] = setTimeout(function () {
+      if (!state.liveServer || state.crystals[fid] !== crys) return;
       state._suppressSseToastUntil = Date.now() + 1800;
       if (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.apiPostJson) {
         GlossDataAdapter.apiPostJson("/api/canvas-edits", { figure_id: fid, edit_doc: crys.editDoc }).catch(function () {});
@@ -1578,6 +1587,8 @@
 
     return {
       figure_id: rawEntry.figure_id,
+      example: Boolean(rawEntry.example),
+      editedOffline: Boolean(ws && ws.edited_offline),
       displayName: titleMeta.displayName,
       titleElementId: titleMeta.titleElementId,
       capture_id: rawEntry.capture_id || am.capture_id || "",
@@ -1593,6 +1604,7 @@
       primaryTableId: primaryRawTid,
       sources: sources,
       rasters: rasters,
+      sceneElements: elements,
       leafById: leafById,
       leafToLineage: leafToLineage,
       layerById: layerById,
@@ -1606,7 +1618,7 @@
       dropXray: rawEntry.drop_xray || null,
       capabilities: rawEntry.capabilities || null,
       perceptualAudit: rawEntry.perceptual_audit || null,
-      auditSummary: rawEntry.audit_summary || { gate_status: "PASS", manifest_valid: true, findings: [], claim_results: [] },
+      auditSummary: rawEntry.audit_summary || {},
       editDoc: initEditDoc,
       editUndo: [],
       editRedo: [],
@@ -1615,7 +1627,9 @@
   }
 
   function _offlineCommentsStorageKey(captureId) {
-    return "gloss_offline_comments::" + String(captureId || "default");
+    var scope = state.derivedPackage ? state.shareMode + "::" : "";
+    if (state.envelope.comparison) scope += JSON.stringify(state.figureOrder.map(function (fid) { return [fid, state.crystals[fid].capture_id]; }));
+    return "gloss_offline_comments::" + scope + String(captureId || "default");
   }
 
   function persistOfflineCommentsDraft() {
@@ -1677,6 +1691,7 @@
       pcs[pid] = {
         figure_id: pid,
         title: env.title || pid,
+        example: env.example,
         capture_id: env.capture_id,
         schema_version: env.schema_version,
         bundle_files: env.bundle_files,
@@ -1697,6 +1712,7 @@
         rawPcs = {
           figure_id: fid,
           title: rawPcs.title || env.title || fid,
+          example: env.example,
           capture_id: env.capture_id,
           parent_capture_id: rawPcs.parent_capture_id || null,
           schema_version: env.schema_version,
@@ -1755,7 +1771,7 @@
       });
       if (!state._surfaceUserSet) {
         var wantSurf = (lg.spec.surface && lg.spec.surface.type) || "workbench";
-        if (wantSurf === "workspace" || wantSurf === "manuscript-plate" || wantSurf === "scrolly-story" || wantSurf === "figure-graph") {
+        if (typeof GlossPluginHost !== "undefined" && GlossPluginHost.surfaces[wantSurf]) {
           state.activeSurface = wantSurf;
         } else {
           state.activeSurface = "workbench";
@@ -1765,8 +1781,12 @@
       state.livingSpec = null;
       if (!state._surfaceUserSet) state.activeSurface = "workbench";
     }
-    state.workspaceLayout = null;
-    state.workspaceUndo = [];
+    // SSE updates should not replace the user's split ratios or tabs.
+    if (!state.workspaceLayout || Object.keys(prevCrystals).join("\n") !== state.figureOrder.join("\n")) {
+      state.workspaceLayout = null;
+      state.workspaceUndo = [];
+      state.workspaceRedo = [];
+    }
 
     if (!state._dockTabInitialized) {
       state._dockTabInitialized = true;
@@ -1877,7 +1897,7 @@
     renderDock();
     if (typeof renderOfflineReviewBar === "function") renderOfflineReviewBar();
     broadcastRuntimeState();
-    showToast("已暂存浏览器本地草稿（批注 #" + localItem.number + "）——离线网页无法直接写盘，请点顶部「导出批注回执」或「复制意见」");
+    showToast("已添加批注 #" + localItem.number + "，可导出回执或复制意见");
     return Promise.resolve({ ok: true, offline: true, comment: localItem });
   }
 
@@ -2032,7 +2052,9 @@
     if (!state.activeDrawerArtifactId || !drawerList.some(function (a) { return a.artifact_id === state.activeDrawerArtifactId; })) {
       state.activeDrawerArtifactId = drawerList.length ? drawerList[0].artifact_id : null;
     }
-    if (drawerList.length && !state._drawerUserToggled) {
+    if (state.tableOpen && crys && crys.primaryTableId) return;
+    state.tableOpen = false;
+    if (drawerList.length && !state._drawerUserToggled && !state.focusFullscreen) {
       state.drawerOpen = true;
     } else if (!drawerList.length) {
       state.drawerOpen = false;
@@ -2113,13 +2135,13 @@
   }
 
   function getActiveReceiptDelta(crys) {
-    if (!crys) return "0.000";
+    if (!crys || crys.editedOffline) return null;
     var vid = crys.editDoc.activeViewId;
     if (vid && vid !== "__original__" && crys.views && crys.views[vid] && crys.views[vid].receipt) {
       var d = crys.views[vid].receipt.max_affine_residual_pt;
       if (typeof d === "number" && isFinite(d)) return d.toFixed(3);
     }
-    return "0.000";
+    return null;
   }
 
   function buildFocusProbe() {

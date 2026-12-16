@@ -24,6 +24,8 @@ from .scene_graph import (
     SemanticSceneGraph,
     apply_affine_box,
     get_style_prop,
+    leader_label_end,
+    leader_points,
     local_tag,
     normalize_hex,
     panel_rendered_to_px,
@@ -411,6 +413,68 @@ def _translate_primitive(elem: ET.Element, dx: float, dy: float) -> None:
     elem.attrib["transform"] = f"translate({dx:.2f},{dy:.2f}) {prev}".strip()
 
 
+_LEADER_PROPERTIES = {"stroke": "stroke_color", "width": "stroke_width", "dash": "stroke_dasharray", "gap": "label_endpoint"}
+_LEADER_DASHES = {"solid": "none", "dash": "4,2.5", "dot": "1,2"}
+
+
+def _leader_editable(sg: SemanticSceneGraph, prop: str) -> bool:
+    rule = sg.role_contracts.get("leader_line") or {}
+    return (prop not in (rule.get("locked") or []) and prop not in (rule.get("gated") or [])
+            and ("editable" not in rule or prop in rule["editable"]))
+
+
+def _leader_attachment(
+    anchor: tuple[float, float], box: tuple[float, float, float, float], gap: float,
+) -> tuple[float, float]:
+    """Intersect the last segment with the label bounds, leaving a small typographic gap."""
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    x, y = anchor[0] - cx, anchor[1] - cy
+    t = min((box[2] - box[0]) / (2 * abs(x)) if x else math.inf,
+            (box[3] - box[1]) / (2 * abs(y)) if y else math.inf)
+    if t >= 1:
+        return anchor
+    t += min(gap / math.hypot(x, y), (1 - t) * 0.8)
+    return cx + t * x, cy + t * y
+
+
+def _style_leader(sg: SemanticSceneGraph, eid: str, style: dict[str, Any]) -> str | None:
+    """Only a compiler binding may select the leader. No coordinate or visibility overrides."""
+    link = sg.label_links.get(eid) or {}
+    line_id = str(link.get("leader_element_id") or "")
+    line = sg.el_by_id.get(line_id)
+    if line is None or not leader_points(line):
+        return "MISSING_LEADER"
+    leaf = str(sg.el_meta_by_id.get(line_id, {}).get("leaf_id") or "")
+    if line.get("data-gloss-leader") != "true" and sg.leaf_by_id.get(leaf, {}).get("semantic_role") != "leader_line":
+        return "CONTRACT_LOCKED_VIOLATION"
+    if not isinstance(style, dict) or not style or any(
+        k not in _LEADER_PROPERTIES or not _leader_editable(sg, _LEADER_PROPERTIES[k]) for k in style
+    ):
+        return "CONTRACT_LOCKED_VIOLATION"
+    if "stroke" in style:
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(style["stroke"])):
+            return "INVALID_LEADER_STYLE"
+        set_style_prop(line, "stroke", str(style["stroke"]))
+    if "dash" in style:
+        dash = _LEADER_DASHES.get(str(style["dash"]))
+        if not dash:
+            return "INVALID_LEADER_STYLE"
+        set_style_prop(line, "stroke-dasharray", dash)
+    if "width" in style:
+        width = parse_float(style["width"])
+        if width is None or not 0.25 <= width <= 3:
+            return "INVALID_LEADER_STYLE"
+        set_style_prop(line, "stroke-width", f"{width:g}")
+    if "gap" in style:
+        gap = parse_float(style["gap"])
+        if gap is None or not 0 <= gap <= 8:
+            return "INVALID_LEADER_STYLE"
+        link["_gap"] = gap
+        if not _update_or_create_leader(sg, eid, 0, 0, new_label_bbox=_text_world_bbox(sg.el_by_id[eid])):
+            return "MISSING_LEADER"
+    return None
+
+
 def _update_or_create_leader(
     sg: SemanticSceneGraph,
     label_eid: str,
@@ -433,44 +497,33 @@ def _update_or_create_leader(
 
     lid_leader = lk.get("leader_element_id")
     if lid_leader and lid_leader in sg.el_by_id:
-        lel = sg.el_by_id[lid_leader]
-        tg = local_tag(lel)
-        if tg == "line":
-            x1, y1 = parse_svg_num(lel.attrib.get("x1")), parse_svg_num(lel.attrib.get("y1"))
-            x2, y2 = parse_svg_num(lel.attrib.get("x2")), parse_svg_num(lel.attrib.get("y2"))
-            if math.hypot(x1 - ax, y1 - ay) <= math.hypot(x2 - ax, y2 - ay):
-                lel.attrib["x2"] = f"{x2 + dx:.2f}"
-                lel.attrib["y2"] = f"{y2 + dy:.2f}"
-            else:
-                lel.attrib["x1"] = f"{x1 + dx:.2f}"
-                lel.attrib["y1"] = f"{y1 + dy:.2f}"
-            return True
-        if tg == "polyline":
-            nums = [float(v) for v in NUM_RE.findall(lel.attrib.get("points", ""))]
-            if len(nums) >= 4:
-                if math.hypot(nums[0] - ax, nums[1] - ay) <= math.hypot(nums[-2] - ax, nums[-1] - ay):
-                    nums[-2] += dx
-                    nums[-1] += dy
-                else:
-                    nums[0] += dx
-                    nums[1] += dy
-                lel.attrib["points"] = " ".join(f"{nums[i]:.2f},{nums[i + 1]:.2f}" for i in range(0, len(nums) - 1, 2))
-                return True
-    elif new_label_bbox is not None or new_label_center is not None:
-        if math.hypot(dx, dy) < 6.0:
+        line = sg.el_by_id[lid_leader]
+        points = leader_points(line)
+        if not points or not _leader_editable(sg, "label_endpoint"):
+            return False
+        # Cache orientation before the first move, even if the label later crosses the mark.
+        end = lk.setdefault("_label_end", leader_label_end(points, (ax, ay)))
+        if new_label_bbox is not None:
+            point = _leader_attachment(points[1 if end == 0 else -2], new_label_bbox, lk.get("_gap", 2.0))
+        else:
+            point = (points[end][0] + dx, points[end][1] + dy)
+        if local_tag(line) == "line":
+            suffix = "1" if end == 0 else "2"
+            line.set("x" + suffix, f"{point[0]:.3f}")
+            line.set("y" + suffix, f"{point[1]:.3f}")
+        else:
+            points[end] = point
+            line.set("points", " ".join(f"{x},{y}" for x, y in points))
+        return True
+    elif not lid_leader and (new_label_bbox is not None or new_label_center is not None):
+        if math.hypot(dx, dy) < 7.0 or not _leader_editable(sg, "label_endpoint"):
             return False
         if new_label_bbox is not None:
-            bx0, by0, bx1, by1 = new_label_bbox
-            nx = max(bx0, min(ax, bx1))
-            ny = max(by0, min(ay, by1))
+            end_x, end_y = _leader_attachment((ax, ay), new_label_bbox, 2.0)
         else:
             assert new_label_center is not None
-            nx, ny = new_label_center
-        gap = math.hypot(nx - ax, ny - ay)
-        if gap >= 8.0:
-            ux, uy = (nx - ax) / gap, (ny - ay) / gap
-            end_x = nx - 1.5 * ux
-            end_y = ny - 1.5 * uy
+            end_x, end_y = new_label_center
+        if math.hypot(end_x - ax, end_y - ay) >= 3.0:
             em = sg.el_meta_by_id.get(label_eid, {})
             parent_leaf = sg.g_by_leaf.get(str(em.get("leaf_id") or ""))
             container = parent_leaf if parent_leaf is not None else sg.root
@@ -483,9 +536,9 @@ def _update_or_create_leader(
                     "y1": f"{ay:.2f}",
                     "x2": f"{end_x:.2f}",
                     "y2": f"{end_y:.2f}",
-                    "stroke": "#555555",
-                    "stroke-width": "0.65",
-                    "stroke-dasharray": "2,1.5",
+                    "stroke": "#64748B",
+                    "stroke-width": "0.85",
+                    "stroke-dasharray": "2.5,2",
                 },
             )
             lk["leader_element_id"] = f"ELDR_{label_eid}"
@@ -1600,9 +1653,8 @@ def compile_view(
                         ccx, ccy = 0.5 * (c_bb[0] + c_bb[2]), 0.5 * (c_bb[1] + c_bb[3])
                         if math.hypot(ccx - mcx, ccy - mcy) < 4.5:
                             _translate_primitive(cand_el, dx, dy)
-            bb = primitive_local_bbox(el, "text")
-            nc = (0.5 * (bb[0] + bb[2]), 0.5 * (bb[1] + bb[3])) if bb else None
-            ldr_upd = _update_or_create_leader(sg, eid, dx, dy, new_label_center=nc)
+            bb = _text_world_bbox(el)
+            ldr_upd = _update_or_create_leader(sg, eid, dx, dy, new_label_bbox=bb)
             applied_log.append({"op": kind, "element_id": eid, "dx": dx, "dy": dy, "leader_updated": ldr_upd})
 
         elif kind in ("move_guide", "dock_legend"):
@@ -2259,6 +2311,23 @@ def compile_view(
                     n_m += 1
             applied_log.append({"op": kind, "n_marks": n_m})
 
+        elif kind == "style_leader":
+            eid = _resolve_semantic_text_element(sg, op)
+            label = sg.el_by_id.get(eid)
+            expected = str(op.get("label_text") or "").strip()
+            if label is None or local_tag(label) != "text" or (expected and "".join(label.itertext()).strip() != expected):
+                error = "MISSING_LEADER"
+            else:
+                error = _style_leader(sg, eid, op.get("style") or {})
+            if error:
+                return {
+                    "ok": False, "gate_status": "FAIL", "error_code": error,
+                    "summary": f"Could not style the bound leader for label '{expected or eid}'.",
+                    "retry_guidance": "Check scene.label_links and the editable leader_line properties. "
+                                      "Use a hex stroke, width (0.25–3 pt), solid/dash/dot, or gap (0–8 pt).",
+                }
+            applied_log.append({"op": kind, "element_id": eid, "leader_element_id": sg.label_links[eid]["leader_element_id"]})
+
         elif kind == "style_text":
             eid = _resolve_semantic_text_element(sg, op)
             if not eid:
@@ -2300,6 +2369,8 @@ def compile_view(
                 el.attrib["transform"] = f"rotate({rdeg:.1f},{float(ax_r):.2f},{float(ay_r):.2f}) {prev_tf}".strip()
                 if is_locked_tick and rdeg < -5 and not st.get("textAnchor"):
                     set_style_prop(el, "text-anchor", "end")
+            if eid in sg.label_links and any(k in st for k in ("fontSize", "fontWeight", "fontFamily", "rotation", "textAnchor")):
+                _update_or_create_leader(sg, eid, 0, 0, new_label_bbox=_text_world_bbox(el))
             applied_log.append({"op": kind, "element_id": eid, "semantic_role": sem_role})
 
         elif kind == "edit_text_content":
@@ -2807,6 +2878,10 @@ def canvas_edits_to_operations(bundle: GlossBundle, edit_doc: dict[str, Any]) ->
             st_clean.pop("leader", None)
         if st_clean:
             ops.append({"op": "style_text", "element_id": str(eid), "semantic_role": role, "label_text": orig_t, "style": st_clean})
+
+    for eid, style in (edit_doc.get("leaderStyles") or {}).items():
+        role, _, orig_t = _el_info(str(eid))
+        ops.append({"op": "style_leader", "element_id": str(eid), "semantic_role": role, "label_text": orig_t, "style": style})
 
     for eid, new_txt in (edit_doc.get("textOverrides") or {}).items():
         role, pol, orig_t = _el_info(str(eid))

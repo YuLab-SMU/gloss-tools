@@ -690,11 +690,16 @@
 
   function setActiveSurface(surfId) {
     if (surfId !== "workbench" && !GlossPluginHost.surfaces[surfId]) return;
-    if ((surfId === "workspace" || surfId === "figure-graph") && typeof GlossLayout === "undefined" && typeof GlossChunkLoader !== "undefined" && GlossChunkLoader.hasChunk("layout-engine")) {
-      GlossChunkLoader.ensure("layout-engine").then(function (ok) {
-        if (ok) setActiveSurface(surfId);
-      });
-      return;
+    if (surfId !== state.activeSurface) {
+      hideCanvasActionPill();
+      closeCommentPopover();
+      hideHoverHud();
+      setStageTool("select");
+      if (surfId === "workbench" && state.activeFigId && state.stageFigIds.indexOf(state.activeFigId) < 0) {
+        state.stageFigIds = [state.activeFigId];
+        state.zoom = 1;
+        state.panX = state.panY = 0;
+      }
     }
     var prevIdx = SURFACE_ORDER.indexOf(state.activeSurface);
     var nextIdx = SURFACE_ORDER.indexOf(surfId);
@@ -715,27 +720,30 @@
     var wbShell = document.getElementById("container-shell");
     var surfHost = document.getElementById("surface-host");
     if (!wbShell || !surfHost) return;
+    if (state.activeSurface !== "workspace" && typeof cleanupWorkspace === "function") cleanupWorkspace();
+    var requested = state.activeSurface;
+    if ((requested === "workspace" || requested === "figure-graph") && typeof GlossLayout === "undefined") {
+      var pending = state;
+      GlossChunkLoader.ensure("layout-engine").then(function (ok) {
+        if (pending !== state || requested !== state.activeSurface) return;
+        if (!ok || typeof GlossLayout === "undefined") {
+          state.activeSurface = "workbench";
+          showToast("无法加载布局组件，请检查网络后重试");
+        }
+        renderAll();
+      });
+      return;
+    }
     if (state.activeSurface === "workbench" || !GlossPluginHost.surfaces[state.activeSurface]) {
       document.body.setAttribute("data-surface", "workbench");
       _plateSvgMounts = {};
       _storySvgMounts = {};
-      if (typeof _wsResizeObservers !== "undefined" && _wsResizeObservers.length) {
-        _wsResizeObservers.forEach(function (ro) { try { ro.disconnect(); } catch (e) {} });
-        _wsResizeObservers = [];
-      }
-      if (typeof _wsSvgMounts !== "undefined") _wsSvgMounts = {};
-      if (typeof _wsPaneRefreshers !== "undefined") _wsPaneRefreshers = [];
       wbShell.style.display = "flex";
       surfHost.classList.remove("active");
       surfHost.innerHTML = "";
       return;
     }
     document.body.setAttribute("data-surface", state.activeSurface);
-    // Disconnect prior surface ResizeObservers cleanly to prevent observer leaks on surface switches
-    if (typeof _wsResizeObservers !== "undefined" && _wsResizeObservers.length) {
-      _wsResizeObservers.forEach(function (ro) { try { ro.disconnect(); } catch (e) {} });
-      _wsResizeObservers = [];
-    }
     // Release hidden workbench SVG DOM & mount cache so inactive UMAPs never linger in memory or get traversed on hover!
     _svgMountCache = {};
     var wbDeck = document.getElementById("board-deck");
@@ -1703,3 +1711,80 @@
     },
     refreshHighlights: function () {},
   });
+
+  /* Living Figure Legend Rich Text Renderer (@entity, @evidence, @hypothesis, @figure) */
+  function gkRenderLivingLegendHtml(rawText) {
+    var escaped = escHtml(rawText || "");
+    return escaped.replace(/@(entity|evidence|hypothesis|figure)\(([^()\n]{1,120})\)/g, function (_, kind, rawId) {
+      var refId = rawId.trim();
+      var extraCls = "";
+      var display = refId;
+      if (kind === "hypothesis") {
+        // Check if this hypothesis is refuted so chip honestly reflects falsified state!
+        state.figureOrder.forEach(function (fid) {
+          var c = state.crystals[fid];
+          ((c && c.workspace && c.workspace.hypotheses) || []).forEach(function (h) {
+            if (h.hypothesis_id === refId && h.reverification_status === "refutes") extraCls = " refutes";
+          });
+        });
+        display = (extraCls ? "✕ " : "◆ ") + refId;
+      } else if (kind === "evidence") {
+        display = "依据:" + refId;
+      } else if (kind === "figure") {
+        var fc = state.crystals[refId];
+        display = fc ? getShortObjectLabel(fc) : refId;
+      }
+      return '<button type="button" class="gk-ref-chip ' + kind + extraCls + '" data-ref-kind="' + kind + '" data-ref-id="' + escHtml(refId) + '">' + escHtml(display) + "</button>";
+    });
+  }
+
+  function gkWireLivingLegendInteractions(rootEl, onFocusCallback) {
+    if (!rootEl) return;
+    rootEl.querySelectorAll(".gk-ref-chip").forEach(function (btn) {
+      var kind = btn.getAttribute("data-ref-kind");
+      var refId = btn.getAttribute("data-ref-id");
+      btn.addEventListener("mouseenter", function () {
+        if (kind === "entity") {
+          state.hoveredEntities = [refId];
+          updateAllStageHighlights();
+          if (state.activeSurface === "manuscript-plate") renderPlateSurfaceHighlights();
+        }
+      });
+      btn.addEventListener("mouseleave", function () {
+        if (kind === "entity") {
+          state.hoveredEntities = [];
+          updateAllStageHighlights();
+          if (state.activeSurface === "manuscript-plate") renderPlateSurfaceHighlights();
+        }
+      });
+      btn.addEventListener("click", function () {
+        if (kind === "entity") {
+          setSelection([refId], { openInspect: true });
+          if (onFocusCallback) onFocusCallback({ kind: "entity", id: refId });
+        } else if (kind === "figure" && state.crystals[refId]) {
+          setActiveFigure(refId, false);
+          if (onFocusCallback) onFocusCallback({ kind: "figure", id: refId });
+        } else if (kind === "evidence" || kind === "hypothesis") {
+          // Highlight any entities anchored on this evidence/hypothesis!
+          var ents = [];
+          var detailObj = null;
+          state.figureOrder.forEach(function (fid) {
+            var c = state.crystals[fid];
+            if (!c || !c.workspace) return;
+            var list = kind === "evidence" ? (c.workspace.evidence || []) : (c.workspace.hypotheses || []);
+            list.forEach(function (it) {
+              var idField = kind === "evidence" ? it.evidence_id : it.hypothesis_id;
+              if (idField === refId) {
+                detailObj = it;
+                (it.entity_ids || it.entities || (it.anchors && it.anchors.entity_ids) || []).forEach(function (e) {
+                  if (ents.indexOf(e) < 0) ents.push(e);
+                });
+              }
+            });
+          });
+          if (ents.length) setSelection(ents, { openInspect: true });
+          if (onFocusCallback) onFocusCallback({ kind: kind, id: refId, detail: detailObj, entities: ents });
+        }
+      });
+    });
+  }

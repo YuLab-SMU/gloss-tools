@@ -18,8 +18,8 @@
     }
 
     function getKind() {
-      if (_getLocalCfg()) return "local-engine";
       if (_browserFsHandle) return "browser-fs";
+      if (_getLocalCfg()) return "local-engine";
       if (typeof state !== "undefined" && state && state.liveServer) return "local-engine";
       return "inline-payload";
     }
@@ -107,6 +107,7 @@
         .then(function (r) { return r.json(); })
         .then(function (res) {
           delete _sceneInflight[figId];
+          if (getKind() !== "local-engine" || state.crystals[figId] !== existing) return null;
           if (!res || !res.ok || !res.crystal) return existing || null;
           var hydrated = hydrateCrystal(res.crystal);
           hydrated._sceneLoaded = true;
@@ -144,7 +145,7 @@
       return apiFetch("/api/figures/" + encodeURIComponent(figId) + "/workspace")
         .then(function (r) { return r.json(); })
         .then(function (res) {
-          if (!res || !res.ok) return false;
+          if (!res || !res.ok || getKind() !== "local-engine") return false;
           var c = state.crystals && state.crystals[figId];
           if (!c) return false;
           if (res.workspace) {
@@ -265,6 +266,10 @@
     }
 
     function setBrowserFsHandle(h) {
+      if (h && _eventSource) {
+        _eventSource.close();
+        _eventSource = null;
+      }
       _browserFsHandle = h || null;
     }
 

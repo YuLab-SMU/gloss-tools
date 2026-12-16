@@ -13,8 +13,11 @@ Builds three synchronized output families in one command:
 
 from __future__ import annotations
 
+import base64
+import gzip
 import hashlib
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -49,7 +52,10 @@ CSS_ORDER = [
     "tokens.css",
     "layout.css",
     "ui-kit.css",
+    "capability-packs.css",
+    "surfaces.css",
     "workspace.css",
+    "ag-grid.css",
     "motion.css",
     "ux-polish.css",
     "editor-studio.css",
@@ -65,6 +71,7 @@ JS_CORE_ORDER = [
     "data-grid.js",
     "ui-kit.js",
     "plugin-host.js",
+    "leaders.js",
     "stage.js",
     "runtime.js",
     "drawer.js",
@@ -84,6 +91,7 @@ JS_LITE_ACCEL_ORDER = [
     "ui-kit.js",
     "plugin-host.js",
     "capability-packs.js",
+    "leaders.js",
     "stage.js",
     "runtime.js",
     "drawer.js",
@@ -107,11 +115,14 @@ JS_WEBAPP_CORE_ORDER = [
     "plugin-host.js",
     "capability-packs.js",
     "surfaces.js",
+    "leaders.js",
     "stage.js",
+    "leader-editor.js",
     "editor-studio.js",
     "runtime.js",
     "drawer.js",
     "workspace-shell.js",
+    "workbench.js",
     "shell.js",
 ]
 
@@ -132,11 +143,14 @@ JS_ORDER = [
     "plugin-host.js",
     "capability-packs.js",
     "surfaces.js",
+    "leaders.js",
     "stage.js",
+    "leader-editor.js",
     "editor-studio.js",
     "runtime.js",
     "drawer.js",
     "workspace-shell.js",
+    "workbench.js",
     "shell.js",
 ]
 
@@ -298,14 +312,26 @@ def _assemble_single_file(
 def build_single_file_templates(*, write: bool = True, minify: bool = True) -> dict[str, str]:
     """Build capability-shaken single-file HTML templates (`lite`, `lite-accel`, `multi`, `full`)."""
     template = (SRC_DIR / "template.html").read_text(encoding="utf-8")
+    if minify:
+        # Strip template-only comments and indentation before injecting scripts or payloads.
+        template = re.sub(r"<!--.*?-->", "", template, flags=re.S)
+        template = "\n".join(line.strip() for line in template.splitlines() if line.strip())
     vendor_full = _ensure_vendor_bundle()
     vendor_core = _ensure_vendor_core()
+
+    # Editable packages can verify geometry without a server. The review-only
+    # lite variants stay small. Instantiation is deferred until the first check.
+    wasm = DIST_DIR / "wasm" / "gloss_core.wasm"
+    verifier = ""
+    if wasm.is_file():
+        payload = base64.b64encode(gzip.compress(wasm.read_bytes(), mtime=0)).decode("ascii")
+        verifier = f'window.__GLOSS_WASM_INLINE_B64__="{payload}";\n'
 
     full_html = _assemble_single_file(
         template,
         css_files=CSS_ORDER,
         js_files=JS_ORDER,
-        vendor_js=vendor_full,
+        vendor_js=verifier + vendor_full,
         include_driver_css=True,
         minify=minify,
         mangle_identifiers=False,
@@ -321,7 +347,7 @@ def build_single_file_templates(*, write: bool = True, minify: bool = True) -> d
     )
     lite_accel_html = _assemble_single_file(
         template,
-        css_files=CSS_CORE_ORDER,
+        css_files=[*CSS_CORE_ORDER, "capability-packs.css"],
         js_files=JS_LITE_ACCEL_ORDER,
         vendor_js=vendor_core,
         include_driver_css=False,
@@ -332,7 +358,7 @@ def build_single_file_templates(*, write: bool = True, minify: bool = True) -> d
         template,
         css_files=CSS_ORDER,
         js_files=JS_ORDER,
-        vendor_js=vendor_core,
+        vendor_js=verifier + vendor_core,
         include_driver_css=False,
         minify=minify,
         mangle_identifiers=True,
@@ -507,7 +533,7 @@ def main() -> int:
     wa_manifest = build_webapp_bundle(write=True, minify=True)
     print(
         f"Built single-file templates: "
-        + ", ".join(f"{k}={len(v):,} B" for k, v in variants.items())
+        + ", ".join(f"{k}={len(v.encode('utf-8')):,} B" for k, v in variants.items())
     )
     print(
         f"Built modular Web App -> {WEBAPP_DIR} & {ENGINE_WEBAPP_DIR} "

@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "gloss-core-native"
-version = "0.5.0"
+version = "0.6.0"
 description = "Optional native Rust acceleration extension for gloss-tools (PyO3 abi3-py311)."
 requires-python = ">=3.11"
 license = { text = "MIT" }

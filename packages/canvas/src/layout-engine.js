@@ -8,6 +8,7 @@
     "graph",
     "table",
     "inspector",
+    "diff",
     "epistemic",
     "comments",
     "source",
@@ -22,6 +23,7 @@
     graph: "graph",
     table: "table",
     inspector: "inspector",
+    diff: "diff",
     inspect: "inspector",
     epistemic: "epistemic",
     trust: "epistemic",
@@ -38,6 +40,7 @@
     graph: "graph",
     table: "table",
     inspector: "inspector",
+    diff: "diff",
     inspect: "inspector",
     epistemic: "epistemic",
     trust: "epistemic",
@@ -80,7 +83,7 @@
     var raw = String(expr || "").trim();
     if (!raw) return { ok: false, error: "Empty layout expression.", figures: [], views: [], hasComposableViews: false };
 
-    if (typeof GlossWasmCore !== "undefined" && GlossWasmCore && GlossWasmCore.isReady && GlossWasmCore.isReady()) {
+    if (!/\bdiff\b/.test(raw) && typeof GlossWasmCore !== "undefined" && GlossWasmCore && GlossWasmCore.isReady && GlossWasmCore.isReady()) {
       try {
         var wr = GlossWasmCore.parseLayoutAlgebra(raw);
         if (wr && typeof wr.ok === "boolean") {

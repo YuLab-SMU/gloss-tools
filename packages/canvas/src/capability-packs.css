@@ -1,0 +1,161 @@
+/* PoV small multiples */
+.pov-unentangle-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.pov-unentangle-cell {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.pov-unentangle-cell:hover {
+  border-color: var(--accent);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+.pov-unentangle-hdr {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.pov-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.pov-unentangle-svg {
+  padding: 3px;
+  background: #ffffff;
+}
+.pov-unentangle-svg svg,
+.pov-unentangle-svg canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* Tree Clade & Matrix In-Coord SVG Overlays */
+.gk-tree-node {
+  cursor: pointer;
+}
+.gk-tree-node-hit {
+  cursor: pointer;
+  fill: transparent;
+  stroke: none;
+}
+.gk-tree-node-dot {
+  pointer-events: none;
+  transition: r 110ms ease, fill-opacity 110ms ease;
+}
+.gk-tree-node:hover .gk-tree-node-dot {
+  fill-opacity: 0.96 !important;
+}
+.gk-tree-node-ring {
+  pointer-events: none;
+}
+.gk-clade-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.gk-clade-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-sec);
+  font-size: 10.8px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+.gk-clade-nav-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-ring);
+  color: var(--accent);
+}
+.gk-clade-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 10.8px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.story-overview-flow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.story-ov-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.story-ov-nodes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.story-ov-arrow {
+  color: var(--text-muted);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.story-ov-node {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  cursor: pointer;
+  text-align: left;
+  flex-shrink: 0;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.story-ov-node:hover { border-color: var(--accent); }
+.story-ov-node.active {
+  border-color: var(--accent);
+  background: var(--bg-surface);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+.story-ov-stage {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--accent);
+  line-height: 1.2;
+}
+.story-ov-title {
+  font-size: 11px;
+  color: var(--text);
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

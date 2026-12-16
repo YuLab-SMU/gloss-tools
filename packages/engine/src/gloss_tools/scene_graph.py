@@ -141,6 +141,22 @@ def apply_affine_point(x: float, y: float, mat: Affine2D) -> tuple[float, float]
     return (a * x + c * y + e, b * x + d * y + f)
 
 
+def leader_points(elem: ET.Element) -> list[tuple[float, float]]:
+    """Return the source-ordered vertices of a label connector, in local SVG units."""
+    if local_tag(elem) == "line":
+        return [(parse_svg_num(elem.get("x" + k)), parse_svg_num(elem.get("y" + k))) for k in ("1", "2")]
+    if local_tag(elem) == "polyline":
+        nums = [float(v) for v in NUM_RE.findall(elem.get("points", ""))]
+        if len(nums) >= 4 and len(nums) % 2 == 0:
+            return list(zip(nums[::2], nums[1::2]))
+    return []
+
+
+def leader_label_end(points: list[tuple[float, float]], target: tuple[float, float]) -> int:
+    """The far endpoint belongs to the text. The near endpoint includes the compiler's marker clearance."""
+    return -1 if math.dist(points[0], target) <= math.dist(points[-1], target) else 0
+
+
 def apply_affine_box(
     box: tuple[float, float, float, float] | None,
     mat: Affine2D,
@@ -432,7 +448,7 @@ class SemanticSceneGraph:
                 scale_by_sem_key[str(sc["semantic_key"])] = sc
 
         label_links = {
-            str(lk["label_element_id"]): lk
+            str(lk["label_element_id"]): dict(lk)
             for lk in (scene.get("label_links") or [])
             if lk.get("label_element_id")
         }

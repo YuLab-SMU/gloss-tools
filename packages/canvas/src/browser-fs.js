@@ -40,6 +40,8 @@
           }
         };
         _worker.onerror = function () {
+          Object.keys(_workerPending).forEach(function (id) { _workerPending[id].reject(new Error("Worker unavailable")); });
+          _workerPending = {};
           _worker = null;
         };
         return _worker;
@@ -86,7 +88,9 @@
       entries.forEach(function (ent) {
         var rel = String(ent.path || "");
         var raw = rawBytesByRel[rel];
-        if (!raw) {
+        if (!ent.sha256) {
+          missing.push({ path: rel, reason: "missing_sha256" });
+        } else if (!raw) {
           missing.push({ path: rel, reason: "missing_file" });
         } else {
           workerItems.push({ path: rel, expected: ent.sha256 || "", bytes: raw });
@@ -226,7 +230,7 @@
           gzTasks.push(
             _gunzipUint8(raw).then(function (plain) {
               bundleFiles[plainRel] = { text: _u8ToText(plain) };
-            }).catch(function () {})
+            }).catch(function () { throw new Error("无法解压 " + rel); })
           );
         } else if (/\.bin$/i.test(rel)) {
           binaryFiles[rel] = raw;
@@ -256,7 +260,28 @@
       });
     }
 
-    function importZipFile(file) {
+    function fileAudit(check) {
+      var ran = check.checked_files > 0;
+      return {
+        ok: ran && check.valid,
+        files_only: true,
+        gate_status: ran ? (check.valid ? "PASS" : "FAIL") : null,
+        manifest_valid: ran ? check.valid : null,
+        checked_files: check.checked_files,
+        findings: (check.mismatches || []).map(function (m) {
+          return Object.assign({}, m, { code: m.reason, severity: "FAIL", message: "文件校验失败 · " + m.path });
+        }),
+        claim_results: [],
+      };
+    }
+
+    function unmount() {
+      _figureHandles = {};
+      _rootDirHandle = null;
+      _canWrite = false;
+    }
+
+    function importZipFile(file, detached) {
       var baseName = String((file && file.name) || "crystal.gloss.zip").replace(/\.gloss\.zip$/i, "").replace(/\.zip$/i, "");
       return file.arrayBuffer()
         .then(parseZipArchive)
@@ -266,7 +291,9 @@
           var hasRootAssetMap = Boolean(entries["asset-map.json"]);
           var normalized = {};
           if (!hasRootAssetMap) {
-            var amKey = names.find(function (n) { return /(^|\/)asset-map\.json$/.test(n); });
+            var roots = names.filter(function (n) { return /(^|\/)asset-map\.json$/.test(n); });
+            if (roots.length > 1) throw new Error("压缩包包含多张图，请解压后打开项目文件夹");
+            var amKey = roots[0];
             var prefix = amKey ? amKey.slice(0, amKey.length - "asset-map.json".length) : "";
             if (prefix) {
               var pBase = prefix.replace(/\/+$/, "").split("/").pop().replace(/\.gloss$/i, "");
@@ -285,9 +312,16 @@
             throw new Error("ZIP 压缩包中未找到 asset-map.json");
           }
           return _hydrateFilesMapToBundle(normalized, baseName).then(function (res) {
-            _figureHandles[baseName] = { kind: "zip", binaryFiles: res.binaryFiles };
-            if (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.setBrowserFsHandle) {
-              GlossDataAdapter.setBrowserFsHandle({ kind: "zip", figureId: baseName });
+            if (detached) {
+              Object.keys(res.binaryFiles).forEach(function (rel) {
+                if (res.bundleFiles[rel].binary) res.bundleFiles[rel] = { base64: _u8ToBase64(res.binaryFiles[rel]) };
+              });
+            } else if (res.bundleFiles["scene/scene.svg"] || res.bundleFiles["assets/original.svg"]) {
+              unmount();
+              _figureHandles[baseName] = { kind: "zip", binaryFiles: res.binaryFiles };
+              if (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.setBrowserFsHandle) {
+                GlossDataAdapter.setBrowserFsHandle({ kind: "zip", figureId: baseName });
+              }
             }
             return {
               format: "gloss-living-crystal",
@@ -299,14 +333,7 @@
               views: {},
               artifacts: { items: [], contents: {} },
               workspace: {},
-              audit_summary: {
-                ok: res.manifestCheck.valid,
-                gate_status: res.manifestCheck.valid ? "PASS" : "FAIL",
-                manifest_valid: res.manifestCheck.valid,
-                checked_files: res.manifestCheck.checked_files,
-                findings: res.manifestCheck.mismatches || [],
-                claim_results: [],
-              },
+              audit_summary: fileAudit(res.manifestCheck),
             };
           });
         });
@@ -316,7 +343,7 @@
       var tasks = [];
       return (async function () {
         for await (var entry of dirHandle.values()) {
-          var rel = prefix ? (prefix + "/" + entry.name) : entry.name;
+          const rel = prefix ? (prefix + "/" + entry.name) : entry.name;
           if (entry.kind === "file") {
             tasks.push(entry.getFile().then(function (f) { outMap[rel] = f; }));
           } else if (entry.kind === "directory") {
@@ -328,7 +355,7 @@
       })();
     }
 
-    function _readCrystalFromDirHandle(figDirHandle, workDirHandle, viewDirHandle, figId) {
+    function _readCrystalFromDirHandle(figDirHandle, workDirHandle, viewDirHandle, figId, handles) {
       var fileObjs = {};
       return _readAllDirFiles(figDirHandle, "", fileObjs).then(function () {
         var relBytes = {};
@@ -337,14 +364,16 @@
           var f = fileObjs[rel];
           if (/\.bin$/i.test(rel)) {
             binaryFileHandles[rel] = f;
-            relBytes[rel] = new Uint8Array(0);
-            return Promise.resolve();
+            if (!fileObjs["manifest.json"]) { relBytes[rel] = new Uint8Array(0); return Promise.resolve(); }
           }
           return f.arrayBuffer().then(function (ab) { relBytes[rel] = new Uint8Array(ab); });
         });
         return Promise.all(readTasks).then(function () {
           return _hydrateFilesMapToBundle(relBytes, figId);
         }).then(function (res) {
+          if (!res.bundleFiles["scene/scene.svg"] && !res.bundleFiles["assets/original.svg"]) {
+            throw new Error(figId + " 缺少 SVG 图表文件");
+          }
           // Restore zero-copy File handles for `.bin` files
           Object.keys(binaryFileHandles).forEach(function (rel) {
             res.binaryFiles[rel] = binaryFileHandles[rel];
@@ -353,7 +382,7 @@
           var viewsP = viewDirHandle ? _readViewsFromDir(viewDirHandle) : Promise.resolve({});
           var workP = workDirHandle ? _readWorkFromDir(workDirHandle) : Promise.resolve({ workspace: {}, artifacts: { items: [], contents: {} } });
           return Promise.all([viewsP, workP]).then(function (vw) {
-            _figureHandles[figId] = {
+            handles[figId] = {
               kind: "dir",
               dirHandle: figDirHandle,
               workDirName: figId + ".gloss.work",
@@ -371,14 +400,7 @@
               views: vw[0],
               workspace: vw[1].workspace,
               artifacts: vw[1].artifacts,
-              audit_summary: {
-                ok: res.manifestCheck.valid,
-                gate_status: res.manifestCheck.valid ? "PASS" : "FAIL",
-                manifest_valid: res.manifestCheck.valid,
-                checked_files: res.manifestCheck.checked_files,
-                findings: res.manifestCheck.mismatches || [],
-                claim_results: [],
-              },
+              audit_summary: fileAudit(res.manifestCheck),
             };
           });
         });
@@ -498,14 +520,32 @@
       return Promise.reject(new Error("Unsupported binary backing object"));
     }
 
+    // Materialize local binary handles only for a full archive. A portable
+    // file must never depend on the sender's directory or a live stream.
+    async function inlineArchiveBinaries(env) {
+      async function include(fid, files) {
+        for (var rel of Object.keys(files || {})) {
+          if (!files[rel].remote_stream) continue;
+          if (!files[rel].binary) throw new Error("缺少完整数据 " + rel);
+          var data = await readBinaryRange(fid, rel);
+          files[rel] = { base64: _u8ToBase64(new Uint8Array(data)) };
+        }
+      }
+      await include(env.primary_figure_id, env.bundle_files);
+      for (var id of Object.keys(env.project_crystals || {})) await include(id, env.project_crystals[id].bundle_files);
+    }
+
     async function mountDirectoryHandle(dirHandle) {
-      _rootDirHandle = dirHandle;
-      _figureHandles = {};
-      _canWrite = false;
+      var handles = {}, writable = false;
+      function commit() {
+        _rootDirHandle = dirHandle;
+        _figureHandles = handles;
+        _canWrite = writable;
+      }
       try {
         if (typeof dirHandle.queryPermission === "function") {
           var perm = await dirHandle.queryPermission({ mode: "readwrite" });
-          _canWrite = perm === "granted";
+          writable = perm === "granted";
         }
       } catch (e) {}
 
@@ -537,9 +577,10 @@
 
       if (hasRootAssetMap) {
         // Single read-only `.gloss/` crystal selected directly -> disable in-place write (no sibling parent handle)
-        _canWrite = false;
+        writable = false;
         var singleFid = String(dirHandle.name || "local_crystal").replace(/\.gloss$/i, "");
-        var singleEntry = await _readCrystalFromDirHandle(dirHandle, null, null, singleFid);
+        var singleEntry = await _readCrystalFromDirHandle(dirHandle, null, null, singleFid, handles);
+        commit();
         if (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.setBrowserFsHandle) {
           GlossDataAdapter.setBrowserFsHandle({ kind: "dir", readonly: true });
         }
@@ -565,7 +606,7 @@
         throw new Error("未在该文件夹中找到 .gloss 图表目录");
       }
       var entries = await Promise.all(figIds.map(function (fid) {
-        return _readCrystalFromDirHandle(glossDirs[fid], workDirs[fid] || null, viewDirs[fid] || null, fid);
+        return _readCrystalFromDirHandle(glossDirs[fid], workDirs[fid] || null, viewDirs[fid] || null, fid, handles);
       }));
 
       var primaryEntry = entries[0];
@@ -594,6 +635,7 @@
         projArts = spRes.artifacts;
       }
 
+      commit();
       if (typeof GlossDataAdapter !== "undefined" && GlossDataAdapter.setBrowserFsHandle) {
         GlossDataAdapter.setBrowserFsHandle({ kind: "dir", readonly: !_canWrite, rootName: dirHandle.name });
       }
@@ -633,12 +675,14 @@
     }
 
     return {
+      unmount: unmount,
       isDirectoryPickerSupported: isDirectoryPickerSupported,
       canWrite: canWrite,
       sha256Bytes: sha256Bytes,
       verifyManifestBytes: verifyManifestBytes,
       parseZipArchive: parseZipArchive,
       importZipFile: importZipFile,
+      inlineArchiveBinaries: inlineArchiveBinaries,
       mountDirectoryHandle: mountDirectoryHandle,
       openDirectoryPicker: openDirectoryPicker,
       writeWorkJson: writeWorkJson,

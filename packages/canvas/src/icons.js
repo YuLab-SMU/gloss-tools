@@ -1,4 +1,12 @@
   var ICONS = {
+    logo: '<path d="M19.4 6.6A9 9 0 1 0 21 12h-8" stroke-width="3.2"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/>',
+    pointer: '<path d="M4 3l16 9-7 1 4 7-3 1.5-4-7-5 5z"/>',
+    hand: '<path d="M6 12V6a1.8 1.8 0 0 1 3.6 0v4-6a1.8 1.8 0 0 1 3.6 0v6-5a1.8 1.8 0 0 1 3.6 0v6-3a1.8 1.8 0 0 1 3.6 0v6a8 8 0 0 1-14 5L2 13a1.8 1.8 0 0 1 2.6-2.4L6 12Z"/>',
+    sidebarLeft: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18"/>',
+    more: '<path stroke-width="3.5" d="M5 12h.1M12 12h.1M19 12h.1"/>',
+    fit: '<path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><rect x="7" y="8" width="10" height="8" rx="1"/>',
+    pen: '<path d="m4 15 12-12a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L9 20l-6 1zM14 5l5 5"/>',
+    arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
     prism: '<polygon points="12 2 21 8.5 17.5 20 6.5 20 3 8.5 12 2"/><polyline points="3 8.5 12 12 21 8.5"/><line x1="12" y1="2" x2="12" y2="20"/>',
     layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
     search: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
@@ -37,7 +45,7 @@
   };
 
   function ico(name, cls) {
-    return '<svg class="ico' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24">' + (ICONS[name] || ICONS.prism) + "</svg>";
+    return '<svg aria-hidden="true" class="ico' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24">' + (ICONS[name] || ICONS.prism) + "</svg>";
   }
 
   function escHtml(s) {

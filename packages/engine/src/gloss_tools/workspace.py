@@ -1236,6 +1236,7 @@ def save_canvas_edits(
     clean_doc: dict[str, Any] = {
         "activeViewId": str(edit_doc.get("activeViewId") or "__original__"),
         "textOffsets": dict(edit_doc.get("textOffsets") or {}),
+        "leaderStyles": dict(edit_doc.get("leaderStyles") or {}),
         "textOverrides": dict(edit_doc.get("textOverrides") or {}),
         "textStyles": dict(edit_doc.get("textStyles") or {}),
         "translations": dict(edit_doc.get("translations") or {}),

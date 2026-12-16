@@ -32,7 +32,7 @@
       var selSet = {};
       if (typeof state === "undefined" || !state) return selSet;
       (state.selectedEntities || []).forEach(function (e) { selSet[String(e)] = true; });
-      if (state.selectedMark && state.selectedMark.row) {
+      if (!state.selectedEntities.length && state.selectedMark && state.selectedMark.row) {
         Object.keys(state.selectedMark.row).forEach(function (k) {
           var v = cleanToken(state.selectedMark.row[k]);
           if (v && crys && ((crys.entityToMarks && crys.entityToMarks[v]) || (crys.entityToLabels && crys.entityToLabels[v]))) {
@@ -198,6 +198,42 @@
       var rawCols = Array.isArray(o.cols) ? o.cols : ((tbl && tbl.cols) || (allRows[0] ? Object.keys(allRows[0]) : []));
 
       hostEl.innerHTML = "";
+      var preview = !customRows && tbl && (tbl._lazy || tbl.remoteStream);
+      if (preview) {
+        var loadButton = document.createElement("button");
+        loadButton.type = "button";
+        loadButton.className = "btn sm";
+        loadButton.dataset.loadTable = tid;
+        loadButton.textContent = "预览 " + allRows.length + " 行 · 载入全表";
+        loadButton.onclick = async function () {
+          loadButton.disabled = true;
+          try {
+            var fid = crys.figure_id, env = state.envelope;
+            var entry = (env.project_crystals || {})[fid];
+            if (!entry || entry.$ref_primary) entry = env;
+            var path = "tables/" + tid + ".csv";
+            var text = tbl._lazy ? await _decompressGzipBase64Text(entry.bundle_files[path]._lazyBase64) : await fetchTableText(fid, tid);
+            if (state.crystals[fid] !== crys || !loadButton.isConnected) return;
+            if (!text) throw new Error("缺少数据");
+            var files = Object.assign({}, entry.bundle_files);
+            files[path] = { text: text };
+            var full = hydrateCrystal(Object.assign({}, entry, { figure_id: fid, bundle_files: files }));
+            entry.bundle_files = files;
+            // Retain edit history, drafts and linked widgets while upgrading row bindings.
+            ["tables", "elMeta", "treeIndex", "entityToMarks", "entityToLabels"].forEach(function (k) { crys[k] = full[k]; });
+            if (o.fullscreen) document.getElementById("btn-gdg-modal-close").click();
+            if (stageTable && stageTable.crystal === crys) stageTable.tid = null;
+            _destroyDockTableCtrl();
+            renderAll();
+            if (o.fullscreen) openFullscreenTableModal(crys, tid, { query: o.query });
+          } catch (err) {
+            loadButton.disabled = false;
+            showToast("无法载入全表 · " + err.message);
+          }
+        };
+        hostEl.appendChild(loadButton);
+      }
+      if (preview && !allRows.length) return { refreshSelection: function () {}, destroy: function () {} };
       if (!allRows.length || !rawCols.length) {
         hostEl.innerHTML = '<div class="muted-empty" style="margin:auto;">当前暂无可展示的数据记录</div>';
         return { refreshSelection: function () {}, destroy: function () {} };
@@ -220,7 +256,7 @@
         mode: o.initialMode || "auto", // "auto" | "cards" | "grid"
         query: String(o.query || ""),
         cardLimit: 40,
-        expandedRows: {},
+        expandedRows: new Set(),
         hiddenCols: {},
         gridApi: null,
         ro: null,
@@ -249,6 +285,10 @@
           (canExpandFull ? '<button class="btn sm accent" data-gdg-full="1" type="button" title="在宽屏弹窗中查看完整冻结列宽表">全屏宽表</button>' : "") +
         "</div>";
 
+      if (preview) {
+        tb.querySelector(".gdg-tb-right").prepend(loadButton);
+        tb.querySelector("[data-gdg-csv]").textContent = "导出预览";
+      }
       var body = document.createElement("div");
       body.className = "gdg-body";
 
@@ -296,6 +336,13 @@
         });
       }
 
+      function selectRow(row, cols) {
+        var ent = _extractRowEntity(row, crys, cols);
+        if (!ent) { showToast("此行没有对应的图中标记"); return; }
+        if (activateFigureContext(crys.figure_id)) renderTopbar();
+        setSelection([ent], {});
+      }
+
       function renderCardsMode() {
         destroyGridApi();
         body.innerHTML = "";
@@ -313,15 +360,22 @@
         var primaryCol = cols[0];
         var secondaryCol = cols.length > 1 ? cols[1] : null;
         var metricCols = cols.slice(secondaryCol ? 2 : 1, secondaryCol ? 5 : 4);
-        var shown = rows.slice(0, viewState.cardLimit);
+        var shown;
+        if (Object.keys(selSet).length) {
+          var matches = [], rest = [];
+          for (var i = 0; i < rows.length && matches.length < viewState.cardLimit; i++) {
+            if (_rowMatchesSelection(rows[i], cols, selSet)) matches.push(rows[i]);
+            else if (rest.length < viewState.cardLimit) rest.push(rows[i]);
+          }
+          shown = matches.concat(rest).slice(0, viewState.cardLimit);
+        } else shown = rows.slice(0, viewState.cardLimit);
 
         var wrap = document.createElement("div");
         wrap.className = "gdg-cards-scroll";
 
         shown.forEach(function (r, idx) {
           var isSel = _rowMatchesSelection(r, cols, selSet);
-          var rowKey = String(r._row_id || idx);
-          var isExp = Boolean(viewState.expandedRows[rowKey]);
+          var isExp = viewState.expandedRows.has(r);
           var titleVal = _fmtVal(r[primaryCol], primaryCol);
           var badgeVal = secondaryCol ? _fmtVal(r[secondaryCol], secondaryCol) : "";
 
@@ -352,7 +406,7 @@
             '<div class="gdg-card-top">' +
               '<div class="gdg-card-title-wrap">' +
                 '<span class="gdg-card-title" title="' + escHtml(primaryCol + ": " + String(r[primaryCol] || "")) + '">' + escHtml(titleVal) + "</span>" +
-                (badgeVal && badgeVal !== "—" ? '<span class="gdg-card-badge" title="' + escHtml(_hCol(secondaryCol, crys)) + '">' + escHtml(badgeVal) + "</span>" : "") +
+                (badgeVal && badgeVal !== "—" ? '<span class="gdg-card-badge" title="' + escHtml(_hCol(secondaryCol, crys)) + '">' + escHtml(_hCol(secondaryCol, crys)) + " " + escHtml(badgeVal) + "</span>" : "") +
               "</div>" +
               (cols.length > 4
                 ? '<button class="gdg-card-exp" type="button">' + (isExp ? "收起" : ("全部 " + cols.length + " 项")) + "</button>"
@@ -363,18 +417,13 @@
 
           card.addEventListener("click", function (ev) {
             if (ev.target && ev.target.closest && ev.target.closest(".gdg-card-exp")) return;
-            var ent = _extractRowEntity(r, crys, cols);
-            if (ent) {
-              state.activeFigId = crys.figure_id;
-              setSelection([ent], {});
-              if (typeof showToast === "function") showToast("已在图上定位：" + ent);
-            }
+            selectRow(r, cols);
           });
           var expBtn = card.querySelector(".gdg-card-exp");
           if (expBtn) {
             expBtn.addEventListener("click", function (ev) {
               ev.stopPropagation();
-              viewState.expandedRows[rowKey] = !viewState.expandedRows[rowKey];
+              if (isExp) viewState.expandedRows.delete(r); else viewState.expandedRows.add(r);
               renderCardsMode();
             });
           }
@@ -406,9 +455,14 @@
         }
       }
 
-      function renderFallbackStickyTable(cols, rows) {
+      function renderFallbackStickyTable(cols, rows, start) {
         var selSet = _buildSelectedSet(crys);
-        var shown = rows.slice(0, 200);
+        if (start === undefined && Object.keys(selSet).length) {
+          var match = rows.findIndex(function (r) { return _rowMatchesSelection(r, cols, selSet); });
+          start = Math.floor(Math.max(0, match) / 200) * 200;
+        }
+        start = start || 0;
+        var shown = rows.slice(start, start + 200);
         var wrap = document.createElement("div");
         wrap.className = "gdg-fallback-wrap";
         wrap.innerHTML =
@@ -430,14 +484,24 @@
         wrap.querySelectorAll("[data-gdg-r]").forEach(function (tr) {
           tr.addEventListener("click", function () {
             var r = shown[Number(tr.getAttribute("data-gdg-r"))];
-            var ent = _extractRowEntity(r, crys, cols);
-            if (ent) {
-              state.activeFigId = crys.figure_id;
-              setSelection([ent], {});
-            }
+            selectRow(r, cols);
           });
         });
-        body.appendChild(wrap);
+        body.replaceChildren(wrap);
+        if (rows.length > 200) {
+          var nav = document.createElement("div");
+          nav.className = "gdg-more-bar";
+          nav.innerHTML = '<button class="btn sm" type="button">上一页</button>' +
+            (start + 1) + "–" + (start + shown.length) + " / " + rows.length +
+            '<button class="btn sm" type="button">下一页</button>';
+          nav.firstChild.disabled = start === 0;
+          nav.lastChild.disabled = start + 200 >= rows.length;
+          nav.firstChild.onclick = function () { renderFallbackStickyTable(cols, rows, start - 200); };
+          nav.lastChild.onclick = function () { renderFallbackStickyTable(cols, rows, start + 200); };
+          body.appendChild(nav);
+        }
+        var sel = wrap.querySelector(".is-selected");
+        if (sel) sel.scrollIntoView({ block: "nearest" });
       }
 
       function renderAgGridMode() {
@@ -557,12 +621,7 @@
           },
           onRowClicked: function (ev) {
             if (!ev || !ev.data) return;
-            var ent = _extractRowEntity(ev.data, crys, cols);
-            if (ent) {
-              state.activeFigId = crys.figure_id;
-              setSelection([ent], {});
-              if (typeof showToast === "function") showToast("已在图上定位：" + ent);
-            }
+            selectRow(ev.data, cols);
           },
           onModelUpdated: function (ev) {
             updateDisplayedCount(ev.api);
@@ -682,8 +741,10 @@
             if (firstNode && viewState.gridApi.ensureNodeVisible) {
               viewState.gridApi.ensureNodeVisible(firstNode, "middle");
             }
-          } else {
+          } else if (lastEffMode === "cards") {
             renderCardsMode();
+          } else {
+            renderBody(true);
           }
         },
         destroy: function () {

@@ -10,11 +10,6 @@
   --dur-med: 280ms;
   --dur-slow: 420ms;
 
-  /* Precision Editorial White + 1px Engineering Grid + Intersection Crosshair (+) */
-  --bg-canvas: #f7f8fa;
-  --grid-svg-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M 64 0 L 0 0 0 64' fill='none' stroke='%2310141c' stroke-opacity='0.055' stroke-width='1'/%3E%3Cpath d='M 0 -3.5 L 0 3.5 M -3.5 0 L 3.5 0 M 64 -3.5 L 64 3.5 M 60.5 0 L 64 0 M 0 60.5 L 0 64 M -3.5 64 L 3.5 64' fill='none' stroke='%2310141c' stroke-opacity='0.22' stroke-width='1'/%3E%3C/svg%3E");
-  --grid-svg-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M 64 0 L 0 0 0 64' fill='none' stroke='%23ffffff' stroke-opacity='0.045' stroke-width='1'/%3E%3Cpath d='M 0 -3.5 L 0 3.5 M -3.5 0 L 3.5 0 M 64 -3.5 L 64 3.5 M 60.5 0 L 64 0 M 0 60.5 L 0 64 M -3.5 64 L 3.5 64' fill='none' stroke='%23ffffff' stroke-opacity='0.18' stroke-width='1'/%3E%3C/svg%3E");
-
   /* Dark Frosted-Glass Floating Island Tokens (Pure White reserved ONLY for primary active action) */
   --glass-bg: rgba(15, 19, 28, 0.84);
   --glass-border: rgba(255, 255, 255, 0.14);
@@ -25,67 +20,9 @@
   --glass-shadow: 0 14px 36px rgba(10, 14, 22, 0.26), 0 2px 6px rgba(10, 14, 22, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
-/* White archival backdrop with crisp 1px grid lines + tiny intersection crosshairs (+) */
-.stage-area,
-.surface-host,
-.fgraph-canvas-scroll {
-  background-color: var(--bg-canvas);
-  background-image: var(--grid-svg-light);
-  background-size: 64px 64px;
-  background-position: -1px -1px;
-}
-[data-theme="dark"] .stage-area,
-[data-theme="dark"] .surface-host,
-[data-theme="dark"] .fgraph-canvas-scroll {
-  background-color: #0b0e14;
-  background-image: var(--grid-svg-dark);
-}
-.fgraph-board:not(.rg-board) {
-  background-color: rgba(255, 255, 255, 0.90);
-  background-image: var(--grid-svg-light);
-  background-size: 64px 64px;
-  backdrop-filter: blur(6px);
-}
-[data-theme="dark"] .fgraph-board:not(.rg-board) {
-  background-color: rgba(16, 20, 29, 0.88);
-  background-image: var(--grid-svg-dark);
-}
-
-/* ===== DARK FROSTED-GLASS FLOATING ISLANDS (Pure White ONLY for the single primary action) ===== */
-.stage-pill {
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow);
-  backdrop-filter: blur(18px) saturate(165%);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
-  padding: 4px 6px;
-  border-radius: 12px;
-  gap: 3px;
-}
-.stage-pill .sp-btn {
-  color: var(--glass-text);
-  border-radius: 8px;
-  transition: background var(--dur-fast) var(--ease-out-expo), color var(--dur-fast) var(--ease-out-expo), transform var(--dur-press) var(--ease-spring);
-}
-.stage-pill .sp-btn:hover:not(:disabled) {
-  background: var(--glass-hover);
-  color: #ffffff;
-}
-.stage-pill .sp-btn.active {
-  background: #ffffff;
-  color: #0f172a;
-  font-weight: 600;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
-}
-.stage-pill .sp-btn:disabled {
-  color: rgba(185, 194, 209, 0.34);
-}
-.stage-pill .sp-sep {
-  background: var(--glass-sep);
-}
-.stage-pill .sp-val {
-  color: #ffffff;
-  font-weight: 600;
+/* A subtle dot field keeps the white figure distinct from the work surface. */
+.stage-area, .surface-host, .fgraph-canvas-scroll, .ws-figure-stage {
+  background: radial-gradient(circle, color-mix(in srgb, var(--text-muted) 15%, transparent) .8px, transparent 1px) 50% 50% / 20px 20px var(--bg-canvas);
 }
 
 /* Dark Frosted-Glass Hover HUD (L1 Glance) */
@@ -138,18 +75,6 @@
   transition: transform var(--dur-press) var(--ease-spring), opacity var(--dur-fast) var(--ease-out-expo);
 }
 .canvas-action-pill .cap-btn:hover { opacity: 0.94; }
-
-/* Multi-Crystal Object Strip Glass Polish */
-.object-strip-wrap {
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
-  border-radius: 11px;
-}
-[data-theme="dark"] .object-strip-wrap {
-  background: var(--glass-bg);
-  border-color: var(--glass-border);
-}
 
 /* ===== #5 TACTILE PRESS FEEDBACK (Universal Micro-Spring Press) ===== */
 .btn,
@@ -375,12 +300,6 @@ body:not([data-surface="workbench"]) .surface-host.active {
 .fgraph-node.is-dragging .fgraph-node-hdr { cursor: grabbing; }
 
 /* ===== #12 SCROLL-SNAP ===== */
-.object-strip {
-  scroll-snap-type: x mandatory;
-}
-.object-strip .obj-chip {
-  scroll-snap-align: center;
-}
 .gk-metro-rail {
   scroll-snap-type: x proximity;
   scroll-behavior: smooth;

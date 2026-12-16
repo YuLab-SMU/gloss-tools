@@ -23,6 +23,8 @@ from .scene_graph import (
     apply_affine_point,
     compose_affine,
     get_style_prop,
+    leader_label_end,
+    leader_points,
     local_tag,
     normalize_hex,
     parse_svg_num,
@@ -169,6 +171,51 @@ def _norm_ws(s: str) -> str:
     return " ".join(s.split())
 
 
+def _check_leader_anchors(
+    scene: dict[str, Any], original: bytes, derived: bytes, tol: float, gates: set[str],
+) -> list[dict[str, Any]]:
+    """Movable line geometry is exempt from mark checks, but its target must stay put."""
+    links = {str(link["leader_element_id"]): link for link in scene.get("label_links") or []
+             if link.get("leader_element_id") and (link.get("target_anchor_pt") or link.get("anchor_pt"))}
+    if not links:
+        return []
+
+    def endpoints(data: bytes) -> dict[str, list[tuple[float, float]]]:
+        out = {}
+
+        def visit(node: ET.Element, matrix: Affine2D) -> None:
+            if local_tag(node) in SKIP_CONTAINERS or node.get("data-gloss-overlay") == "true":
+                return
+            if node.get("transform"):
+                matrix = compose_affine(matrix, parse_transform_matrix(node.get("transform")))
+            eid = node.get("data-gloss-el")
+            if eid in links:
+                points = leader_points(node)
+                if points:
+                    out[eid] = [apply_affine_point(*point, matrix) for point in (points[0], points[-1])]
+            for child in node:
+                visit(child, matrix)
+
+        visit(ET.fromstring(data), IDENTITY_AFFINE)
+        return out
+
+    source, candidate = endpoints(original), endpoints(derived)
+    issues = []
+    for eid, pair in source.items():
+        if eid not in candidate:
+            if "leader_visibility" not in gates:
+                issues.append({"kind": "missing_leader", "element_id": eid})
+            continue
+        link = links[eid]
+        target = link.get("target_anchor_pt") or link.get("anchor_pt")
+        fixed = 0 if leader_label_end(pair, (float(target[0]), float(target[1]))) == -1 else -1
+        delta = math.dist(pair[fixed], candidate[eid][fixed])
+        if not math.isfinite(delta) or delta > tol:
+            issues.append({"kind": "leader_anchor_drift", "element_id": eid, "label_element_id": link.get("label_element_id"),
+                           "max_delta_pt": round(delta, 4) if math.isfinite(delta) else None, "tol_pt": tol})
+    return issues
+
+
 def verify_view(
     bundle_or_path: GlossBundle | str | Path,
     derived_svg_path: str | Path,
@@ -219,6 +266,7 @@ def verify_view(
         )
 
     derived_bytes = d_path.read_bytes()
+    violations.extend(_check_leader_anchors(am.get("scene") or {}, scene_svg_bytes, derived_bytes, tol_pt, auth_gates))
     derived_sha = sha256_bytes(derived_bytes)
     parent_manifest_sha = b.manifest_sha256()
 

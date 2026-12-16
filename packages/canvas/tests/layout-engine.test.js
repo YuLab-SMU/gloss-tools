@@ -34,6 +34,13 @@ describe("GlossLayout — Composable Split + Tabs Algebra & Tree Operators", () 
     expect(bad.ok).toBe(false);
   });
 
+  test("preserves a version comparison tab through saving and restoring a layout", () => {
+    const ws = GlossLayout.compileAlgebra("figure:sp4 | [inspector, *diff]");
+    const restored = GlossLayout.compileAlgebra(GlossLayout.serializeAlgebra(ws));
+    const groups = GlossLayout.listGroups(restored.root, []);
+    expect(restored.views[groups[1].active].type).toBe("diff");
+  });
+
   test("compiles and round-trip serializes composable workspace trees", () => {
     const expr = "figure:sp4@0.65 | [inspector, *table:sp4.raw, graph]@0.35";
     const ws = GlossLayout.compileAlgebra(expr, { primaryFigureId: "sp4" });
