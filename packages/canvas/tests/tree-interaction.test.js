@@ -4,7 +4,8 @@ import { join, resolve } from "node:path";
 
 const CANVAS_DIR = resolve(import.meta.dir, "..");
 const REPO_ROOT = resolve(CANVAS_DIR, "..", "..");
-const KERNEL_SRC = readFileSync(resolve(CANVAS_DIR, "src/kernel.js"), "utf-8");
+const KERNEL_SRC = ["kernel.js", "tree-index.js"].map(name =>
+  readFileSync(resolve(CANVAS_DIR, "src", name), "utf-8")).join("\n");
 const STAGE_SRC = readFileSync(resolve(CANVAS_DIR, "src/stage.js"), "utf-8");
 const CAP_SRC = readFileSync(resolve(CANVAS_DIR, "src/capability-packs.js"), "utf-8");
 const WS_SRC = readFileSync(resolve(CANVAS_DIR, "src/workspace-shell.js"), "utf-8");
@@ -476,7 +477,7 @@ describe("Tree & Dendrogram Interaction Architecture", () => {
       }
       return {
         state, hydrateCrystal, renderSvgOverlays, wireBoardInteractions,
-        setSelection, clearSelection, gkBuildCladeCard,
+        setSelection, clearSelection, gkBuildCladeCard, cladeCommentAnchor, commentCladeNode,
         setMounted: function(c, s) { __mountedCrys = c; __mountedSvg = s; },
       };
     `;
@@ -602,6 +603,12 @@ describe("Tree & Dendrogram Interaction Architecture", () => {
     n7Hotspot.dispatch("click");
     expect(rt.state.activeClade.nodeId).toBe("7");
     expect(rt.state.selectedEntities).toEqual(["TipC", "TipD"]);
+    const anchor = rt.cladeCommentAnchor(crys);
+    expect(anchor).toEqual({kind:"point", point_pt:[110,170], label:"P1_tree::7", entities:["TipC","TipD"]});
+    expect(rt.commentCladeNode(crys, {anchor}).nodeId).toBe("7");
+    expect(rt.commentCladeNode(crys, {anchor, source_capture_id:"another-tree"})).toBeNull();
+    expect(rt.commentCladeNode(crys, {anchor:{...anchor, entities:["TipA","TipB"]}})).toBeNull();
+    expect(rt.cladeCommentAnchor({figure_id:"another-figure"})).toBeNull();
     expect(elNodeById["EH7"].style.opacity).toBe("1");
     expect(elNodeById["EH7"].style.stroke).toBe("#1d4e89");
     expect(elNodeById["EV3"].style.opacity).toBe("1");

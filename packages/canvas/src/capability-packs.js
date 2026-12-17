@@ -56,7 +56,7 @@
   // Node numbers can be reused in another tree. Only restore a matching fork.
   function commentCladeNode(crys, cm) {
     var a = cm.anchor;
-    if (a?.kind !== "point" || !a.label || !a.entities?.length ||
+    if (a?.kind !== "point" || !a.label || !Array.isArray(a.entities) || !a.entities.length ||
         (cm.source_capture_id && cm.source_capture_id !== crys.capture_id)) return null;
     var node = crys.treeIndex?.byNodeKey?.[a.label];
     return node?.members && a.entities.every(function (name, i) {

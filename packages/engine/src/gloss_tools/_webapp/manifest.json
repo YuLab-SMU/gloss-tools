@@ -1,11 +1,11 @@
 {
   "format": "gloss-webapp-manifest",
-  "version": "486fe9bb17",
-  "initial_bytes": 973136,
+  "version": "1f40c5b2be",
+  "initial_bytes": 973191,
   "files": {
     "assets/app.js": {
-      "bytes": 764094,
-      "sha8": "a441a733d4"
+      "bytes": 764149,
+      "sha8": "022cfefeca"
     },
     "assets/chunks/dense-scatter.js": {
       "bytes": 20956,
@@ -45,7 +45,7 @@
     },
     "index.html": {
       "bytes": 14788,
-      "sha8": "aa08c4f1bf"
+      "sha8": "6ae76fa0da"
     },
     "manifest.webmanifest": {
       "bytes": 327,
