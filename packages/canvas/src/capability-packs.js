@@ -76,7 +76,8 @@
     }
     showHoverHud({
       dotColor: isAct ? "#1d4e89" : "#0284c7",
-      title: (isAct ? "已选分支 · 节点 " : "分支节点 ") + (nodeEntry.nodeId || ""),
+      title: state.reading ? (isAct ? "已选中" : "点选") + "这一支 · " + nodeEntry.nMembers + " 个成员" :
+        (isAct ? "已选分支 · 节点 " : "分支节点 ") + (nodeEntry.nodeId || ""),
       kvs: kvs,
       badge: isAct ? "当前选中亚簇" : "预览亚簇 · 点击选中",
     });
@@ -115,6 +116,8 @@
       clade: payload,
     });
     hideHoverHud();
+    if (nodeEntry.treeKind === "phylogeny" && typeof GlossBench !== "undefined" && GlossBench.active() &&
+        (!state.dockOpen || state.inspectSubTab !== "selection")) openSelectionInspector();
     if (!state.reading) showToast("已选中分支节点 " + (nodeEntry.nodeId || "") + "（共 " + payload.nMembers + " 个成员）");
   }
 
@@ -177,6 +180,7 @@
         });
 
         // Precompute non-overlapping hit radius per node so dense forks never steal sibling clicks
+        var touchTree = tr.tips?.length && typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
         var hitRadii = chosen.map(function (nd, idx) {
           var minD = 999;
           for (var j = 0; j < chosen.length; j++) {
@@ -184,7 +188,12 @@
             var d = Math.hypot(nd.cx - chosen[j].cx, nd.cy - chosen[j].cy);
             if (d < minD) minD = d;
           }
-          return Math.max(4.4, Math.min(7.5, minD * 0.46));
+          if (touchTree) {
+            tr.tips.forEach(function (tip) {
+              minD = Math.min(minD,Math.hypot(nd.cx-tip.x,nd.cy-tip.y));
+            });
+          }
+          return Math.max(4.4, Math.min(touchTree ? 19 : 7.5, minD * 0.46));
         });
 
         chosen.forEach(function (nd, idx) {

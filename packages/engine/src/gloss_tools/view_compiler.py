@@ -950,6 +950,22 @@ def _find_outlier_entities(b: GlossBundle, z_threshold: float = 1.8) -> list[str
     return res
 
 
+def _place_tree_background(sg: SemanticSceneGraph, anchor: dict[str, Any], rect: ET.Element) -> bool:
+    """Insert a clade band under the branch layer so it cannot tint the sample colours."""
+    eid = str(anchor.get("branch") or "")
+    leaf_id = sg.el_meta_by_id.get(eid, {}).get("leaf_id")
+    ref = sg.g_by_leaf.get(leaf_id, sg.el_by_id.get(eid))
+    parent = next((g for g in sg.root.iter() if ref in g), None)
+    if parent is None:
+        return False
+    rect.set("data-gloss-overlay", "true")
+    rect.set("data-gloss-tree-band", str(anchor.get("key") or ""))
+    set_style_prop(rect, "stroke", "none")
+    set_style_prop(rect, "fill", rect.get("fill", "#1d4e89"))
+    parent.insert(list(parent).index(ref), rect)
+    return True
+
+
 def compile_view(
     bundle_or_path: GlossBundle | str | Path,
     view_id: str | None = None,
@@ -983,6 +999,18 @@ def compile_view(
     # Pre-flight gated contract check
     for op in resolved_ops:
         kind = str(op.get("op") or op.get("kind") or "")
+        if kind == "add_annotation_shape" and "treeAnchor" in op:
+            anchor = op["treeAnchor"]
+            # Vector coordinates belong to this capture. A new tree can
+            # reuse both the node numbers and tip names in a different order.
+            if not isinstance(anchor, dict) or not b.capture_id or anchor.get("captureId") != b.capture_id:
+                return {
+                    "ok": False,
+                    "gate_status": "FAIL",
+                    "error_code": "STALE_TREE_ANNOTATION",
+                    "summary": "This tree annotation belongs to a different capture.",
+                    "retry_guidance": "Select the fork or tip on the current tree and annotate it again.",
+                }
         if kind in GATED_OP_MAP and GATED_OP_MAP[kind] not in auth_gates:
             req_gate = GATED_OP_MAP[kind]
             return {
@@ -2427,6 +2455,16 @@ def compile_view(
             applied_log.append({"op": kind, "label": lbl})
 
         elif kind == "add_annotation_shape":
+            tree_anchor = op.get("treeAnchor")
+            if tree_anchor and (
+                str(tree_anchor.get("branch")) not in sg.el_by_id
+                or (op.get("label") and any(parse_float(op.get(k)) is None for k in ("labelX", "labelY")))
+            ):
+                return {
+                    "ok": False, "gate_status": "FAIL", "error_code": "INVALID_TREE_ANNOTATION",
+                    "summary": "The source branch or label position is missing.",
+                    "retry_guidance": "Select the fork or tip again and export the updated annotation.",
+                }
             sk = str(op.get("kind") or "rect").lower()
             sx, sy = float(op.get("x", 10)), float(op.get("y", 10))
             sw_box, sh_box = max(4.0, abs(float(op.get("w", 40)))), max(4.0, abs(float(op.get("h", 24))))
@@ -2460,12 +2498,27 @@ def compile_view(
                     attrs["rx"] = str(op["rx"])
                 if op.get("dashed"):
                     attrs["stroke-dasharray"] = "4,2.5"
-                ET.SubElement(shg, f"{{{SVG_NS}}}rect", attrs)
+                rect = ET.Element(f"{{{SVG_NS}}}rect", attrs)
+                if tree_anchor and sk == "band":
+                    if not _place_tree_background(sg, tree_anchor, rect):
+                        return {
+                            "ok": False, "gate_status": "FAIL", "error_code": "MISSING_BRANCH_LAYER",
+                            "summary": "The source branch is no longer on the page.",
+                            "retry_guidance": "Place the highlight on a visible branch in this view.",
+                        }
+                else:
+                    shg.append(rect)
             if op.get("label"):
                 lx_s = 0.5 * (sx + float(op.get("x2", sx + sw_box))) if sk in ("arrow", "line") else (sx + 0.5 * sw_box)
                 ly_s = (min(sy, float(op.get("y2", sy))) - 5.0) if sk in ("arrow", "line") else (sy - 4.0)
                 tl = ET.SubElement(shg, f"{{{SVG_NS}}}text", {"x": f"{lx_s:.2f}", "y": f"{ly_s:.2f}", "text-anchor": "middle", "fill": col_s, "font-family": "Arial, Helvetica, sans-serif", "font-size": f"{float(op.get('fontSize', 8.5)):.1f}", "font-weight": "600"})
-                _set_rich_svg_text(tl, str(op["label"]), x_attr=f"{lx_s:.2f}")
+                if tree_anchor:
+                    tl.set("x", f"{float(op['labelX']):.2f}")
+                    tl.set("y", f"{float(op['labelY']):.2f}")
+                    tl.set("text-anchor", "start")
+                    tl.text = str(op["label"])
+                else:
+                    _set_rich_svg_text(tl, str(op["label"]), x_attr=f"{lx_s:.2f}")
             applied_log.append({"op": kind, "kind": sk})
 
         elif kind == "add_free_text":

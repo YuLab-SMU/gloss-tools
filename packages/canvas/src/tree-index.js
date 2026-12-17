@@ -123,6 +123,7 @@
       var nodeCoords = {};       // nid -> [cx, cy]
       var nodeInView = {};       // nid -> boolean
       var nodeSubtreeEids = {};  // nid -> [eid, ...]
+      var tips = [];
       var healed = false;
 
       if (kind === "phylogeny") {
@@ -170,6 +171,19 @@
           if (!isTipRow && rawById[rnid]) {
             out.elToNodeKey[el.element_id] = treeId + "::" + rnid;
           }
+        });
+
+        // Use only the horizontal branch belonging to this tree and this
+        // tip row. A vertical segment belongs to the same row but spans
+        // several tips, so its centre cannot anchor an arrow or a band.
+        Object.keys(nodeBranchMap).forEach(function (id) {
+          var ids = nodeBranchMap[id].h;
+          if (ids.length !== 1) return;
+          var em = elMeta[ids[0]], row = em && em.row;
+          if (!row || !/^true$/i.test(row.isTip) || !row.label || !em.bbox || !em.center ||
+              Math.abs(em.bbox[1] - em.bbox[3]) > 0.1) return;
+          tips.push({ key: treeId + "::tip:" + id, branch: ids[0], name: String(row.label),
+            nodeId: id, y: em.center[1], x: em.bbox[2] });
         });
 
         rawNodes.forEach(function (nd) {
@@ -485,6 +499,7 @@
           tableId: tableId,
           nodeId: nid,
           nodeKey: nKey,
+          cladeHash: nd.clade_sha256 || "",
           parentId: parentById[nid] || null,
           parentKey: parentById[nid] ? (treeId + "::" + parentById[nid]) : null,
           children: childrenById[nid] || [],
@@ -510,9 +525,11 @@
         axis: axis,
         tableId: tableId,
         panelId: tr.panel_id || null,
+        panelBox: kind === "phylogeny" ? pBox : null,
         leafId: tr.leaf_id || null,
         rootNodeId: rootId,
         nLeaves: Number(tr.n_leaves || 0),
+        tips: tips,
         healed: healed,
         nodes: normNodes,
       };

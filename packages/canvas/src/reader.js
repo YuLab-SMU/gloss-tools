@@ -158,6 +158,7 @@
 
     function pick(c, entity, mark) {
       hideHoverHud();
+      if (!mark && typeof GlossTreeAnnotations !== "undefined") mark = GlossTreeAnnotations.tipMark(c,entity);
       var hits = mark ? [] : data.marks(c, entity);
       var chosen = mark || (hits.length === 1 && !GlossMembers.contains(hits[0],entity) ? hits[0] : null);
       setSelection(entity ? [entity] : [], { mark: chosen ? data.asMark(c, chosen) : null });
@@ -224,7 +225,8 @@
 
     function overview(c, info) {
       var last = bookmark(c), recent = last && last.mark;
-      var examples = recent ? [recent] : info.examples;
+      var annotations = typeof GlossTreeAnnotations !== "undefined" && GlossTreeAnnotations.overview(c);
+      var examples = annotations ? [] : recent ? [recent] : info.examples;
       var hits = Object.keys(c.entityToMarks);
       var updated = recent && last.seen && data.related(c, recent.primary_token, recent.element_id)
         .some(function (r) { return r.time > last.seen; });
@@ -244,7 +246,7 @@
             return '<button type="button" class="read-example" data-example="' + i + '"><span>' +
               esc(m.primary_token) + '</span>' + (updated || hint ? '<small>' + esc(updated ? '有新记录' : hint) + '</small>' : "") + ico("arrow","sm") + '</button>';
           }).join("") + '</div>' : "") +
-        (getCommentsForCrystal(c).length ? btn("comments", "查看本图批注", "read-link", "comment") : "");
+        (annotations || "") + (getCommentsForCrystal(c).length ? btn("comments", "查看本图批注", "read-link", "comment") : "");
     }
 
     function lookup(c,info) {
@@ -297,12 +299,15 @@
 
     function selection(c, info, ctx, docked) {
       var m = ctx.mark, f = m && data.fact(info, m);
+      var treeTarget = typeof GlossTreeAnnotations !== "undefined" && GlossTreeAnnotations.selected(c,ctx);
+      var controls = treeTarget ? GlossTreeAnnotations.tools(c,treeTarget) : "";
       if (m && c.elMeta[m.elementId]?.unresolvedPoint) {
         return '<div class="read-type">图中数据</div><h2>这个点对应哪一行？</h2>' +
           '<p>图层行号与原表坐标不符，无法确定唯一的数据行。</p>' + btn("trust","查看核验说明","read-link","layers");
       }
       var html = docked ? GlossBench.heading(ctx.name) :
         '<div class="read-type">图中数据</div><h2 aria-live="polite">' + esc(ctx.name) + '</h2>';
+      if (!ctx.clade) html += controls;
       if (m) {
         if (f.text && f.text !== ctx.name) html += '<p class="read-fact">' + GlossReferences.prose(f.text,c) + '</p>';
         if (f.pairs.length) html += docked ? GlossBench.values(f.pairs) : pairs(f.pairs);
@@ -315,7 +320,7 @@
         var members = ctx.clade.members;
         html += '<p class="read-fact">' + members.slice(0,6).map(function (name) {
           return '<code>' + esc(name) + '</code>';
-        }).join(" · ") + (members.length > 6 ? ' 等' : '') + '</p>' +
+        }).join(" · ") + (members.length > 6 ? ' 等' : '') + '</p>' + controls +
           btn("inspect","查看选区","read-link","table");
       } else if (ctx.many) {
         html += '<p>已选中一组对象，可继续到工作台查看各行。</p>' + btn("inspect","查看选区","read-link","table");
@@ -351,9 +356,9 @@
       }
       var n = ctx.records.length;
       if (n) html += btn("records", (ctx.updated ? "有新记录" : "相关记录") + " · " + n, "read-next","layers");
-      else if (!ctx.many) html += '<div class="read-small read-absent">本图暂无直接关联的记录</div>';
-      html += '<div class="read-actions">' + btn("ask","问 AI",n || ctx.clade ? "" : "read-strong","sparkle") +
-        btn("comment","写批注",ctx.clade ? "read-strong" : "","comment") + '</div>';
+      else if (!ctx.many && !treeTarget) html += '<div class="read-small read-absent">本图暂无直接关联的记录</div>';
+      html += '<div class="read-actions">' + btn("ask","问 AI",n || ctx.clade || treeTarget ? "" : "read-strong","sparkle") +
+        btn("comment","写批注",ctx.clade && !treeTarget ? "read-strong" : "","comment") + '</div>';
       return html;
     }
 
@@ -525,6 +530,7 @@
       GlossMembers.sync(ctx);
       highlight(null);
       panel.innerHTML = html;
+      if (typeof GlossTreeAnnotations !== "undefined") GlossTreeAnnotations.bind(panel,c);
       if (opened.size) panel.querySelectorAll("details").forEach(function (d) { d.open = opened.has(d.dataset.record); });
       panel.scrollTop = sameStep ? scroll : 0;
       lookup(c,info);
@@ -547,6 +553,7 @@
       panel.onclick = function (e) {
         var b = e.target.closest("button");
         if (!b || !panel.contains(b)) return;
+        if (b.dataset.treeJump) return GlossTreeAnnotations.jump(c,b.dataset.treeJump);
         if (b.hasAttribute("data-set")) return openMembers(Number(b.dataset.set));
         if (ctx.step === "members" && !b.dataset.read) return GlossMembers.act(ctx,b,render,visit);
         if (docked && b.dataset.bench) return GlossBench.act(c,b);

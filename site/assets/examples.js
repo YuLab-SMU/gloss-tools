@@ -16,6 +16,8 @@
   const start = "guide-what-is-gloss";
   const trace = "guide-canvas-reading";
   const onFork = has('.gk-tree-node.is-active[data-gk-tree-node="P1_tree::21"]');
+  const shaded = has('[data-tree-band="P1_tree::21"]');
+  const named = doc => shaded(doc) && has('[data-tree-ink="P1_tree::21"] text')(doc);
   const lessons = [
     {
       id: cg, project: cg, label: ["读一个点", "Read a point"], guide: start, query: first,
@@ -104,18 +106,19 @@
     },
     {
       id: "tree-notes", project: "tree-notes", guide: "guide-tree-notes", query: "",
-      question: ["怎么给整支留一张便签？", "How do you leave a note on a clade?"],
+      question: ["怎样给整支上色、起名？", "How do you highlight and name a clade?"],
       steps: [
         [["沿 S09 和 S12 向左看，点两条路径第一次相遇的蓝点。", "Follow S09 and S12 to the left. Select the blue dot where their paths first meet."], onFork],
-        [["核对这支有 S09 到 S12 四个成员，点「写批注」。", "Check the four tips, S09 through S12, then choose 写批注."],
-          doc => onFork(doc) && has("#btn-cp-save")(doc)],
-        [["写一句「请核对 S09 的采样地点」，点「保存批注」。", "Type “Check the site for S09” and select 保存批注."],
-          has('[data-comment-clade="P1_tree::21"]')],
-        [["点分叉上的图钉，看看便签里有哪些样本。", "Open the pin at the fork and check the sample names."],
-          doc => onFork(doc) && has("#btn-cp-toggle-res")(doc)]
+        [["确认选中 S09 到 S12 四个样本，点「高亮整支」。", "Check for S09 through S12, then choose 高亮整支 to shade the clade."],
+          doc => onFork(doc) && shaded(doc)],
+        [["在「分支名称」中写入「支系 A」，点「加标签」。", "Enter “Clade A” in 分支名称 and choose 加标签."], named],
+        [["点图中的 S09。刚才的底色和名字还在吗？", "Select S09 on the tree. Check that the shading and name stay in place."],
+          doc => named(doc) && selected(doc,"S09") && has('[data-tree-target="P1_tree::tip:9"]')(doc)],
+        [["在「箭头说明」中写入「核对地点」，点「加箭头」。", "Enter “Check site” in 箭头说明 and choose 加箭头."],
+          doc => named(doc) && has('[data-tree-ink="P1_tree::tip:9"] line[marker-end] + text')(doc)]
       ],
-      result: ["这张便签跟着整支。点「导出回执」可把意见交给同伴。", "The note covers all four tips. Use 导出回执 to share the feedback."],
-      followUp: ["给这支画框和箭头 →", "Add a box and arrow →"]
+      result: ["点「返回全图」看成图。再点支系名或箭头文字就能修改。", "Choose 返回全图 to see the result. Select either label to edit it."],
+      followUp: ["导出成图或接着编辑 →", "Export or keep editing →"]
     }
   ];
 
@@ -124,7 +127,7 @@
     ["ibd-multiomics", ["多组学热图", "Multi-omics"], ["从图注找样本", "Trace a sample from a legend"]],
     ["hcc-oncoprint", ["肿瘤组图", "Cancer panels"], ["跨图核对样本", "Match a sample across panels"]],
     ["h5n1-phylogeny", ["进化树", "Phylogeny"], ["查看末端标签", "Read a tip label"]],
-    ["tree-notes", ["树图标注", "Tree annotation"], ["给整支留便签", "Leave a clade note"]]
+    ["tree-notes", ["树图标注", "Tree annotation"], ["高亮、命名、加箭头", "Shade, name and point"]]
   ];
   const aliases = { "coffee-promo": cg, "natmed-myeloid": "ibd-multiomics" };
   let demos = [], lesson, step, stop, status, manifestFailed = false;
@@ -183,7 +186,7 @@
   function renderCue() {
     const done = step === lesson.steps.length;
     $("lesson").classList.toggle("solved", done);
-    $("counter").textContent = done ? "✓ " + t(["已找到", "Found"]) : (step + 1) + " / " + lesson.steps.length;
+    $("counter").textContent = done ? "✓ " + t(lesson.id === "tree-notes" ? ["已标注", "Annotated"] : ["已找到", "Found"]) : (step + 1) + " / " + lesson.steps.length;
     $("instruction").textContent = t(done ? lesson.result : lesson.steps[step][0]);
     const next = lessons[lessons.indexOf(lesson) + 1];
     $("advance").hidden = !done;

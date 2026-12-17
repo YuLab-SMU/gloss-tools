@@ -281,13 +281,13 @@ TREE_DEMO = {
     "surface": "workbench",
     "badge_zh": "树图标注 · 12 个样本",
     "badge_en": "Tree annotation · 12 samples",
-    "title_zh": "怎么给整支留一张便签？",
-    "title_en": "How do you leave a note on a clade?",
+    "title_zh": "怎样给整支上色、起名？",
+    "title_en": "How do you highlight and name a clade?",
     "engines": ["ggtree"],
-    "summary_zh": "选中一个分叉，核对四个样本，再给这一支写批注。",
-    "summary_en": "Select a fork, check its four tips and attach a comment.",
-    "highlights_zh": ["高亮分支", "写批注", "画框和箭头"],
-    "highlights_en": ["Highlight a clade", "Leave a note", "Draw a box and arrow"],
+    "summary_zh": "点分叉给整支加底色和名字，点样本给它加箭头。",
+    "summary_en": "Select a fork to shade and name a clade, then select a tip to add an arrow.",
+    "highlights_zh": ["高亮整支", "加标签", "加箭头"],
+    "highlights_en": ["Highlight a clade", "Name the clade", "Point to a tip"],
 }
 
 DEMO_SPECS: list[dict[str, Any]] = [

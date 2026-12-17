@@ -323,12 +323,14 @@
     var card = document.createElement("div");
     card.className = "gk-card";
     card.setAttribute("data-gk-mark", "CladeHotspots");
+    var treeTools = typeof GlossTreeAnnotations !== "undefined" && state.uiMode === "review";
     card.innerHTML =
       '<div class="gk-card-hdr">' +
         '<span class="gk-card-title"><span class="gk-tier-dot contrast"></span>进化/聚类亚簇 · 节点 ' + escHtml(cladeCtx.nodeId || "") + " (" + members.length + " 成员)</span>" +
-        '<button class="btn sm" data-gk-clr-clade="1" type="button">清除分支</button>' +
+        '<button class="btn sm" data-gk-clr-clade="1" type="button">取消选择</button>' +
       "</div>" +
       '<div class="gk-card-body">' +
+        (treeTools ? GlossTreeAnnotations.tools(crys,GlossTreeAnnotations.selected(crys,{clade:cladeCtx})) : "") +
         metaHtml +
         navHtml +
         compHtml +
@@ -338,6 +340,7 @@
         "</div>" +
       "</div>";
 
+    if (treeTools) GlossTreeAnnotations.bind(card,crys);
     var clr = card.querySelector("[data-gk-clr-clade]");
     if (clr) clr.addEventListener("click", function () { clearSelection(); });
     card.querySelectorAll("[data-gk-clade-jump]").forEach(function (b) {

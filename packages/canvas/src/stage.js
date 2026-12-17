@@ -306,6 +306,7 @@
   /* Apply contract-safe direct edits (1:1 proportion-preserving text, paired halo clone sync,
    * offsets, overrides, styles, hidden duplicates, non-destructive translation reading layer, leaders & callouts) */
   function applyEditDocToSvg(crys, svg) {
+    if (typeof GlossTreeAnnotations !== "undefined") GlossTreeAnnotations.render(crys,svg);
     if (typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.applyToSvg) {
       GlossEditorStudio.applyToSvg(crys, svg);
       renderLabelLeaders(crys, svg);
@@ -1879,7 +1880,7 @@
         return;
       }
 
-      if (ev.target && ev.target.closest && ev.target.closest("[data-gk-tree-node],[data-comment-pin],#gloss-user-callouts")) {
+      if (ev.target && ev.target.closest && ev.target.closest("[data-gk-tree-node],[data-comment-pin],[data-tree-ink],#gloss-user-callouts")) {
         return;
       }
 

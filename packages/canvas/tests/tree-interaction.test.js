@@ -156,6 +156,23 @@ describe("Tree & Dendrogram Interaction Architecture", () => {
     expect(ti.elToNodeKey["EV6"]).toBe("P1_tree::6");
     expect(ti.elToNodeKey["EH7"]).toBe("P1_tree::7");
     expect(ti.elToNodeKey["EH1"]).toBeUndefined(); // tip branch remains tip mark
+
+    // The same tip's vertical connector spans two rows. Only its horizontal
+    // segment is a valid anchor, and an off-screen fork is never offered.
+    expect(ti.trees[0].tips.map(t => t.branch)).toEqual(["EH1", "EH2", "EH3", "EH4"]);
+    const annotations = new Function("escHtml","ico",readFileSync(
+      resolve(CANVAS_DIR, "src/tree-annotations.js"), "utf-8"
+    ) + "\nreturn GlossTreeAnnotations;")(String, () => "");
+    const tip = annotations.selected(crys, {entity:"TipA"});
+    expect(tip.tip.y).toBe(70);
+    expect(annotations.selected(crys, {mark:{elementId:"EP1"}})).toBe(tip);
+    expect(annotations.selected(crys, {mark:{elementId:"EV1"}})).toBeUndefined();
+    expect(annotations.selected(crys, {clade:nd5})).toBeUndefined();
+    const fork = annotations.selected(crys, {clade:nd6});
+    expect(annotations.tools(crys,fork)).toContain("data-tree-highlight");
+    ti.trees[0].tips[2].y = 80; // an unrelated tip now crosses the band
+    expect(annotations.tools(crys,fork)).not.toContain("data-tree-highlight");
+    ti.trees[0].tips[2].y = 110;
   });
 
   test("buildTreeIndex heals mirrored ComplexHeatmap row dendrogram merge_pts and binds dendrogram line segments", () => {

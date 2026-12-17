@@ -226,26 +226,29 @@ def exercise(browser: Browser, base: str, width: int, capture: bool) -> None:
             el.click()
 
     pick('[data-gk-tree-node="P1_tree::22"] .gk-tree-node-hit')
-    expect(counter).to_have_text("1 / 4")
+    pick("[data-tree-highlight]")
+    expect(counter).to_have_text("1 / 5")
+    pick("[data-tree-remove]")
     pick(FORK)
-    expect(counter).to_have_text("2 / 4")
+    expect(counter).to_have_text("2 / 5")
     expect(guide.locator(".read-fact code")).to_have_text(TIPS)
-    pick('[data-read="comment"]')
-    expect(counter).to_have_text("3 / 4")
-    expect(frame.locator("#comment-popover .chip")).to_have_text(TIPS)
-    frame.locator("#inp-cp-body").fill(NOTE)
-    pick("#btn-cp-save")
-    expect(counter).to_have_text("4 / 4")
-    pick("[data-comment-pin]")
-    expect(frame.locator(".comment-msg-body")).to_have_text(NOTE)
-    done()
+    pick("[data-tree-highlight]")
+    expect(counter).to_have_text("3 / 5")
+    guide.locator("[data-tree-label]").fill("支系 A")
+    pick("[data-tree-apply]")
+    expect(counter).to_have_text("4 / 5")
+    pick('svg text:text-is("S08")')
+    expect(counter).to_have_text("4 / 5")
+    pick('svg text:text-is("S09")')
+    expect(counter).to_have_text("5 / 5")
+    guide.locator("[data-tree-label]").fill("核对地点")
+    pick("[data-tree-apply]")
+    expect(counter).to_contain_text("已标注")
     expect(page.locator("#advance")).to_have_attribute("href", "./docs.html#doc=guide-tree-notes")
-    # The browser retains the draft. Reopening its pin should restore the clade.
-    page.click("#retry")
-    expect(counter).to_have_text("4 / 4")
-    pick("[data-comment-pin]")
-    expect(guide.locator(".read-fact code")).to_have_text(TIPS)
-    done()
+    pick('[data-read="back"]')
+    expect(guide.locator("[data-tree-jump]")).to_have_count(2)
+    pick('[data-tree-jump="P1_tree::21"]')
+    expect(guide.locator("[data-tree-label]")).to_have_value("支系 A")
     assert not errors, errors
     page.close()
 
@@ -268,30 +271,36 @@ def tree_markup(browser: Browser, base: str, capture: bool) -> None:
             page.wait_for_timeout(200)
             page.screenshot(path=assets / f"tree-{name}.png")
 
-    def draw(tool, start, end, label):
-        page.locator(f'[data-st-shape="{tool}"]').click()
-        # Transform the two figure coordinates with the actual current zoom.
-        a, b = node.evaluate("""(el, pair) => pair.map(([x,y]) => {
-          const pt = new DOMPoint(x,y).matrixTransform(el.getScreenCTM());
-          return [pt.x, pt.y];
-        })""", [start, end])
-        page.mouse.move(*a)
-        page.mouse.down()
-        page.mouse.move(*b, steps=16)
-        page.mouse.up()
-        page.locator("#inp-sh-lbl").fill(label)
-        page.locator("#inp-sh-lbl").press("Tab")
-        expect(page.locator("[data-studio-shape] text").filter(has_text=label)).to_be_visible()
-
     def download(selector, dest):
         page.click("#btn-export-open")
         with page.expect_download() as dl:
             page.click(selector)
         dl.value.save_as(dest)
 
+    band = page.locator('[data-tree-band="P1_tree::21"]')
+    clade = page.locator('[data-tree-ink="P1_tree::21"]')
+    arrow = page.locator('[data-tree-ink="P1_tree::tip:9"]')
+    field = page.locator("#reading-guide [data-tree-label]")
+    guide = page.locator("#reading-guide")
     node.click()
-    expect(page.locator("#reading-guide .read-fact code")).to_have_text(TIPS)
+    expect(guide.locator(".read-fact code")).to_have_text(TIPS)
     shot("clade")
+    page.click("[data-tree-highlight]")
+    expect(band).to_be_visible()
+    field.fill("支系 A")
+    field.press("Enter")
+    expect(clade.locator("text")).to_have_text("支系 A")
+    shot("label")
+
+    page.locator('svg text:text-is("S09")').click()
+    expect(guide.locator("h2")).to_have_text("S09")
+    field.fill("核对地点")
+    page.click("[data-tree-apply]")
+    expect(arrow.locator("text")).to_have_text("核对地点")
+    shot("arrow")
+
+    # The same fork can carry a separate, private review thread.
+    clade.locator("text").click()
     page.click('[data-read="comment"]')
     page.fill("#inp-cp-body", NOTE)
     shot("note")
@@ -301,6 +310,7 @@ def tree_markup(browser: Browser, base: str, capture: bool) -> None:
     assert [pin.get_attribute(k) for k in ("cx", "cy")] == point
     with TemporaryDirectory() as temp:
         receipt, figure = Path(temp) / "notes.json", Path(temp) / "marked.svg"
+        archive = Path(temp) / "marked.gloss.html"
         download("#exp-review-json", receipt)
         note, = json.loads(receipt.read_text())["figures"]["tree-notes"]
         assert note["messages"][0]["body"] == NOTE
@@ -308,24 +318,71 @@ def tree_markup(browser: Browser, base: str, capture: bool) -> None:
         assert note["anchor"]["point_pt"] == list(map(float, point))
         assert note["anchor"]["entities"] == TIPS
         page.click('[data-read="back"]')
-        page.set_viewport_size({"width": 1664, "height": 940})
-        page.click("#btn-ui-mode")
-        draw("rect", [149, 65], [401, 168], "支系 A")
-        shot("box")
-        draw("arrow", [477, 185], [405, 156], "核对地点")
-        page.keyboard.press("Escape")
+        page.click('[data-comment-pin]')
+        expect(guide.locator(".read-fact code")).to_have_text(TIPS)
+        expect(page.locator(".comment-msg-body")).to_have_text(NOTE)
+        page.click("#btn-cp-close")
+
+        arrow.locator("text").click()
+        expect(field).to_have_value("核对地点")
+        # Download with a tip selected, including the real editable archive.
         download("#exp-svg", figure)
+        download("#exp-living", archive)
         assert NOTE not in figure.read_text()
         page.goto(figure.as_uri())
-        expect(page.locator("[data-studio-shape] rect")).to_be_visible()
-        expect(page.locator("[data-studio-shape] line[marker-end]")).to_be_visible()
-        expect(page.locator("[data-studio-shape] text")).to_have_text(["支系 A", "核对地点"])
+        expect(band).to_be_visible()
+        expect(clade.locator("text")).to_have_text("支系 A")
+        # Horizontal SVG lines have zero CSS box height. Check their actual
+        # stroke, length and marker reference instead of box visibility.
+        assert arrow.locator("line[marker-end]").evaluate("""line =>
+            line.getTotalLength() > 0 && getComputedStyle(line).stroke !== 'none' &&
+            !!document.querySelector(line.getAttribute('marker-end').slice(4,-1))""")
+        expect(arrow.locator("text")).to_have_text("核对地点")
         expect(page.locator("[data-comment-pin], .gk-tree-node")).to_have_count(0)
+        assert band.evaluate("""b => {
+            const texts = Array.from(document.querySelectorAll('text'));
+            const box = b.getBBox();
+            const x = box.x + box.width;
+            const line = document.querySelector('[data-tree-kind="arrow"] line');
+            const names = texts.filter(t => /^S[0-9]+$/.test(t.textContent));
+            const target = names.find(t => t.textContent === 'S09').getBBox();
+            return names.length === 12 && names.every(t => {
+              const r = t.getBBox();
+              return ((r.x >= box.x && r.x + r.width <= x && r.y >= box.y &&
+                r.y + r.height <= box.y + box.height) === (Number(t.textContent.slice(1)) >= 9));
+            }) && line.x2.baseVal.value > target.x + target.width &&
+              Math.abs(line.y2.baseVal.value - target.y - target.height/2) < 2 &&
+              (b.compareDocumentPosition(document.querySelector('circle[data-gloss-el]')) & 4) !== 0;
+        }""")
         if capture:
             page.locator("svg").screenshot(path=assets / "tree-export.png")
+
+        page.goto(archive.as_uri())
+        expect(band).to_be_visible()
+        expect(arrow.locator("text")).to_have_text("核对地点")
+        clade.locator("text").click()
+        expect(field).to_have_value("支系 A")
+        page.click('[data-tree-color="#8741A5"]')
+        expect(clade.locator("text")).to_have_attribute("fill", "#8741A5")
+        page.click("[data-tree-highlight]")
+        expect(band).to_have_count(0)
+        expect(clade.locator("text")).to_have_text("支系 A")
+        page.keyboard.press("Control+z")
+        expect(band).to_be_visible()
+        page.click('[data-read="inspect"]')
+        dock = page.locator('#dock-pane .tree-tools')
+        dock.locator("input").fill("支系 B")
+        dock.locator("[data-tree-apply]").click()
+        expect(clade.locator("text")).to_have_text("支系 B")
+        expect(band).to_have_count(1)
+        dock.locator("[data-tree-remove]").click()
+        expect(band).to_have_count(0)
+        expect(clade).to_have_count(0)
+        expect(arrow.locator("text")).to_be_visible()
+        expect(page.locator("[data-comment-pin]")).to_have_count(1)
     assert not errors, errors
     page.close()
-    print("Tree fork, comment receipt and annotated SVG passed", flush=True)
+    print("Tree annotations, comment receipt, exported SVG and editable HTML passed", flush=True)
 
 
 def main():

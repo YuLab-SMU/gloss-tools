@@ -1493,7 +1493,9 @@
 
     function renderStudioShapes(crys, svg) {
       var doc = ensureEditDocShape(crys.editDoc);
-      var list = doc.shapes || [];
+      // Anchored marks are drawn by the tree pack in both reader and studio.
+      // Free dragging their shapes would silently break the attachment.
+      var list = (doc.shapes || []).filter(function (sh) { return !sh.treeAnchor; });
       if (!list.length) return;
       var g = document.createElementNS(SVG_NS, "g");
       g.setAttribute("id", "gloss-studio-shapes");
