@@ -33,7 +33,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 1,
-        "bytes": 3404526,
+        "bytes": 3419580,
         "sha256_verified": true
       }
     },
@@ -70,7 +70,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 3435127,
+        "bytes": 3450181,
         "sha256_verified": true
       }
     },
@@ -114,7 +114,7 @@
         "evidence": 6,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 3231406,
+        "bytes": 3246460,
         "sha256_verified": true
       }
     },
@@ -151,7 +151,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 4764358,
+        "bytes": 4779412,
         "sha256_verified": true
       }
     },
@@ -163,22 +163,22 @@
       "canvas_version": "0.7.0",
       "badge_zh": "树图标注 · 12 个样本",
       "badge_en": "Tree annotation · 12 samples",
-      "title_zh": "怎么给整支留一张便签？",
-      "title_en": "How do you leave a note on a clade?",
+      "title_zh": "怎样给整支上色、起名？",
+      "title_en": "How do you highlight and name a clade?",
       "engines": [
         "ggtree"
       ],
-      "summary_zh": "选中一个分叉，核对四个样本，再给这一支写批注。",
-      "summary_en": "Select a fork, check its four tips and attach a comment.",
+      "summary_zh": "点分叉给整支加底色和名字，点样本给它加箭头。",
+      "summary_en": "Select a fork to shade and name a clade, then select a tip to add an arrow.",
       "highlights_zh": [
-        "高亮分支",
-        "写批注",
-        "画框和箭头"
+        "高亮整支",
+        "加标签",
+        "加箭头"
       ],
       "highlights_en": [
         "Highlight a clade",
-        "Leave a note",
-        "Draw a box and arrow"
+        "Name the clade",
+        "Point to a tip"
       ],
       "stats": {
         "figures": 1,
@@ -186,7 +186,7 @@
         "evidence": 0,
         "hypotheses": 0,
         "artifacts": 0,
-        "bytes": 2734579,
+        "bytes": 2749633,
         "sha256_verified": true
       }
     }
