@@ -237,3 +237,30 @@ body[data-reading] [data-tree-ink] :is(text,line) { cursor:pointer; pointer-even
   .tree-tools { margin-top: 10px; padding: 10px 0; gap: 9px; }
   .tree-colors button { width: 34px; height: 36px; }
 }
+.tree-level {
+  display: flex; justify-content: space-between; gap: 8px; align-items: center;
+  font-size: 13px; color: var(--text-sec);
+}
+.tree-level select {
+  padding: 5px 8px; min-height: 33px; font: inherit; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--bg-surface); color: var(--text);
+}
+.tree-hint { font-size: 13px; color: var(--text-sec); }
+.tree-hint:empty { display: none; }
+.tree-saved [data-tree-auto]:hover { color: var(--accent); }
+body[data-ui-mode="review"] [data-tree-level-ink] :is(polyline,[data-tree-arc]) { pointer-events: stroke; cursor: pointer; }
+body[data-ui-mode="review"] [data-tree-level-ink] text { touch-action: none; user-select: none; cursor: grab; }
+body[data-ui-mode="review"] [data-tree-level-ink] text:active { cursor: grabbing; }
+.tree-tracks { display: grid; gap: 2px; max-height: 204px; overflow: auto; padding: 2px; }
+.tree-tracks button {
+  display: grid; grid-template-columns: 9px auto minmax(0,1fr) minmax(0, max-content);
+  gap: 9px; align-items: center; min-height: 36px; padding: 6px 9px;
+  text-align: left; border-radius: 6px; font-size: 13px; line-height: 1.4;
+}
+.tree-tracks :is(b,code) { overflow-wrap: anywhere; min-width: 0; }
+.tree-tracks code { color:var(--text-sec); font-size:12px; }
+.tree-tracks i { height: 10px; width: 10px; border-radius: 3px; }
+.tree-tracks button:hover { background: var(--bg-hover); }
+.tree-tracks button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent); }
+.tree-tracks [data-tree-track]:first-child i { border-radius: 50%; }
+.tree-tracks b { text-align: right; }

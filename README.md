@@ -4,7 +4,7 @@
 
 **[用户教程](https://yulab-smu.top/gloss-tools/docs.html) · [在线交互练习](https://yulab-smu.top/gloss-tools/examples.html) · [打开自己的图](https://yulab-smu.top/gloss-tools/canvas/)**
 
-第一次使用可以先[点开火山图查 DUSP6](https://yulab-smu.top/gloss-tools/examples.html#cellgemma-perturbation)，也可以[点分叉给整支加底色和名字](https://yulab-smu.top/gloss-tools/examples.html#tree-notes)。五个案例都可以直接在浏览器中操作，无需安装。
+第一次使用可以先[点开火山图查 DUSP6](https://yulab-smu.top/gloss-tools/examples.html#cellgemma-perturbation)，也可以[在多圈树上标出一支和一根柱条](https://yulab-smu.top/gloss-tools/examples.html#ring-notes)。所有练习都能在浏览器中完成，无需安装。
 
 > **你不需要手写 R，也不需要背任何 `.gloss` 命令。**  
 > 装好后，照常对你的 AI Agent（Claude Code / Cursor / Codex / Antigravity）说最朴素的科研人话——它调 R 画图时会自动走 `gloss`，帮你拦截被静默裁切的数据点、打开可点图查数的活图表，并直接读懂你在图上圈出的离群点与批注。
@@ -59,7 +59,7 @@
 | [07 · 常见问题与提问示例](docs/guide/07-faq-and-prompts.md) | 20 条中英提问示例 |
 | [08 · 编辑引线与多图拼版](docs/guide/08-publication-studio-editing.md) | [选中引线](https://yulab-smu.top/gloss-tools/examples.html#leader) |
 | [09 · 从气泡追踪到热图](docs/canvas-reading.md) | [追踪 B2M](https://yulab-smu.top/gloss-tools/examples.html#members) |
-| [10 · 给树上的一支加标记](docs/guide/10-tree-notes.md) | [点分叉高亮和命名，点样本加箭头](https://yulab-smu.top/gloss-tools/examples.html#tree-notes) |
+| [10 · 给树上的一支加标记](docs/guide/10-tree-notes.md) | [矩形树上给分支起名](https://yulab-smu.top/gloss-tools/examples.html#tree-notes) · [多圈树上拖动扇形、标注外圈](https://yulab-smu.top/gloss-tools/examples.html#ring-notes) |
 
 ---
 

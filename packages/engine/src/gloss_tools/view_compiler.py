@@ -950,6 +950,36 @@ def _find_outlier_entities(b: GlossBundle, z_threshold: float = 1.8) -> list[str
     return res
 
 
+def _polar_paths(p: dict[str, float]) -> tuple[str, str]:
+    """Construct a sector and its rim in page coordinates, including full circles."""
+    cx, cy = p["cx"], p["cy"]
+
+    def arc(r: float, a: float, b: float, command: str) -> str:
+        def point(angle: float) -> str:
+            return f"{cx + r * math.cos(angle):.5f},{cy + r * math.sin(angle):.5f}"
+
+        part = f" A{r:.5f} {r:.5f} 0 0 {int(b > a)} "
+        return command + point(a) + part + point((a + b) / 2) + part + point(b)
+
+    start, end = p["start"], p["end"]
+    rim = arc(p["outer"], start, end, "M")
+    back = arc(p["inner"], end, start, "L") if p["inner"] else f"L{cx},{cy}"
+    return rim + back + "Z", rim
+
+
+def _valid_polar_mark(op: dict[str, Any]) -> bool:
+    p = op["polar"]
+    if not isinstance(p, dict) or op.get("kind") not in ("line", "band", "arrow"):
+        return False
+    values = [p.get(k) for k in ("cx", "cy", "kx", "ky", "start", "end", "inner", "outer")]
+    values.extend(op.get(k) for k in ("x", "y", "x2", "y2"))
+    if op.get("label"):
+        values.extend([op.get("labelX"), op.get("labelY")])
+    if not all(type(v) in (int, float) and -1e8 < v < 1e8 for v in values):
+        return False
+    return 0 <= p["inner"] < p["outer"] and 0 < p["end"] - p["start"] <= math.tau + 1e-6
+
+
 def _place_tree_background(sg: SemanticSceneGraph, anchor: dict[str, Any], rect: ET.Element) -> bool:
     """Insert a clade band under the branch layer so it cannot tint the sample colours."""
     eid = str(anchor.get("branch") or "")
@@ -1010,6 +1040,12 @@ def compile_view(
                     "error_code": "STALE_TREE_ANNOTATION",
                     "summary": "This tree annotation belongs to a different capture.",
                     "retry_guidance": "Select the fork or tip on the current tree and annotate it again.",
+                }
+            if "polar" in op and not _valid_polar_mark(op):
+                return {
+                    "ok": False, "gate_status": "FAIL", "error_code": "INVALID_TREE_ANNOTATION",
+                    "summary": "The circular tree annotation has invalid radii, angles or coordinates.",
+                    "retry_guidance": "Select a visible fork or track and export its annotation again.",
                 }
         if kind in GATED_OP_MAP and GATED_OP_MAP[kind] not in auth_gates:
             req_gate = GATED_OP_MAP[kind]
@@ -2473,7 +2509,32 @@ def compile_view(
             fop = float(op.get("fillOpacity", 0.10))
             sw_l = float(op.get("strokeWidth", 1.2))
             shg = ET.SubElement(overlay_group, f"{{{SVG_NS}}}g", {"data-gloss-shape": sk})
-            if sk == "ellipse":
+            polar = op.get("polar") if tree_anchor else None
+            if polar:
+                if sk != "arrow":
+                    band, rim = _polar_paths(polar)
+                    if sk == "band":
+                        sector = ET.Element(f"{{{SVG_NS}}}path", {
+                            "d": band, "fill": col_f, "fill-opacity": f"{fop:.2f}", "stroke": "none",
+                        })
+                        if not _place_tree_background(sg, tree_anchor, sector):
+                            return {
+                                "ok": False, "gate_status": "FAIL", "error_code": "MISSING_BRANCH_LAYER",
+                                "summary": "The source branch is no longer on the page.",
+                                "retry_guidance": "Place the highlight on a visible branch in this view.",
+                            }
+                    ET.SubElement(shg, f"{{{SVG_NS}}}path", {
+                        "d": rim, "fill": "none", "stroke": col_s, "stroke-width": f"{sw_l:.2f}",
+                        "stroke-linecap": "round",
+                    })
+                if op.get("label") or sk == "arrow":
+                    points = f"{sx},{sy} {polar['kx']},{polar['ky']} {op['x2']},{op['y2']}"
+                    attrs = {"points": points, "fill": "none", "stroke-linejoin": "round", "stroke-linecap": "round"}
+                    ET.SubElement(shg, f"{{{SVG_NS}}}polyline", {**attrs, "stroke": "white", "stroke-width": "3.2"})
+                    leader = ET.SubElement(shg, f"{{{SVG_NS}}}polyline", {**attrs, "stroke": col_s, "stroke-width": "1.25"})
+                    if sk == "arrow":
+                        leader.set("marker-end", _ensure_arrow_marker(sg.root, col_s, "end"))
+            elif sk == "ellipse":
                 attrs = {"cx": f"{sx + sw_box / 2:.2f}", "cy": f"{sy + sh_box / 2:.2f}", "rx": f"{sw_box / 2:.2f}", "ry": f"{sh_box / 2:.2f}",
                          "fill": col_f, "fill-opacity": f"{fop:.2f}", "stroke": col_s, "stroke-width": f"{sw_l:.2f}"}
                 if op.get("dashed"):
@@ -2515,7 +2576,7 @@ def compile_view(
                 if tree_anchor:
                     tl.set("x", f"{float(op['labelX']):.2f}")
                     tl.set("y", f"{float(op['labelY']):.2f}")
-                    tl.set("text-anchor", "start")
+                    tl.set("text-anchor", "middle" if polar else "start")
                     tl.text = str(op["label"])
                 else:
                     _set_rich_svg_text(tl, str(op["label"]), x_attr=f"{lx_s:.2f}")

@@ -747,6 +747,13 @@
           var isHovM = Boolean(hovHits.marks[eid]);
           var isSelM = Boolean(selHits.marks[eid]);
           var isLineLike = em.tag === "line" || em.tag === "polyline";
+          // Do not cover every tile border with a heavy selection stroke.
+          // The active track gets one precise outline in the UI layer.
+          if ((isHovM || isSelM) && em.tag === "polygon" && typeof GlossTreeAnnotations !== "undefined" &&
+              GlossTreeAnnotations.ring(crys,eid)) {
+            anyModified = true;
+            continue;
+          }
           if (isHovM) {
             setStyleIfChanged(node.style, "opacity", "1");
             if (isLineLike && (hovBranches[eid] || selBranches[eid])) {
@@ -864,6 +871,7 @@
       });
     }
 
+    if (typeof GlossTreeAnnotations !== "undefined") GlossTreeAnnotations.handles(crys,svg,uiG);
     svg.appendChild(uiG);
     renderGrammarStageOverlays(crys, svg);
     if (typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.renderStudioHandles) {
@@ -1576,6 +1584,7 @@
 
     function processMouseMove(ev) {
       // Never clobber Hover HUD or clade preview when pointer is over an interactive tree node hotspot or legend item!
+      if (ev.target?.closest?.("[data-tree-ink],[data-tree-ui]")) { hideHoverHud(); return; }
       if (ev.target && ev.target.closest && (ev.target.closest("[data-gk-tree-node]") || ev.target.closest("[data-gloss-legend-group]"))) {
         lastHoverKey = "";
         return;
@@ -1620,12 +1629,18 @@
       }
 
       var em = target.em;
+      var treeRing = typeof GlossTreeAnnotations !== "undefined" && GlossTreeAnnotations.ring(crys,eid);
       var payload = target.leader && state.uiMode === "edit" ?
         { dotColor: "#3658dd", title: target.leader.text.textContent, kvs: [["引线", "拖动调整标签位置"]], badge: "点击设置线型" } :
         buildHoverPayload(crys, em);
       if (payload) {
         if (typeof GlossBench !== "undefined" && GlossBench.active()) payload = GlossBench.hover(crys,em,payload);
         else if (!state.reading) payload.extraHtml = collectHudDecorations(crys, em, payload);
+        if (treeRing) {
+          payload.title = treeRing.tip.name+" · 第 "+treeRing.ring.level+" 圈";
+          payload.kvs = treeRing.ring.field ? [[treeRing.ring.field,treeRing.ring.value]] : [];
+          payload.badge = "点选这一圈加箭头";
+        }
         showHoverHud(payload, ev);
       } else {
         hideHoverHud();
@@ -1636,9 +1651,9 @@
         if (capsH && capsH.has_matrix_2d && em.center) {
           state.matrixHoverPt = { figId: crys.figure_id, x: em.center[0], y: em.center[1] };
         }
-        var primaryH = em.primary_token || em.row_label || em.tokens[0];
+        var primaryH = treeRing?.tip.name || em.primary_token || em.row_label || em.tokens[0];
         var hEnts = primaryH ? [primaryH] : [];
-        var hk = (target.isDense || em.memberSets ? eid + "|" : "") + hEnts.join("|") + (state.matrixHoverPt ? (":" + Math.round(state.matrixHoverPt.x) + "," + Math.round(state.matrixHoverPt.y)) : "");
+        var hk = (target.isDense || em.memberSets || treeRing ? eid + "|" : "") + hEnts.join("|") + (state.matrixHoverPt ? (":" + Math.round(state.matrixHoverPt.x) + "," + Math.round(state.matrixHoverPt.y)) : "");
         if (hk !== lastHoverKey || state.hoveredClade) {
           lastHoverKey = hk;
           state.hoveredClade = null;
@@ -1880,7 +1895,7 @@
         return;
       }
 
-      if (ev.target && ev.target.closest && ev.target.closest("[data-gk-tree-node],[data-comment-pin],[data-tree-ink],#gloss-user-callouts")) {
+      if (ev.target && ev.target.closest && ev.target.closest("[data-gk-tree-node],[data-comment-pin],[data-tree-grip],[data-tree-ink],#gloss-user-callouts")) {
         return;
       }
 
@@ -2220,7 +2235,8 @@
         window.addEventListener("mousemove", onGuardMove);
         window.addEventListener("mouseup", onGuardUp);
 
-        var primaryEnt = em.primary_token || em.row_label || em.tokens[0];
+        var treeRing = typeof GlossTreeAnnotations !== "undefined" && GlossTreeAnnotations.ring(crys,eid);
+        var primaryEnt = treeRing?.tip.name || em.primary_token || em.row_label || em.tokens[0];
         var hasDockWidget = getAllVisibleArtifacts().some(function (a) {
           return a.slot === "dock" && !state.disabledArtifactIds[a.artifact_id];
         });

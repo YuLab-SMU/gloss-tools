@@ -1130,7 +1130,7 @@
     var titleMeta = resolvePlotTitleMeta(rawEntry.figure_id, rawEntry.title, texts);
     // Plain lite reviews don't ship the tree interaction pack.
     var treeIndex = typeof buildTreeIndex === "function"
-      ? buildTreeIndex(am, elements, leaves, tables, elMeta, primaryRawTid, widthPt, heightPt)
+      ? buildTreeIndex(am, elements, leaves, tables, elMeta, primaryRawTid, widthPt, heightPt, origSvg)
       : null;
     var initEditDoc = ensureEditDocShape(ws && ws.canvas_edits ? cloneJson(ws.canvas_edits) : null);
     if (initEditDoc.activeViewId !== "__original__" && !(rawEntry.views && rawEntry.views[initEditDoc.activeViewId])) {

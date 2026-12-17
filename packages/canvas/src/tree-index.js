@@ -1,7 +1,7 @@
   /* Unified Read-Only Tree & Dendrogram Structural Index (phylogeny + heatmap dendrograms).
    * Resolves full descendant closures, phylogeny subtree branch elements (H+V), viewport clipping
    * (`viewClade`), and read-only coordinate healing for mirrored ComplexHeatmap/pheatmap dendrograms. */
-  function buildTreeIndex(am, elements, leaves, tables, elMeta, primaryRawTid, widthPt, heightPt) {
+  function buildTreeIndex(am, elements, leaves, tables, elMeta, primaryRawTid, widthPt, heightPt, origSvg) {
     var empty = { trees: [], byTreeId: {}, byNodeKey: {}, elToNodeKey: {} };
     var ir = (am && am.ir) || {};
     var rawTrees = ir.trees || [];
@@ -123,13 +123,14 @@
       var nodeCoords = {};       // nid -> [cx, cy]
       var nodeInView = {};       // nid -> boolean
       var nodeSubtreeEids = {};  // nid -> [eid, ...]
-      var tips = [];
+      var tips = [], polar = false;
       var healed = false;
 
       if (kind === "phylogeny") {
         var panel = panels.find(function (p) { return p && tr.panel_id && p.panel_id === tr.panel_id; }) || panels[0] || null;
         var pBox = (panel && Array.isArray(panel.bbox_pt) && panel.bbox_pt.length === 4) ? panel.bbox_pt : null;
 
+        polar = /^(CoordPolar|CoordRadial)$/i.test(panel?.coord || "");
         // Match StatTreeHorizontal / StatTreeVertical layers belonging to this tree's table/panel
         var hLayerIds = {}, vLayerIds = {};
         irLayers.forEach(function (lyr) {
@@ -181,7 +182,7 @@
           if (ids.length !== 1) return;
           var em = elMeta[ids[0]], row = em && em.row;
           if (!row || !/^true$/i.test(row.isTip) || !row.label || !em.bbox || !em.center ||
-              Math.abs(em.bbox[1] - em.bbox[3]) > 0.1) return;
+              (!polar && Math.abs(em.bbox[1] - em.bbox[3]) > 0.1)) return;
           tips.push({ key: treeId + "::tip:" + id, branch: ids[0], name: String(row.label),
             nodeId: id, y: em.center[1], x: em.bbox[2] });
         });
@@ -533,6 +534,11 @@
         healed: healed,
         nodes: normNodes,
       };
+      if (polar && (typeof GlossRadial === "undefined" ||
+          !GlossRadial.attach(treeDesc,elMeta,lineage,origSvg,irLayers))) {
+        // A rectangular band on an unverified polar projection would be misleading.
+        treeDesc.tips = [];
+      }
       out.trees.push(treeDesc);
       out.byTreeId[treeId] = treeDesc;
     });

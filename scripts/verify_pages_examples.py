@@ -39,10 +39,10 @@ def guides(browser: Browser, base: str, site: Path, width: int) -> None:
     page.goto(base)
     cards = page.locator(".example-grid .example")
     expect(cards).to_have_count(4)
-    tree_card = page.locator('.example[href="./examples.html#tree-notes"]')
+    tree_card = page.locator('.example[href="./examples.html#ring-notes"]')
     expect(tree_card).to_be_visible()
     tree_card.locator("img").evaluate("img => { img.loading = 'eager'; return img.decode() }")
-    expect(tree_card.locator("img")).to_have_attribute("src", "./docs-assets/docs/guide/assets/tree-export.png")
+    expect(tree_card.locator("img")).to_have_attribute("src", "./docs-assets/docs/guide/assets/ring-export.png")
     assert all(url.startswith(base + "examples.html#") for url in cards.evaluate_all("a => a.map(x => x.href)"))
     cards.first.click()
     expect(page.locator("#question")).to_contain_text("DUSP6")
@@ -249,6 +249,24 @@ def exercise(browser: Browser, base: str, width: int, capture: bool) -> None:
     expect(guide.locator("[data-tree-jump]")).to_have_count(2)
     pick('[data-tree-jump="P1_tree::21"]')
     expect(guide.locator("[data-tree-label]")).to_have_value("支系 A")
+
+    launch("ring-notes")
+    pick('[data-gk-tree-node="P1_tree::26"] .gk-tree-node-hit')
+    expect(counter).to_have_text("2 / 5")
+    pick("[data-tree-highlight]")
+    expect(counter).to_have_text("3 / 5")
+    guide.locator("[data-tree-label]").fill("支系 A")
+    pick("[data-tree-apply]")
+    expect(counter).to_have_text("4 / 5")
+    if narrow:
+        pick('svg text:text-is("S02")')
+        pick('[data-tree-track$="ring:3"]')
+    else:
+        pick('[data-gloss-el="E0131"]')
+    expect(counter).to_have_text("5 / 5")
+    guide.locator("[data-tree-label]").fill("记录 10 次")
+    pick("[data-tree-apply]")
+    expect(counter).to_contain_text("已标注")
     assert not errors, errors
     page.close()
 
@@ -385,11 +403,157 @@ def tree_markup(browser: Browser, base: str, capture: bool) -> None:
     print("Tree annotations, comment receipt, exported SVG and editable HTML passed", flush=True)
 
 
+def ring_markup(browser: Browser, base: str, capture: bool) -> None:
+    """Check selection, drag, cancellation and real exported multi-track artwork."""
+    assets = ROOT / "docs/guide/assets"
+    page = browser.new_page(viewport={"width": 1400, "height": 920},
+                            device_scale_factor=1.5, reduced_motion="reduce")
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.set_default_timeout(5000)
+    page.goto(base + "demos/ring-notes.gloss.html")
+    fork = page.locator('[data-gk-tree-node="P1_tree::26"] .gk-tree-node-hit')
+    field = page.locator("#reading-guide [data-tree-label]")
+    band = page.locator('path[data-tree-band="P1_tree::26"]')
+    clade = page.locator('[data-tree-ink="P1_tree::26"]')
+    label = clade.locator("text")
+    arrow = page.locator('[data-tree-ink="P1_tree::tip:2::ring:3"]')
+    leader = arrow.locator('polyline[marker-end]')
+
+    def shot(name):
+        if capture:
+            page.mouse.move(5, 200)
+            expect(page.locator("#toast-msg.show")).to_have_count(0)
+            page.wait_for_timeout(200)
+            page.screenshot(path=assets / f"ring-{name}.png")
+
+    def drag(el, dx, dy, cancel=False):
+        # Leaving the fork replaces the hover overlay. Read the current
+        # handle in one DOM operation after its replacement is mounted.
+        page.mouse.move(4, 220)
+        expect(el).to_be_visible()
+        box = el.evaluate("el => el.getBoundingClientRect().toJSON()")
+        x, y = box["x"] + box["width"]/2, box["y"] + box["height"]/2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + dx, y + dy, steps=8)
+        if cancel:
+            page.keyboard.press("Escape")
+        page.mouse.up()
+
+    def download(selector, dest):
+        page.click("#btn-export-open")
+        with page.expect_download() as dl:
+            page.click(selector)
+        dl.value.save_as(dest)
+
+    fork.hover()
+    expect(page.locator('[data-tree-ui="P1_tree::26"] path')).to_be_visible()
+    expect(band).to_have_count(0)
+    fork.click()
+    expect(page.locator("#reading-guide .read-fact code")).to_have_text(TIPS)
+    drag(page.locator('[data-tree-grip="scope"]'), 26, -26)
+    expect(clade).to_have_attribute("data-tree-level-ink", "2")
+    page.keyboard.press("Control+z")
+    expect(band).to_have_count(0)
+    page.click("[data-tree-highlight]")
+    field.fill("支系 A")
+    field.press("Enter")
+    expect(label).to_have_text("支系 A")
+    original = band.get_attribute("d")
+    shot("clade")
+    scope = page.locator('[data-tree-grip="scope"]')
+    drag(scope, 26, -26)
+    expect(clade).to_have_attribute("data-tree-level-ink", "2")
+    assert band.get_attribute("d") != original
+    page.keyboard.press("Control+z")
+    expect(band).to_have_attribute("d", original)
+    page.keyboard.press("Control+Shift+z")
+    expect(clade).to_have_attribute("data-tree-level-ink", "2")
+    page.select_option("[data-tree-level]", "3")
+    old_x = label.get_attribute("x")
+    drag(label, -55, -18, cancel=True)
+    expect(label).to_have_attribute("x", old_x)
+    drag(label, -55, -18)
+    assert float(label.get_attribute("x")) < float(old_x) - 20
+    page.click("[data-tree-auto]")
+    expect(label).to_have_attribute("x", old_x)
+    drag(label, -55, -18)
+    manual_x = label.get_attribute("x")
+
+    page.locator('[data-gloss-el="E0131"]').click()
+    expect(page.locator("#reading-guide h2")).to_have_text("S02")
+    expect(page.locator(".tree-tracks b")).to_have_text(["S02", "Hill", "Wet", "10"])
+    page.click('[data-tree-track$="ring:2"]')
+    expect(page.locator(".tree-paint")).to_contain_text("第 2 圈")
+    drag(page.locator('[data-tree-grip="position"]'), 32, -15)
+    second = page.locator('[data-tree-ink="P1_tree::tip:2::ring:2"]')
+    expect(second.locator("polyline[marker-end]")).to_be_visible()
+    expect(arrow).to_have_count(0)
+    page.keyboard.press("Control+z")
+    expect(second).to_have_count(0)
+    page.click('[data-tree-track$="ring:3"]')
+    field.fill("记录 10 次")
+    page.click("[data-tree-apply]")
+    expect(leader).to_be_visible()
+    shot("track")
+    endpoint = leader.get_attribute("points").split()[-1]
+    drag(arrow.locator("text"), 45, 16)
+    assert leader.get_attribute("points").split()[-1] == endpoint
+    expect(page.locator("[data-tree-auto]")).to_be_visible()
+    assert float(leader.get_attribute("points").split()[0].split(",")[0]) > 455
+    with TemporaryDirectory() as temp:
+        figure, archive = Path(temp)/"ring.svg", Path(temp)/"ring.gloss.html"
+        spec, png = Path(temp)/"view.json", Path(temp)/"ring.png"
+        download("#exp-view-spec", spec)
+        ops = json.loads(spec.read_text())["operations"]
+        assert len(ops) == 2 and all(o["polar"]["manual"] for o in ops)
+        download("#exp-svg", figure)
+        download("#exp-png", png)
+        assert png.read_bytes().startswith(b"\x89PNG")
+        download("#exp-living", archive)
+        page.goto(figure.as_uri())
+        expect(page.locator("[data-tree-ui],[data-tree-guide],[data-tree-grip],.gk-tree-node")).to_have_count(0)
+        expect(band).to_have_attribute("d", original)
+        expect(label).to_have_attribute("x", manual_x)
+        expect(arrow.locator("text")).to_have_text("记录 10 次")
+        assert band.evaluate("""b => {
+            const pts = Array.from(document.querySelectorAll('circle[data-gloss-el]'));
+            const rings = Array.from(document.querySelectorAll('polygon[data-gloss-el]'));
+            const inside = pt => b.isPointInFill(new DOMPoint(pt.x,pt.y));
+            return pts.length === 16 && pts.every((pt, i) =>
+              inside({x:pt.cx.baseVal.value,y:pt.cy.baseVal.value}) === (i>=8 && i<12)) &&
+              rings.length===48 && rings.every((r,i) => {
+                const box=r.getBBox();
+                return (b.compareDocumentPosition(r)&4) &&
+                    inside({x:box.x+box.width/2,y:box.y+box.height/2}) === (i%16>=8 && i%16<12);
+              });
+        }""")
+        if capture:
+            page.locator("svg").screenshot(path=assets / "ring-export.png")
+        page.goto(archive.as_uri())
+        expect(label).to_have_attribute("x", manual_x)
+        expect(band).to_have_attribute("d", original)
+        arrow.locator("text").click()
+        expect(field).to_have_value("记录 10 次")
+        page.click("[data-tree-remove]")
+        expect(arrow).to_have_count(0)
+        label.click()
+        page.click('[data-read="inspect"]')
+        page.locator("#dock-pane [data-tree-level]").select_option("0")
+        expect(clade).to_have_attribute("data-tree-level-ink", "0")
+        expect(label).to_have_attribute("x", manual_x)
+    assert not errors, errors
+    page.close()
+    print("Circular tree guides, drags, three tracks and real exports passed", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, default=ROOT / "dist/pages")
     parser.add_argument("--capture", action="store_true")
     parser.add_argument("--capture-tree", action="store_true", help="Only refresh chapter 10 screenshots")
+    parser.add_argument("--capture-rings", action="store_true", help="Only refresh circular tree screenshots")
     args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=str(args.site))) as http:
         threading.Thread(target=http.serve_forever, daemon=True).start()
@@ -397,6 +561,11 @@ def main():
             with sync_playwright() as pw:
                 browser = pw.chromium.launch()
                 base = f"http://127.0.0.1:{http.server_port}/"
+                if not args.capture_tree:
+                    ring_markup(browser, base, args.capture or args.capture_rings)
+                if args.capture_rings:
+                    browser.close()
+                    return
                 tree_markup(browser, base, args.capture or args.capture_tree)
                 if args.capture_tree:
                     browser.close()

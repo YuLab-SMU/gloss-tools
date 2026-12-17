@@ -309,12 +309,13 @@
         '<div class="read-type">图中数据</div><h2 aria-live="polite">' + esc(ctx.name) + '</h2>';
       if (!ctx.clade) html += controls;
       if (m) {
-        if (f.text && f.text !== ctx.name) html += '<p class="read-fact">' + GlossReferences.prose(f.text,c) + '</p>';
-        if (f.pairs.length) html += docked ? GlossBench.values(f.pairs) : pairs(f.pairs);
+        var tracks = treeTarget?.tip?.rings?.length;
+        if (!tracks && f.text && f.text !== ctx.name) html += '<p class="read-fact">' + GlossReferences.prose(f.text,c) + '</p>';
+        if (!tracks && f.pairs.length) html += docked ? GlossBench.values(f.pairs) : pairs(f.pairs);
         var fields = rowFields(m);
         if (ctx.setMark) html += GlossMembers.entries(ctx.setMark);
         if (fields.length) html += docked ? GlossBench.fields(fields) :
-          f.pairs.length || ctx.setMark ? '<details class="read-raw"><summary>查看原始字段</summary>' + pairs(fields) + '</details>' : pairs(fields.slice(0,5));
+          tracks || f.pairs.length || ctx.setMark ? '<details class="read-raw"><summary>查看原始字段</summary>' + pairs(fields) + '</details>' : pairs(fields.slice(0,5));
         else if (!f.pairs.length) html += '<p>这个对象没有附带数据行。</p>';
       } else if (ctx.clade) {
         var members = ctx.clade.members;

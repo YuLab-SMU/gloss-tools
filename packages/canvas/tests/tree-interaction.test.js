@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 
 const CANVAS_DIR = resolve(import.meta.dir, "..");
 const REPO_ROOT = resolve(CANVAS_DIR, "..", "..");
-const KERNEL_SRC = ["kernel.js", "tree-index.js"].map(name =>
+const KERNEL_SRC = ["kernel.js", "tree-radial.js", "tree-index.js"].map(name =>
   readFileSync(resolve(CANVAS_DIR, "src", name), "utf-8")).join("\n");
 const STAGE_SRC = readFileSync(resolve(CANVAS_DIR, "src/stage.js"), "utf-8");
 const CAP_SRC = readFileSync(resolve(CANVAS_DIR, "src/capability-packs.js"), "utf-8");
@@ -14,7 +14,7 @@ const TEMPLATE_HTML = readFileSync(resolve(CANVAS_DIR, "src/template.html"), "ut
 const BUILT_HTML = readFileSync(resolve(CANVAS_DIR, "index.html"), "utf-8");
 
 const loadKernel = () => {
-  const fn = new Function(`${KERNEL_SRC}\nreturn { state, hydrateCrystal, buildTreeIndex, findEntityHitsInCrystal };`);
+  const fn = new Function(`${KERNEL_SRC}\nreturn { state, hydrateCrystal, buildTreeIndex, findEntityHitsInCrystal, GlossRadial };`);
   return fn();
 };
 
@@ -246,6 +246,54 @@ describe("Tree & Dendrogram Interaction Architecture", () => {
     expect(n2.subtreeBranchEids.length).toBe(8);
     expect(crys.treeIndex.elToNodeKey["D6"]).toBe("hm_row_slice1::N1");
     expect(crys.treeIndex.elToNodeKey["D2"]).toBe("hm_row_slice1::N2");
+  });
+
+  test("a sector crosses the angular seam, caps the fan gap and rejects scattered membership", () => {
+    const { GlossRadial: rad } = loadKernel();
+    const make = angles => ({
+      radial: { cx: 10, cy: 5, count: 0, step: Math.PI/4 },
+      tips: angles.map(d => ({angle: d*Math.PI/180, radius: 50, labelRadius: 60, rings: []})),
+    });
+    const tree = make([0,45,90,135,180,225,270,315]);
+    const node = {cx: 25, cy: 5};
+    const s = rad.sector(tree,[tree.tips[7],tree.tips[0],tree.tips[1]],node);
+    expect(s.end).toBeGreaterThan(2*Math.PI);
+    expect(s.end-s.start).toBeCloseTo(3*Math.PI/4);
+    expect(rad.sector(tree,[tree.tips[0],tree.tips[2]],node)).toBeNull();
+    expect(rad.sector(tree,[tree.tips[0],tree.tips[1]],{cx:-5,cy:5})).toBeNull();
+    const root = rad.sector(tree,tree.tips,{cx:10,cy:5});
+    expect(root.end-root.start).toBeCloseTo(2*Math.PI);
+    const paths = rad.paths({...tree.radial,...root,outer:54});
+    expect(paths.arc.match(/A/g)).toHaveLength(2);
+    expect(paths.band).toEndWith("L10,5Z");
+    const fan = make([45,90,135,180,225]);
+    const part = rad.sector(fan,fan.tips,{cx:10,cy:5});
+    expect(part.end-part.start).toBeCloseTo(5*Math.PI/4);
+  });
+
+  test("one geom_fruit layer can carry several rings, in any table order", () => {
+    const { GlossRadial: rad } = loadKernel();
+    const tree = { panelBox:[0,0,200,200], nLeaves:4, tips:["A","B","C","D"].map(name => ({name,branch:name})) };
+    const meta = { A:{bbox:[110,100,130,100]}, B:{bbox:[100,110,100,130]},
+      C:{bbox:[70,100,90,100]}, D:{bbox:[100,70,100,90]} };
+    const cell = (id,sample,batch) => ({ element_id:id, tag:"polygon", semantic_role:"data_mark",
+      leaf_id:"l", bbox:[160,96,170,104], center:[165,100], row:{sample,batch,value:"42"} });
+    meta.first = cell("first","A","Outer");
+    meta.second = cell("second","A","Inner");
+    // Same geometry, wrong row. It must never be attached by proximity alone.
+    meta.stale = cell("stale","B","Inner");
+    const svg = '<polygon data-gloss-el="first" points="170,96 180,96 180,104 170,104"/>' +
+      '<polygon points="160,96 169,96 169,104 160,104" data-gloss-el="second"/>' +
+      '<polygon points="160,96 169,96 169,104 160,104" data-gloss-el="stale"/>';
+    const attach = () => rad.attach(tree,meta,[{leaf_id:"l",layer_id:1}],svg,
+      [{layer_id:1,geom:"GeomTile",aes:{x:"new_batch",fill:"value"}}]);
+    expect(attach()).toBe(true);
+    expect(tree.radial.count).toBe(2);
+    expect(tree.tips[0].rings.map(r=>[r.level,r.id,r.field,r.value])).toEqual(
+      [[1,"second","Inner","42"],[2,"first","Outer","42"]]);
+    expect(tree.tips[1].rings).toHaveLength(0);
+    tree.tips[1].name = "A";
+    expect(attach()).toBe(false);
   });
 
   test("real showcase phylogeny & heatmap bundles hydrate with 100% subtree coverage and healed coordinates (when present)", () => {

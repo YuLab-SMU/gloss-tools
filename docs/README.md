@@ -40,7 +40,7 @@ flowchart TD
 | [07 · 常见问题与提问示例](guide/07-faq-and-prompts.md) | 20 条中英提问示例 |
 | [08 · 编辑引线与多图拼版](guide/08-publication-studio-editing.md) | [选中引线](https://yulab-smu.top/gloss-tools/examples.html#leader) |
 | [09 · 从气泡追踪到热图](canvas-reading.md) | [追踪 B2M](https://yulab-smu.top/gloss-tools/examples.html#members) |
-| [10 · 给树上的一支加标记](guide/10-tree-notes.md) | [点分叉高亮和命名，点样本加箭头](https://yulab-smu.top/gloss-tools/examples.html#tree-notes) |
+| [10 · 给树上的一支加标记](guide/10-tree-notes.md) | [矩形树上给分支起名](https://yulab-smu.top/gloss-tools/examples.html#tree-notes) · [多圈树上拖动扇形、标注外圈](https://yulab-smu.top/gloss-tools/examples.html#ring-notes) |
 
 ### 1. 顶层战略、接入指南与总体架构
 - **[Agent 一键接入与自动化配置手册 (`agent-setup.md`)](agent-setup.md)**  

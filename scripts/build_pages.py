@@ -290,6 +290,23 @@ TREE_DEMO = {
     "highlights_en": ["Highlight a clade", "Name the clade", "Point to a tip"],
 }
 
+RING_DEMO = {
+    "id": "ring-notes",
+    "bundle": "showcase/data/tree-notes/ring-notes.gloss.zip",
+    "out_file": "demos/ring-notes.gloss.html",
+    "surface": "workbench",
+    "badge_zh": "多圈树 · 16 个样本",
+    "badge_en": "Circular tree · 16 samples",
+    "title_zh": "怎样在多圈树上标出一支？",
+    "title_en": "How do you mark a clade across several tracks?",
+    "engines": ["ggtree", "ggtreeExtra"],
+    "summary_zh": "拖动菱形改变扇形范围，点外圈的色块或柱条给它加箭头。",
+    "summary_en": "Drag the diamond to span rings. Select a tile or bar to point to its value.",
+    "highlights_zh": ["扇形高亮", "拖动标签", "标注外圈"],
+    "highlights_en": ["Highlight a sector", "Drag labels", "Annotate a track"],
+}
+TREE_DEMOS = (TREE_DEMO, RING_DEMO)
+
 DEMO_SPECS: list[dict[str, Any]] = [
     {
         "id": "ibd-multiomics",
@@ -1105,7 +1122,7 @@ def build_pages(
         upgraded_sizes: dict[str, int] = {}
         if prev_demos.is_dir():
             for demo_file in sorted(prev_demos.glob("*.gloss.html")):
-                if demo_file.name == Path(TREE_DEMO["out_file"]).name:
+                if any(demo_file.name == Path(s["out_file"]).name for s in TREE_DEMOS):
                     continue
                 dst_demo = out_dir / "demos" / demo_file.name
                 upgraded_sizes[f"demos/{demo_file.name}"] = _rewrap_preserved_demo_html(
@@ -1115,7 +1132,7 @@ def build_pages(
             shutil.copytree(prev_previews, out_dir / "assets" / "previews", dirs_exist_ok=True)
         if prev_meta.is_file():
             demos_meta = json.loads(prev_meta.read_text(encoding="utf-8")).get("demos") or []
-            demos_meta = [d for d in demos_meta if d["id"] != TREE_DEMO["id"]]
+            demos_meta = [d for d in demos_meta if d["id"] not in {s["id"] for s in TREE_DEMOS}]
             spec_by_id = {s["id"]: s for s in DEMO_SPECS}
             cur_ver = _read_project_version()
             for dm in demos_meta:
@@ -1150,11 +1167,12 @@ def build_pages(
             )
     # Isolate the immutable example from any local edits, reviews or project files.
     with TemporaryDirectory() as tmp:
-        bundle = shutil.copy2(REPO_ROOT / TREE_DEMO["bundle"], tmp)
-        tree_demo = _export_public_demo(dict(TREE_DEMO, bundle=bundle), out_dir)
-        if not tree_demo or not tree_demo["stats"]["sha256_verified"]:
-            raise RuntimeError("Could not build the tree annotation example")
-        demos_meta.append(tree_demo)
+        for spec in TREE_DEMOS:
+            bundle = shutil.copy2(REPO_ROOT / spec["bundle"], tmp)
+            tree_demo = _export_public_demo(dict(spec, bundle=bundle), out_dir)
+            if not tree_demo or not tree_demo["stats"]["sha256_verified"]:
+                raise RuntimeError(f"Could not build the {spec['id']} example")
+            demos_meta.append(tree_demo)
     (data_out / "demos.json").write_text(
         json.dumps({"demos": demos_meta}, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",

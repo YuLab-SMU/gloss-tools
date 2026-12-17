@@ -90,7 +90,9 @@
       } else if (tree) {
         info.title = "哪些样本聚在一起？";
         info.description = "点树的末端查看单个样本，或选一条分支查看它包含的成员。";
-        if (c.treeIndex?.trees?.some(function (tr) { return tr.tips?.length; })) {
+        if (c.treeIndex?.trees?.some(function (tr) { return tr.radial?.count; })) {
+          info.description = "点分叉，给整支上色或起名。点外圈的色块或柱条，给这个样本的这一圈加箭头。";
+        } else if (c.treeIndex?.trees?.some(function (tr) { return tr.tips?.length; })) {
           info.description = "点分叉，查看成员、给整支加高亮或起名字。点样本名，可以加一支箭头。";
         }
       } else if (network) {
