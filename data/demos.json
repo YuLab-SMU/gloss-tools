@@ -33,7 +33,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 1,
-        "bytes": 3402973,
+        "bytes": 3404459,
         "sha256_verified": true
       }
     },
@@ -70,7 +70,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 3433574,
+        "bytes": 3435060,
         "sha256_verified": true
       }
     },
@@ -114,7 +114,7 @@
         "evidence": 6,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 3229853,
+        "bytes": 3231339,
         "sha256_verified": true
       }
     },
@@ -151,7 +151,42 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 4762805,
+        "bytes": 4764291,
+        "sha256_verified": true
+      }
+    },
+    {
+      "id": "tree-notes",
+      "url": "demos/tree-notes.gloss.html",
+      "preview_svg": "assets/previews/tree-notes.svg",
+      "surface": "workbench",
+      "canvas_version": "0.7.0",
+      "badge_zh": "树图标注 · 12 个样本",
+      "badge_en": "Tree annotation · 12 samples",
+      "title_zh": "怎么给整支留一张便签？",
+      "title_en": "How do you leave a note on a clade?",
+      "engines": [
+        "ggtree"
+      ],
+      "summary_zh": "选中一个分叉，核对四个样本，再给这一支写批注。",
+      "summary_en": "Select a fork, check its four tips and attach a comment.",
+      "highlights_zh": [
+        "高亮分支",
+        "写批注",
+        "画框和箭头"
+      ],
+      "highlights_en": [
+        "Highlight a clade",
+        "Leave a note",
+        "Draw a box and arrow"
+      ],
+      "stats": {
+        "figures": 1,
+        "views": 0,
+        "evidence": 0,
+        "hypotheses": 0,
+        "artifacts": 0,
+        "bytes": 2734512,
         "sha256_verified": true
       }
     }

@@ -15,6 +15,7 @@
   const first = "fig=cg1_resistant_volcano";
   const start = "guide-what-is-gloss";
   const trace = "guide-canvas-reading";
+  const onFork = has('.gk-tree-node.is-active[data-gk-tree-node="P1_tree::21"]');
   const lessons = [
     {
       id: cg, project: cg, label: ["读一个点", "Read a point"], guide: start, query: first,
@@ -100,6 +101,21 @@
         [["在读图提示中任选一个示例，或点树上的末端标签。", "Choose an example in the reading guide or a tip label on the tree."], has("#reading-guide [data-read=back]")]
       ],
       result: ["对照高亮位置和选中名称。点「返回全图」可以重新选择。", "Compare the highlight with the selected name. Use 返回全图 to start over."]
+    },
+    {
+      id: "tree-notes", project: "tree-notes", guide: "guide-tree-notes", query: "",
+      question: ["怎么给整支留一张便签？", "How do you leave a note on a clade?"],
+      steps: [
+        [["沿 S09 和 S12 向左看，点两条路径第一次相遇的蓝点。", "Follow S09 and S12 to the left. Select the blue dot where their paths first meet."], onFork],
+        [["核对这支有 S09 到 S12 四个成员，点「写批注」。", "Check the four tips, S09 through S12, then choose 写批注."],
+          doc => onFork(doc) && has("#btn-cp-save")(doc)],
+        [["写一句「请核对 S09 的采样地点」，点「保存批注」。", "Type “Check the site for S09” and select 保存批注."],
+          has('[data-comment-clade="P1_tree::21"]')],
+        [["点分叉上的图钉，看看便签里有哪些样本。", "Open the pin at the fork and check the sample names."],
+          doc => onFork(doc) && has("#btn-cp-toggle-res")(doc)]
+      ],
+      result: ["这张便签跟着整支。点「导出回执」可把意见交给同伴。", "The note covers all four tips. Use 导出回执 to share the feedback."],
+      followUp: ["给这支画框和箭头 →", "Add a box and arrow →"]
     }
   ];
 
@@ -107,7 +123,8 @@
     [cg, ["基因表达", "Gene expression"], ["火山图、气泡图和热图", "Volcano, bubble plot and heatmap"]],
     ["ibd-multiomics", ["多组学热图", "Multi-omics"], ["从图注找样本", "Trace a sample from a legend"]],
     ["hcc-oncoprint", ["肿瘤组图", "Cancer panels"], ["跨图核对样本", "Match a sample across panels"]],
-    ["h5n1-phylogeny", ["进化树", "Phylogeny"], ["查看末端标签", "Read a tip label"]]
+    ["h5n1-phylogeny", ["进化树", "Phylogeny"], ["查看末端标签", "Read a tip label"]],
+    ["tree-notes", ["树图标注", "Tree annotation"], ["给整支留便签", "Leave a clade note"]]
   ];
   const aliases = { "coffee-promo": cg, "natmed-myeloid": "ibd-multiomics" };
   let demos = [], lesson, step, stop, status, manifestFailed = false;
@@ -170,8 +187,10 @@
     $("instruction").textContent = t(done ? lesson.result : lesson.steps[step][0]);
     const next = lessons[lessons.indexOf(lesson) + 1];
     $("advance").hidden = !done;
-    $("advance").href = next ? "#" + next.id : "./docs.html#doc=" + start;
-    $("advance").textContent = t(next ? ["下一题 →", "Next →"] : ["回到教程 →", "Go to guide →"]);
+    $("advance").href = lesson.followUp ? "./docs.html#doc=" + lesson.guide : next ? "#" + next.id : "./docs.html#doc=" + start;
+    $("advance").target = lesson.followUp ? "_blank" : "_self";
+    $("advance").rel = "noopener";
+    $("advance").textContent = t(lesson.followUp || (next ? ["下一题 →", "Next →"] : ["回到教程 →", "Go to guide →"]));
   }
 
   function renderText() {
