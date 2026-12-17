@@ -974,6 +974,8 @@
 
       var pg = document.createElementNS(ns, "g");
       pg.setAttribute("data-comment-pin", cm.comment_id);
+      var fork = typeof commentCladeNode === "function" && commentCladeNode(crys, cm);
+      if (fork) pg.setAttribute("data-comment-clade", fork.nodeKey);
       pg.style.cursor = "pointer";
 
       if (isAct) {
@@ -1080,7 +1082,8 @@
   }
 
   function positionCommentPopover(pop, clientX, clientY) {
-    GlossMotion.positionAnchoredPopover({ x: clientX, y: clientY }, pop, { placement: "right-start", offset: 14, fallbackOrigin: "top left" });
+    var side = Math.max(clientX, window.innerWidth - clientX) >= pop.offsetWidth + 26;
+    GlossMotion.positionAnchoredPopover({ x: clientX, y: clientY }, pop, { placement: side ? "right-start" : "bottom", offset: 14, fallbackOrigin: "top left" });
   }
 
   function openCommentComposer(figId, anchor, clientPos) {
@@ -1269,7 +1272,11 @@
     state.activeCommentId = commentId;
     var ents = (cm.anchor && cm.anchor.entities) || [];
     if (ents.length) {
-      state.selectedEntities = ents.slice();
+      var fork = typeof commentCladeNode === "function" && commentCladeNode(crys, cm);
+      state.activeClade = fork ? _buildCladePayload(crys, fork) : null;
+      state.selectedEntities = fork ? fork.members.slice(0, 500) : ents.slice();
+      state.selectedMark = state.brushedBoxPt = state.hoveredClade = null;
+      state.brushedMarks = [];
       state.hoveredEntities = [];
     }
     syncDefaultArtifactSlots();

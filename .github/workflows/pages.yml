@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "site/**"
+      - "showcase/data/tree-notes/**"
       - "docs/**"
       - "CHANGELOG.md"
       - "packages/canvas/**"

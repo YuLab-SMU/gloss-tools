@@ -10,11 +10,15 @@ import functools
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import threading
 
 from playwright.sync_api import Browser, expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+FORK = '[data-gk-tree-node="P1_tree::21"] .gk-tree-node-hit'
+TIPS = ["S09", "S10", "S11", "S12"]
+NOTE = "请核对 S09 的采样地点。"
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -26,7 +30,7 @@ def guides(browser: Browser, base: str, site: Path, width: int) -> None:
     """Check both entry points, links, chapter history and small-screen controls."""
     index = json.loads((site / "docs-data/index.json").read_text())
     chapters = [d for d in index["docs"] if d["group_zh"] == "用户教程"]
-    assert len(chapters) == 9
+    assert len(chapters) == 10
     page = browser.new_page(viewport={"width": width, "height": 844}, reduced_motion="reduce")
     page.set_default_timeout(5000)
     errors = []
@@ -35,6 +39,10 @@ def guides(browser: Browser, base: str, site: Path, width: int) -> None:
     page.goto(base)
     cards = page.locator(".example-grid .example")
     expect(cards).to_have_count(4)
+    tree_card = page.locator('.example[href="./examples.html#tree-notes"]')
+    expect(tree_card).to_be_visible()
+    tree_card.locator("img").evaluate("img => { img.loading = 'eager'; return img.decode() }")
+    expect(tree_card.locator("img")).to_have_attribute("src", "./docs-assets/docs/guide/assets/tree-export.png")
     assert all(url.startswith(base + "examples.html#") for url in cards.evaluate_all("a => a.map(x => x.href)"))
     cards.first.click()
     expect(page.locator("#question")).to_contain_text("DUSP6")
@@ -65,13 +73,13 @@ def guides(browser: Browser, base: str, site: Path, width: int) -> None:
         if i + 1 < len(chapters):
             page.locator("#docs-pager a").last.click()
     page.go_back()
-    expect(page.locator("#docs-meta")).to_contain_text("8 / 9")
+    expect(page.locator("#docs-meta")).to_contain_text(f"{len(chapters)-1} / {len(chapters)}")
     if width < 760:
         expect(page.locator("#docs-sidebar")).to_be_hidden()
         page.click("#toggle-docs")
     page.fill("#docs-search", "火山图上的一个点")
     page.locator('#docs-nav [href="#doc=guide-what-is-gloss"]').click()
-    expect(page.locator("#docs-meta")).to_contain_text("1 / 9")
+    expect(page.locator("#docs-meta")).to_contain_text(f"1 / {len(chapters)}")
     if width < 760:
         expect(page.locator("#docs-sidebar")).to_be_hidden()
     page.locator("a.try-example").click()
@@ -207,14 +215,124 @@ def exercise(browser: Browser, base: str, width: int, capture: bool) -> None:
     launch("h5n1-phylogeny")
     guide.locator(".read-example").first.click()
     done()
+
+    launch("tree-notes")
+
+    def pick(selector):
+        el = frame.locator(selector)
+        if narrow:
+            el.tap()
+        else:
+            el.click()
+
+    pick('[data-gk-tree-node="P1_tree::22"] .gk-tree-node-hit')
+    expect(counter).to_have_text("1 / 4")
+    pick(FORK)
+    expect(counter).to_have_text("2 / 4")
+    expect(guide.locator(".read-fact code")).to_have_text(TIPS)
+    pick('[data-read="comment"]')
+    expect(counter).to_have_text("3 / 4")
+    expect(frame.locator("#comment-popover .chip")).to_have_text(TIPS)
+    frame.locator("#inp-cp-body").fill(NOTE)
+    pick("#btn-cp-save")
+    expect(counter).to_have_text("4 / 4")
+    pick("[data-comment-pin]")
+    expect(frame.locator(".comment-msg-body")).to_have_text(NOTE)
+    done()
+    expect(page.locator("#advance")).to_have_attribute("href", "./docs.html#doc=guide-tree-notes")
+    # The browser retains the draft. Reopening its pin should restore the clade.
+    page.click("#retry")
+    expect(counter).to_have_text("4 / 4")
+    pick("[data-comment-pin]")
+    expect(guide.locator(".read-fact code")).to_have_text(TIPS)
+    done()
     assert not errors, errors
     page.close()
+
+
+def tree_markup(browser: Browser, base: str, capture: bool) -> None:
+    """Use the standalone figure and its real downloads for chapter 10."""
+    assets = ROOT / "docs/guide/assets"
+    page = browser.new_page(viewport={"width": 1480, "height": 850},
+                            device_scale_factor=1.5, reduced_motion="reduce")
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.set_default_timeout(5000)
+    page.goto(base + "demos/tree-notes.gloss.html")
+    node = page.locator(FORK)
+
+    def shot(name):
+        if capture:
+            page.mouse.move(4, 220)
+            expect(page.locator("#toast-msg.show")).to_have_count(0)
+            page.wait_for_timeout(200)
+            page.screenshot(path=assets / f"tree-{name}.png")
+
+    def draw(tool, start, end, label):
+        page.locator(f'[data-st-shape="{tool}"]').click()
+        # Transform the two figure coordinates with the actual current zoom.
+        a, b = node.evaluate("""(el, pair) => pair.map(([x,y]) => {
+          const pt = new DOMPoint(x,y).matrixTransform(el.getScreenCTM());
+          return [pt.x, pt.y];
+        })""", [start, end])
+        page.mouse.move(*a)
+        page.mouse.down()
+        page.mouse.move(*b, steps=16)
+        page.mouse.up()
+        page.locator("#inp-sh-lbl").fill(label)
+        page.locator("#inp-sh-lbl").press("Tab")
+        expect(page.locator("[data-studio-shape] text").filter(has_text=label)).to_be_visible()
+
+    def download(selector, dest):
+        page.click("#btn-export-open")
+        with page.expect_download() as dl:
+            page.click(selector)
+        dl.value.save_as(dest)
+
+    node.click()
+    expect(page.locator("#reading-guide .read-fact code")).to_have_text(TIPS)
+    shot("clade")
+    page.click('[data-read="comment"]')
+    page.fill("#inp-cp-body", NOTE)
+    shot("note")
+    page.click("#btn-cp-save")
+    pin = page.locator("[data-comment-pin] circle").first
+    point = [node.get_attribute(k) for k in ("cx", "cy")]
+    assert [pin.get_attribute(k) for k in ("cx", "cy")] == point
+    with TemporaryDirectory() as temp:
+        receipt, figure = Path(temp) / "notes.json", Path(temp) / "marked.svg"
+        download("#exp-review-json", receipt)
+        note, = json.loads(receipt.read_text())["figures"]["tree-notes"]
+        assert note["messages"][0]["body"] == NOTE
+        assert note["anchor"]["kind"] == "point"
+        assert note["anchor"]["point_pt"] == list(map(float, point))
+        assert note["anchor"]["entities"] == TIPS
+        page.click('[data-read="back"]')
+        page.set_viewport_size({"width": 1664, "height": 940})
+        page.click("#btn-ui-mode")
+        draw("rect", [149, 65], [401, 168], "支系 A")
+        shot("box")
+        draw("arrow", [477, 185], [405, 156], "核对地点")
+        page.keyboard.press("Escape")
+        download("#exp-svg", figure)
+        assert NOTE not in figure.read_text()
+        page.goto(figure.as_uri())
+        expect(page.locator("[data-studio-shape] rect")).to_be_visible()
+        expect(page.locator("[data-studio-shape] line[marker-end]")).to_be_visible()
+        expect(page.locator("[data-studio-shape] text")).to_have_text(["支系 A", "核对地点"])
+        expect(page.locator("[data-comment-pin], .gk-tree-node")).to_have_count(0)
+        if capture:
+            page.locator("svg").screenshot(path=assets / "tree-export.png")
+    assert not errors, errors
+    page.close()
+    print("Tree fork, comment receipt and annotated SVG passed", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, default=ROOT / "dist/pages")
     parser.add_argument("--capture", action="store_true")
+    parser.add_argument("--capture-tree", action="store_true", help="Only refresh chapter 10 screenshots")
     args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=str(args.site))) as http:
         threading.Thread(target=http.serve_forever, daemon=True).start()
@@ -222,6 +340,10 @@ def main():
             with sync_playwright() as pw:
                 browser = pw.chromium.launch()
                 base = f"http://127.0.0.1:{http.server_port}/"
+                tree_markup(browser, base, args.capture or args.capture_tree)
+                if args.capture_tree:
+                    browser.close()
+                    return
                 exercise(browser, base, 1440, args.capture)
                 exercise(browser, base, 390, False)
                 for width in (1440, 390):

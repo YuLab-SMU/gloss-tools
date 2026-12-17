@@ -311,6 +311,12 @@
         if (fields.length) html += docked ? GlossBench.fields(fields) :
           f.pairs.length || ctx.setMark ? '<details class="read-raw"><summary>查看原始字段</summary>' + pairs(fields) + '</details>' : pairs(fields.slice(0,5));
         else if (!f.pairs.length) html += '<p>这个对象没有附带数据行。</p>';
+      } else if (ctx.clade) {
+        var members = ctx.clade.members;
+        html += '<p class="read-fact">' + members.slice(0,6).map(function (name) {
+          return '<code>' + esc(name) + '</code>';
+        }).join(" · ") + (members.length > 6 ? ' 等' : '') + '</p>' +
+          btn("inspect","查看选区","read-link","table");
       } else if (ctx.many) {
         html += '<p>已选中一组对象，可继续到工作台查看各行。</p>' + btn("inspect","查看选区","read-link","table");
       } else {
@@ -346,8 +352,8 @@
       var n = ctx.records.length;
       if (n) html += btn("records", (ctx.updated ? "有新记录" : "相关记录") + " · " + n, "read-next","layers");
       else if (!ctx.many) html += '<div class="read-small read-absent">本图暂无直接关联的记录</div>';
-      html += '<div class="read-actions">' + btn("ask","问 AI",n ? "" : "read-strong","sparkle") +
-        btn("comment","写批注","","comment") + '</div>';
+      html += '<div class="read-actions">' + btn("ask","问 AI",n || ctx.clade ? "" : "read-strong","sparkle") +
+        btn("comment","写批注",ctx.clade ? "read-strong" : "","comment") + '</div>';
       return html;
     }
 
@@ -444,9 +450,10 @@
       if (!c || (!state.reading && !docked)) return;
       var info = c._sceneLoaded && data.describe(c);
       var entity = state.selectedEntities[0] || "";
-      var many = state.selectedEntities.length > 1 || state.brushedMarks.length > (docked ? 0 : 1) || state.activeClade;
+      var clade = state.activeClade?.figId === c.figure_id ? state.activeClade : null;
+      var many = state.selectedEntities.length > 1 || state.brushedMarks.length > (docked ? 0 : 1) || clade;
       var mark = state.selectedMark;
-      var key = JSON.stringify([state.wsId, c.figure_id, c.capture_id, state.selectedEntities, mark && mark.elementId, state.brushedBoxPt]);
+      var key = JSON.stringify([state.wsId, c.figure_id, c.capture_id, state.selectedEntities, mark && mark.elementId, state.brushedBoxPt, clade?.nodeKey]);
       var reset = !page || page.key !== key || page.crystal !== c || page.docked !== docked;
       if (reset) {
         var sameSelection = page && page.key === key && page.crystal === c;
@@ -457,12 +464,14 @@
       var ctx = page;
       ctx.entity = entity;
       ctx.mark = mark;
+      ctx.clade = clade;
       ctx.many = many;
       ctx.setMark = !many && GlossMembers.source(mark);
       if (ctx.step === "members" && !ctx.setMark?.memberSets.includes(ctx.members?.set)) ctx.step = "summary";
       if (origin && (origin.target !== c || origin.name !== entity || many ||
           state.crystals[origin.page.crystal.figure_id] !== origin.page.crystal)) origin = null;
-      ctx.name = many ? "选中 " + (state.brushedMarks.length || state.selectedEntities.length) + " 项" :
+      ctx.name = clade ? "这支有 " + clade.nMembers + " 个成员" :
+        many ? "选中 " + (state.brushedMarks.length || state.selectedEntities.length) + " 项" :
         (ctx.setMark && (ctx.setMark.primary_token || "成员集合") || entity || mark && (mark.rowLabel || mark.elementId) || "");
       ctx.records = !many && ctx.name ? data.related(c,entity,mark && mark.elementId) : [];
       ctx.groups = data.recordGroups(ctx.records);
@@ -593,7 +602,7 @@
 
     function comment(c) {
       var mark = state.selectedMark, el = mark && c.elMeta[mark.elementId];
-      openCommentComposer(c.figure_id,{kind: el ? "element" : state.brushedBoxPt ? "region" : "figure",
+      openCommentComposer(c.figure_id,cladeCommentAnchor(c) || {kind: el ? "element" : state.brushedBoxPt ? "region" : "figure",
         entities:state.selectedEntities.slice(0,20), point_pt:el && el.center, box_pt:state.brushedBoxPt,
         element_ids:el ? [mark.elementId] : state.brushedMarks.slice(0,40).map(function (m) { return m.elementId; })});
     }

@@ -1048,16 +1048,13 @@
       if (mCmtBtn) mCmtBtn.addEventListener("click", function () {
         var sm = state.selectedMark;
         var em = sm ? crys.elMeta[sm.elementId] : null;
-        var ac = (state.activeClade && state.activeClade.figId === crys.figure_id) ? state.activeClade : null;
         var anchorPt = em && em.center
           ? [Number((em.center[0] + 6).toFixed(2)), Number((em.center[1] - 6).toFixed(2))]
-          : (state.brushedBoxPt
-            ? [state.brushedBoxPt[2], state.brushedBoxPt[1]]
-            : (ac && isFinite(ac.cx) && isFinite(ac.cy) ? [Number(ac.cx.toFixed(2)), Number(ac.cy.toFixed(2))] : null));
+          : (state.brushedBoxPt ? [state.brushedBoxPt[2], state.brushedBoxPt[1]] : null);
         openCommentComposer(
           crys.figure_id,
-          {
-            kind: state.brushedBoxPt ? "region" : (ac ? "clade" : (sm ? "element" : "figure")),
+          (typeof cladeCommentAnchor === "function" && cladeCommentAnchor(crys)) || {
+            kind: state.brushedBoxPt ? "region" : (sm ? "element" : "figure"),
             point_pt: anchorPt,
             box_pt: state.brushedBoxPt || null,
             element_ids: sm ? [sm.elementId] : state.brushedMarks.map(function (x) { return x.elementId; }).slice(0, 40),

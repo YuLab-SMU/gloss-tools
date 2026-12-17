@@ -22,6 +22,7 @@ import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -108,6 +109,14 @@ DOC_CATALOG: list[dict[str, str]] = [
         "group_en": "User Guide",
         "title_zh": "09 · 从气泡追踪到热图",
         "title_en": "09 · Trace a gene across figures",
+    },
+    {
+        "slug": "guide-tree-notes",
+        "path": "docs/guide/10-tree-notes.md",
+        "group_zh": "用户教程",
+        "group_en": "User Guide",
+        "title_zh": "10 · 给树上的一支加标记",
+        "title_en": "10 · Mark a clade on a tree",
     },
     {
         "slug": "agent-setup",
@@ -262,6 +271,24 @@ DOC_CATALOG: list[dict[str, str]] = [
         "title_en": "Changelog",
     },
 ]
+
+# This small teaching capture ships with the repository. It can be built on
+# Pages without an R installation or a pre-existing gh-pages branch.
+TREE_DEMO = {
+    "id": "tree-notes",
+    "bundle": "showcase/data/tree-notes/tree-notes.gloss.zip",
+    "out_file": "demos/tree-notes.gloss.html",
+    "surface": "workbench",
+    "badge_zh": "树图标注 · 12 个样本",
+    "badge_en": "Tree annotation · 12 samples",
+    "title_zh": "怎么给整支留一张便签？",
+    "title_en": "How do you leave a note on a clade?",
+    "engines": ["ggtree"],
+    "summary_zh": "选中一个分叉，核对四个样本，再给这一支写批注。",
+    "summary_en": "Select a fork, check its four tips and attach a comment.",
+    "highlights_zh": ["高亮分支", "写批注", "画框和箭头"],
+    "highlights_en": ["Highlight a clade", "Leave a note", "Draw a box and arrow"],
+}
 
 DEMO_SPECS: list[dict[str, Any]] = [
     {
@@ -772,7 +799,7 @@ def _export_public_demo(spec: dict[str, Any], out_dir: Path) -> dict[str, Any] |
     from gloss_tools.receipts import aggregate_checks, evaluate_views_check, make_check
 
     bundle_path = REPO_ROOT / spec["bundle"]
-    project_dir = REPO_ROOT / spec["project_dir"]
+    project_dir = REPO_ROOT / spec["project_dir"] if spec.get("project_dir") else None
     if not bundle_path.exists():
         return None
 
@@ -781,7 +808,7 @@ def _export_public_demo(spec: dict[str, Any], out_dir: Path) -> dict[str, Any] |
     envelope = build_crystal_envelope(
         b,
         project_dir=project_dir,
-        include_project_crystals=True,
+        include_project_crystals=project_dir is not None,
         surface=spec.get("surface"),
         lazy_chunks_out=lazy_chunks,
     )
@@ -802,9 +829,10 @@ def _export_public_demo(spec: dict[str, Any], out_dir: Path) -> dict[str, Any] |
     aud_sum = envelope.get("audit_summary") or {}
     checks: dict[str, dict[str, Any]] = dict(aud_sum.get("checks") or {})
     checks["view_fidelity"] = evaluate_views_check(envelope.get("views") or {})
+    scope = "multi_figure" if project_dir else "single_figure"
     checks["share_scope"] = make_check(
         "PASS",
-        f"mode=archive, scope=multi_figure ({len(envelope.get('project_crystals') or {})} figure(s)).",
+        f"mode=archive, scope={scope} ({len(envelope.get('project_crystals') or {})} figure(s)).",
         evidence=sorted((envelope.get("project_crystals") or {}).keys()),
         required=True,
         details={"share_mode": "archive", "derived_package": False},
@@ -843,14 +871,16 @@ def _export_public_demo(spec: dict[str, Any], out_dir: Path) -> dict[str, Any] |
     # Round-trip cryptographic integrity verification of exported HTML
     reloaded = load_bundle(out_html)
     audit = audit_bundle(reloaded)
-    hash_gate = next((g for g in (audit.get("gates") or []) if g.get("gate") == "integrity"), None)
-    if hash_gate and hash_gate.get("status") == "FAIL":
+    if not audit["manifest_integrity"]["valid"]:
         raise RuntimeError(f"Exported demo {out_html} failed SHA-256 integrity gate!")
 
     # Copy crisp vector preview SVG
     preview_rel = f"assets/previews/{spec['id']}.svg"
-    preview_src = REPO_ROOT / spec["preview_svg"]
-    if preview_src.is_file():
+    if not spec.get("preview_svg"):
+        dst_svg = out_dir / preview_rel
+        dst_svg.parent.mkdir(parents=True, exist_ok=True)
+        dst_svg.write_bytes(b.read_bytes("scene/scene.svg"))
+    elif (preview_src := REPO_ROOT / spec["preview_svg"]).is_file():
         dst_svg = out_dir / preview_rel
         dst_svg.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(preview_src, dst_svg)
@@ -1075,6 +1105,8 @@ def build_pages(
         upgraded_sizes: dict[str, int] = {}
         if prev_demos.is_dir():
             for demo_file in sorted(prev_demos.glob("*.gloss.html")):
+                if demo_file.name == Path(TREE_DEMO["out_file"]).name:
+                    continue
                 dst_demo = out_dir / "demos" / demo_file.name
                 upgraded_sizes[f"demos/{demo_file.name}"] = _rewrap_preserved_demo_html(
                     demo_file, dst_demo, latest_tmpl
@@ -1083,6 +1115,7 @@ def build_pages(
             shutil.copytree(prev_previews, out_dir / "assets" / "previews", dirs_exist_ok=True)
         if prev_meta.is_file():
             demos_meta = json.loads(prev_meta.read_text(encoding="utf-8")).get("demos") or []
+            demos_meta = [d for d in demos_meta if d["id"] != TREE_DEMO["id"]]
             spec_by_id = {s["id"]: s for s in DEMO_SPECS}
             cur_ver = _read_project_version()
             for dm in demos_meta:
@@ -1115,6 +1148,13 @@ def build_pages(
                     "stats": None,
                 }
             )
+    # Isolate the immutable example from any local edits, reviews or project files.
+    with TemporaryDirectory() as tmp:
+        bundle = shutil.copy2(REPO_ROOT / TREE_DEMO["bundle"], tmp)
+        tree_demo = _export_public_demo(dict(TREE_DEMO, bundle=bundle), out_dir)
+        if not tree_demo or not tree_demo["stats"]["sha256_verified"]:
+            raise RuntimeError("Could not build the tree annotation example")
+        demos_meta.append(tree_demo)
     (data_out / "demos.json").write_text(
         json.dumps({"demos": demos_meta}, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",

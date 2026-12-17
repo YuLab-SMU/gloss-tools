@@ -40,6 +40,30 @@
     };
   }
 
+  // Descendants describe the selection, but the pin belongs on their shared fork.
+  function cladeCommentAnchor(crys) {
+    var clade = state.activeClade;
+    if (!clade || clade.figId !== crys.figure_id || state.brushedBoxPt ||
+        !Number.isFinite(clade.cx) || !Number.isFinite(clade.cy)) return null;
+    return {
+      kind: "point",
+      point_pt: [Number(clade.cx.toFixed(2)), Number(clade.cy.toFixed(2))],
+      label: clade.nodeKey,
+      entities: clade.members.slice(0, 20),
+    };
+  }
+
+  // Node numbers can be reused in another tree. Only restore a matching fork.
+  function commentCladeNode(crys, cm) {
+    var a = cm.anchor;
+    if (a?.kind !== "point" || !a.label || !a.entities?.length ||
+        (cm.source_capture_id && cm.source_capture_id !== crys.capture_id)) return null;
+    var node = crys.treeIndex?.byNodeKey?.[a.label];
+    return node?.members && a.entities.every(function (name, i) {
+      return name === node.members[i];
+    }) ? node : null;
+  }
+
   function _showTreeNodeHoverHud(crys, nodeEntry) {
     if (!nodeEntry) return;
     var isAct = Boolean(state.activeClade && state.activeClade.figId === crys.figure_id && state.activeClade.nodeKey === nodeEntry.nodeKey);
@@ -90,7 +114,8 @@
       openInspect: true,
       clade: payload,
     });
-    showToast("已选中分支节点 " + (nodeEntry.nodeId || "") + "（共 " + payload.nMembers + " 个成员）");
+    hideHoverHud();
+    if (!state.reading) showToast("已选中分支节点 " + (nodeEntry.nodeId || "") + "（共 " + payload.nMembers + " 个成员）");
   }
 
   /* -------------------------------------------------------------------------
