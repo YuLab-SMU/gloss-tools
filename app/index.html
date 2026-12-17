@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Gloss · 图表工作台</title>
 <link rel="manifest" href="manifest.webmanifest?v=5af5052a4e" />
-<link rel="stylesheet" href="assets/core.css?v=69628cce61" />
+<link rel="stylesheet" href="assets/core.css?v=ccbf8a0de5" />
 </head>
 <body data-empty="true" data-vp-tier="wide" data-chrome="full">
 
@@ -61,7 +61,7 @@
       </button>
       <div class="popover-menu align-right" id="menu-surface-picker" role="menu"></div>
     </div>
-    <button class="trust-pill" id="btn-trust-modal" type="button" title="查看绘图几何校验与数据完整性说明（仅核验成图渲染层，不含上游统计方法审核）">
+    <button class="trust-pill" id="btn-trust-modal" type="button" aria-haspopup="dialog" title="查看图表核验">
       <span class="trust-ico" data-ico="shield"></span>
       <span id="trust-label">尚未核验</span>
     </button>
@@ -105,6 +105,7 @@
   <section class="main-column" id="main-column">
     <div class="stage-area" id="stage-area">
       <div class="stage-pill" id="stage-pill" role="toolbar" aria-label="图表工具">
+        <button class="sp-btn" id="btn-return-graph" type="button" hidden title="返回关系图"><span data-ico="arrow"></span>返回关系图</button>
         <button class="sp-btn" id="btn-rail" type="button" title="图表导航 ([)" data-ico="sidebarLeft" aria-controls="object-strip-wrap"></button>
         <div class="stage-tools" id="stage-tools">
           <button class="sp-btn labeled" id="btn-tool-select" type="button" title="选择 (V)"><span data-ico="pointer"></span><span>选择</span></button>
@@ -150,6 +151,7 @@
         <button class="sp-btn" id="btn-stage-table" type="button" title="展开或收起数据表 (D)" aria-controls="drawer-slot"><span data-ico="table"></span>数据表</button>
         <button class="sp-btn" id="btn-stage-inspect" type="button" title="查看选区和图表信息"></button>
         <div id="stage-hint"></div>
+        <button type="button" id="btn-clear-xray" class="sp-btn" hidden>隐藏标记</button>
         <div class="stage-zoom">
           <button class="sp-btn" id="btn-zoom-out" type="button" title="缩小 (−)">−</button>
           <span class="sp-val" id="lbl-zoom-pct">100%</span>
@@ -226,9 +228,9 @@
 <div id="drop-shade" hidden>松开以打开图表或导入批注</div>
 
 <script id="gloss-crystal-payload" type="application/gloss+json"></script>
-<script>window.__GLOSS_WEBAPP_CONFIG__=Object.assign({"mode":"webapp","version":"f9f4b85687","chunks":{"ag-grid":{"js":"assets/chunks/vendor-ag-grid.js?v=2ec5bfd0cb"},"driver":{"js":"assets/chunks/vendor-driver.js?v=da9e0a2c21","css":"assets/chunks/driver.css?v=0dbdbd7446"},"dense-scatter":{"js":"assets/chunks/dense-scatter.js?v=385d042e4e"},"layout-engine":{"js":"assets/chunks/layout-engine.js?v=f0d4e73aea"}},"workerUrl":"assets/worker-compute.js?v=6b072823b0","wasmUrl":"assets/wasm/gloss_core.wasm?v=1ee8d6e16a"},window.__GLOSS_WEBAPP_CONFIG__||{});</script>
+<script>window.__GLOSS_WEBAPP_CONFIG__=Object.assign({"mode":"webapp","version":"334da41c9c","chunks":{"ag-grid":{"js":"assets/chunks/vendor-ag-grid.js?v=2ec5bfd0cb"},"driver":{"js":"assets/chunks/vendor-driver.js?v=da9e0a2c21","css":"assets/chunks/driver.css?v=0dbdbd7446"},"dense-scatter":{"js":"assets/chunks/dense-scatter.js?v=4708071336"},"layout-engine":{"js":"assets/chunks/layout-engine.js?v=1e79b63ebe"}},"workerUrl":"assets/worker-compute.js?v=6b072823b0","wasmUrl":"assets/wasm/gloss_core.wasm?v=51b6cb3040"},window.__GLOSS_WEBAPP_CONFIG__||{});</script>
 <!--__GLOSS_WEBAPP_BOOT__-->
 <script src="assets/vendor-core.js?v=fe26c6adfb"></script>
-<script src="assets/app.js?v=53196e44f4"></script>
+<script src="assets/app.js?v=92b713d0e1"></script>
 </body>
 </html>
