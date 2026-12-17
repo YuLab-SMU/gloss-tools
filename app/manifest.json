@@ -1,11 +1,11 @@
 {
   "format": "gloss-webapp-manifest",
-  "version": "a8b152241d",
-  "initial_bytes": 986190,
+  "version": "06c776a24f",
+  "initial_bytes": 1004698,
   "files": {
     "assets/app.js": {
-      "bytes": 774144,
-      "sha8": "5198d377a7"
+      "bytes": 790859,
+      "sha8": "a9c0fd6a2a"
     },
     "assets/chunks/dense-scatter.js": {
       "bytes": 20956,
@@ -28,8 +28,8 @@
       "sha8": "da9e0a2c21"
     },
     "assets/core.css": {
-      "bytes": 169498,
-      "sha8": "0189e224a8"
+      "bytes": 171291,
+      "sha8": "25e7f7b1ee"
     },
     "assets/vendor-core.js": {
       "bytes": 27760,
@@ -45,7 +45,7 @@
     },
     "index.html": {
       "bytes": 14788,
-      "sha8": "4dcf349c2b"
+      "sha8": "f93abaff34"
     },
     "manifest.webmanifest": {
       "bytes": 327,

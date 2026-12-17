@@ -18,6 +18,9 @@
   const onFork = has('.gk-tree-node.is-active[data-gk-tree-node="P1_tree::21"]');
   const shaded = has('[data-tree-band="P1_tree::21"]');
   const named = doc => shaded(doc) && has('[data-tree-ink="P1_tree::21"] text')(doc);
+  const ringFork = has('.gk-tree-node.is-active[data-gk-tree-node="P1_tree::26"]');
+  const ringShade = has('path[data-tree-band="P1_tree::26"]');
+  const ringName = doc => ringShade(doc) && has('[data-tree-ink="P1_tree::26"] text')(doc);
   const lessons = [
     {
       id: cg, project: cg, label: ["读一个点", "Read a point"], guide: start, query: first,
@@ -119,6 +122,22 @@
       ],
       result: ["点「返回全图」看成图。再点支系名或箭头文字就能修改。", "Choose 返回全图 to see the result. Select either label to edit it."],
       followUp: ["导出成图或接着编辑 →", "Export or keep editing →"]
+    },
+    {
+      id: "ring-notes", project: "ring-notes", guide: "guide-tree-notes", query: "",
+      label: ["标注多圈树", "Annotate a circular tree"],
+      question: ["怎样标出一支，再指向外圈的一根柱？", "How do you mark a clade and point to one bar?"],
+      steps: [
+        [["在左下方，从 S09 和 S12 向圆心看，点两条路径相遇的蓝点。", "At the lower left, follow S09 and S12 inward. Select the blue fork where they meet."], ringFork],
+        [["确认选中了 S09 到 S12，点「高亮整支」。", "Check for S09 through S12, then choose 高亮整支."], doc => ringFork(doc) && ringShade(doc)],
+        [["写入「支系 A」，点「加标签」。拖菱形可以切换圈层，拖文字可以调整位置。", "Enter “Clade A” and choose 加标签. Drag the diamond to change the span or the label to reposition it."], ringName],
+        [["点右上方 S02 对应的蓝柱。也可以点 S02，再选「第 3 圈」。", "Select the blue bar above S02 at the upper right, or select S02 and choose 第 3 圈."],
+          doc => ringName(doc) && selected(doc,"S02") && has('[data-tree-target="P1_tree::tip:2::ring:3"]')(doc)],
+        [["确认 visits 为 10，输入「记录 10 次」，点「加箭头」。", "Check that visits is 10. Enter “10 visits” and choose 加箭头."],
+          doc => ringName(doc) && has('[data-tree-ink="P1_tree::tip:2::ring:3"] polyline[marker-end] + text')(doc)]
+      ],
+      result: ["点「返回全图」看成图。试着拖动文字，箭头仍然指向 S02 的蓝柱。", "Choose 返回全图 and drag the label. The arrow stays on the S02 bar."],
+      followUp: ["查看标注和导出方法 →", "Annotation and export guide →"]
     }
   ];
 
@@ -127,7 +146,8 @@
     ["ibd-multiomics", ["多组学热图", "Multi-omics"], ["从图注找样本", "Trace a sample from a legend"]],
     ["hcc-oncoprint", ["肿瘤组图", "Cancer panels"], ["跨图核对样本", "Match a sample across panels"]],
     ["h5n1-phylogeny", ["进化树", "Phylogeny"], ["查看末端标签", "Read a tip label"]],
-    ["tree-notes", ["树图标注", "Tree annotation"], ["高亮、命名、加箭头", "Shade, name and point"]]
+    ["tree-notes", ["矩形树标注", "Rectangular tree"], ["高亮、命名、加箭头", "Shade, name and point"]],
+    ["ring-notes", ["多圈树标注", "Circular tree"], ["拖动扇形、标注外圈", "Adjust a sector and point to a track"]]
   ];
   const aliases = { "coffee-promo": cg, "natmed-myeloid": "ibd-multiomics" };
   let demos = [], lesson, step, stop, status, manifestFailed = false;
@@ -186,7 +206,7 @@
   function renderCue() {
     const done = step === lesson.steps.length;
     $("lesson").classList.toggle("solved", done);
-    $("counter").textContent = done ? "✓ " + t(lesson.id === "tree-notes" ? ["已标注", "Annotated"] : ["已找到", "Found"]) : (step + 1) + " / " + lesson.steps.length;
+    $("counter").textContent = done ? "✓ " + t(lesson.guide === "guide-tree-notes" ? ["已标注", "Annotated"] : ["已找到", "Found"]) : (step + 1) + " / " + lesson.steps.length;
     $("instruction").textContent = t(done ? lesson.result : lesson.steps[step][0]);
     const next = lessons[lessons.indexOf(lesson) + 1];
     $("advance").hidden = !done;

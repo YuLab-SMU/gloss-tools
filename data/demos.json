@@ -33,7 +33,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 1,
-        "bytes": 3419580,
+        "bytes": 3441632,
         "sha256_verified": true
       }
     },
@@ -70,7 +70,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 3450181,
+        "bytes": 3472233,
         "sha256_verified": true
       }
     },
@@ -114,7 +114,7 @@
         "evidence": 6,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 3246460,
+        "bytes": 3268512,
         "sha256_verified": true
       }
     },
@@ -151,7 +151,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 4779412,
+        "bytes": 4801464,
         "sha256_verified": true
       }
     },
@@ -186,7 +186,43 @@
         "evidence": 0,
         "hypotheses": 0,
         "artifacts": 0,
-        "bytes": 2749633,
+        "bytes": 2771685,
+        "sha256_verified": true
+      }
+    },
+    {
+      "id": "ring-notes",
+      "url": "demos/ring-notes.gloss.html",
+      "preview_svg": "assets/previews/ring-notes.svg",
+      "surface": "workbench",
+      "canvas_version": "0.7.0",
+      "badge_zh": "多圈树 · 16 个样本",
+      "badge_en": "Circular tree · 16 samples",
+      "title_zh": "怎样在多圈树上标出一支？",
+      "title_en": "How do you mark a clade across several tracks?",
+      "engines": [
+        "ggtree",
+        "ggtreeExtra"
+      ],
+      "summary_zh": "拖动菱形改变扇形范围，点外圈的色块或柱条给它加箭头。",
+      "summary_en": "Drag the diamond to span rings. Select a tile or bar to point to its value.",
+      "highlights_zh": [
+        "扇形高亮",
+        "拖动标签",
+        "标注外圈"
+      ],
+      "highlights_en": [
+        "Highlight a sector",
+        "Drag labels",
+        "Annotate a track"
+      ],
+      "stats": {
+        "figures": 1,
+        "views": 0,
+        "evidence": 0,
+        "hypotheses": 0,
+        "artifacts": 0,
+        "bytes": 2983797,
         "sha256_verified": true
       }
     }
