@@ -486,7 +486,7 @@
 
   /* -------------------------------------------------------------------------
    * PACK 5: `pack-epistemic-balance` (Auto-activated when hypotheses/evidence exist)
-   * Always displays supports + refuted + unmeasured branches side-by-side!
+   * Retain negative and unmeasured branches alongside the original checks.
    * ------------------------------------------------------------------------- */
   GlossPluginHost.registerInspectorCard({
     id: "pack-epistemic-balance:card",
@@ -552,7 +552,10 @@
           (flips.length ? '<div style="font-size:11.2px;color:var(--rose);">• 检出 ' + flips.length + " 处跨图数值符号反转（如 " + escHtml(flips[0].entity_key || flips[0].entity || "") + "：" + escHtml(gkFmtNum(flips[0].value_a)) + " → " + escHtml(gkFmtNum(flips[0].value_b)) + "）</div>" : "") +
         "</div>";
       var btn = card.querySelector("[data-gk-open-graph]");
-      if (btn) btn.addEventListener("click", function () { setActiveSurface("figure-graph"); });
+      if (btn) btn.addEventListener("click", function () {
+        state.graphForceAlertsOpen = true;
+        setActiveSurface("figure-graph");
+      });
       return card;
     },
   });

@@ -36,7 +36,7 @@
     var btnTog = document.getElementById("btn-toggle-drawer");
     if (!slotEl || !hdr || !body) return;
 
-    var drawerArts = getAllVisibleArtifacts().filter(function (a) {
+    var drawerArts = state.reading ? [] : getAllVisibleArtifacts().filter(function (a) {
       return a.slot === "drawer" && !state.disabledArtifactIds[a.artifact_id];
     });
     var c = getActiveCrystal();
@@ -72,6 +72,8 @@
           Object.keys(c.tables).map(function (tid) {
             return '<option value="' + escHtml(tid) + '">' + escHtml(humanizeTableName(tid)) + " · " + (c.tables[tid]._lazy || c.tables[tid].remoteStream ? "预览 " : "") + c.tables[tid].rows.length + ' 行</option>';
           }).join("") + '</select>' : "") +
+        (showTable && typeof GlossBench !== "undefined" && GlossBench.active() ?
+          '<button class="btn sm" type="button" id="btn-table-selected" aria-pressed="false" hidden>只看选中</button>' : "") +
         drawerArts.map(function (a) {
           return '<button class="dock-tab' + (!showTable && a.artifact_id === activeArt.artifact_id ? " active" : "") + '" data-drawer-art="' + escHtml(a.artifact_id) + '" type="button">' + escHtml(a.title || a.artifact_id) + "</button>";
         }).join("") +
@@ -99,10 +101,11 @@
       if (!stageTable) {
         stageTable = {
           crystal: c, theme: state.theme, tid: state.activeTableId,
-          ctrl: GlossDataGrid.mountTableView(body, c, state.activeTableId, {}),
+          ctrl: GlossDataGrid.mountTableView(body, c, state.activeTableId, { stage:true }),
         };
         if (state.selectedEntities.length) refreshStageTable();
       }
+      if (stageTable.ctrl.selection) stageTable.ctrl.selection.bind(document.getElementById("btn-table-selected"));
     } else {
       body.replaceChildren(mountArtifactNode(activeArt, "widget-frame"));
     }
@@ -111,7 +114,7 @@
   function renderOverlaySlot() {
     var el = document.getElementById("overlay-slot");
     if (!el) return;
-    var ovArts = getAllVisibleArtifacts().filter(function (a) {
+    var ovArts = state.reading ? [] : getAllVisibleArtifacts().filter(function (a) {
       return a.slot === "overlay" && !state.disabledArtifactIds[a.artifact_id];
     });
     if (!ovArts.length || !state.overlayOpen) {
@@ -218,11 +221,13 @@
             '<div class="art-card-meta">' + metaSpans +
               (art.stale ? '<span style="color:var(--amber);">源图已更新</span>' : "") +
             "</div>" +
-            (art.summary ? '<div class="art-card-sum">' + escHtml(art.summary) + "</div>" : "");
+            (art.summary ? '<details class="art-card-sum"><summary>说明</summary>' + escHtml(art.summary) + "</details>" : "");
 
-        card.addEventListener("click", function () {
+        card.addEventListener("click", function (event) {
+          if (event.target.closest("details")) return;
           if (state.disabledArtifactIds[art.artifact_id]) delete state.disabledArtifactIds[art.artifact_id];
           if (art.slot === "drawer") {
+            state.tableOpen = false;
             state.activeDrawerArtifactId = art.artifact_id;
             state.drawerOpen = true;
             renderDrawerSlot();
@@ -273,6 +278,10 @@
       });
     });
     if (!multiFig) state.commentScope = "figure";
+    if (!spaceComments.length && typeof GlossBench !== "undefined" && GlossBench.active()) {
+      GlossBench.firstComment(crys,container);
+      return;
+    }
     var scopedComments = state.commentScope === "all" ? spaceComments : figComments;
     var openCnt = scopedComments.filter(function (c) { return (c.status || "open") === "open"; }).length;
     var resCnt = scopedComments.filter(function (c) { return c.status === "resolved"; }).length;
@@ -527,6 +536,8 @@
       return;
     }
 
+    var bench = typeof GlossBench !== "undefined" && GlossBench.active();
+    if (bench && GlossBench.canInspect()) return GlossReader.inspect(container);
     var bizTableCount = Object.keys(crys.tables).filter(function (t) { return !isInternalBuiltTable(t); }).length || Object.keys(crys.tables).length;
     var subBar = document.createElement("div");
     subBar.className = "chip-row";
@@ -546,7 +557,8 @@
       b.addEventListener("click", function () { state.inspectSubTab = t.id; renderDock(); });
       subBar.appendChild(b);
     });
-    container.appendChild(subBar);
+    if (!bench) container.appendChild(subBar);
+    else if (state.inspectSubTab !== "selection") GlossBench.backLink(container);
 
     if (state.inspectSubTab === "selection") {
       // Selected editable text inspector (Single or Shift+Click Multi-Select: Batch Style + Figma Align/Distribute + Paired Halo Sync!)
@@ -719,7 +731,7 @@
 
       // 1st-class quick version switcher in Inspect top when views exist
       var quickViewIds = Object.keys(crys.views || {});
-      if (quickViewIds.length > 0) {
+      if (!bench && quickViewIds.length > 0) {
         var qvSec = document.createElement("div");
         qvSec.className = "k-section";
         var curV = crys.editDoc.activeViewId || "__original__";
@@ -1005,7 +1017,7 @@
           '</strong><div>在图上点选或框选数据，查看对应数值与跨图匹配。</div></div>';
       }
       if (state.selectedMark || state.selectedEntities.length || state.brushedMarks.length) {
-        container.insertBefore(mSec, subBar.nextSibling);
+        container.insertBefore(mSec, bench ? container.firstChild : subBar.nextSibling);
       } else if (!state.selectedTextEl && !state.selectedCalloutId) container.appendChild(mSec);
       mSec.querySelectorAll("[data-sel-ent]").forEach(function (b) {
         b.addEventListener("click", function () {
@@ -1057,7 +1069,7 @@
       });
 
       // Canonical Grammar Context-Rail Cards (ordered: contrast -> epistemic -> discourse, bounded by budget)
-      renderGrammarContextRailCards(crys, container);
+      if (!bench || state.activeClade) renderGrammarContextRailCards(crys, container);
       return;
     }
 
@@ -1153,32 +1165,19 @@
     }
   }
 
-  function renderSpaceTab(container) {
+  function renderSpaceTab(container, hasResearch) {
     var crys = getActiveCrystal();
     if (!crys) return;
-    var aud = crys.auditSummary || {};
     var viewIds = Object.keys(crys.views || {});
-
-    // 1. Trust & Fidelity Kernel
+    var report = activeTrustReport(crys);
     var trSec = document.createElement("div");
     trSec.className = "k-section";
-    var gate = aud.gate_status;
-    var gateCls = !gate ? "" : gate === "FAIL" ? "bad" : (gate === "WARN" ? "warn" : "ok");
-    var gateLabel = !gate ? "未核验" : gate === "FAIL" ? "校验未通过" : (gate === "WARN" ? "存在展示筛选提示" : aud.files_only ? "文件核验通过" : "渲染层几何通过");
-    if (crys.editedOffline && gate === "PASS" && !aud.files_only) { gateCls = "warn"; gateLabel = "编辑待复核"; }
-    trSec.innerHTML =
-      '<div class="k-hdr"><span class="k-title">图形保真与核验记录</span><span class="chip ' + gateCls + '">' + escHtml(gateLabel) + "</span></div>" +
-      '<div class="k-body"><div class="kv-grid">' +
-        '<span class="kv-k">源文件指纹</span><span class="kv-v mono">' + escHtml((crys.capture_id || "").slice(0, 22)) + "…</span>" +
-        '<span class="kv-k">绘图引擎</span><span class="kv-v">' + escHtml(typeof GlossHumanizer !== "undefined" ? GlossHumanizer.humanizeEngine(crys.engine) : (crys.engine || "R/SVG")) + "</span>" +
-        '<span class="kv-k">文件完整性</span><span class="kv-v">' + (aud.manifest_valid == null ? "未核验" : aud.manifest_valid ? ("未篡改 (" + (aud.checked_files || "—") + " 项已核对)") : "检测到文件改动") + "</span>" +
-        (getActiveReceiptDelta(crys) ? '<span class="kv-k">几何位置偏差</span><span class="kv-v">' + getActiveReceiptDelta(crys) + " pt</span>" : "") +
-      "</div>" +
-      '<div style="font-size:10.8px;color:var(--text-muted);line-height:1.45;background:var(--bg-subtle);padding:6px 8px;border-radius:6px;">核验范围以实际完成的检查为准，不涉及实验设计和统计方法。</div>' +
-      (crys.dropXray && (crys.dropXray.n_upstream_excluded > 0 || crys.dropXray.n_unique_layer_drops > 0)
-        ? '<div class="chip warn" style="width:fit-content;">入图前筛选 ' + (crys.dropXray.n_upstream_excluded || 0) + " 项 · 坐标越界隐藏 " + (crys.dropXray.n_unique_layer_drops || 0) + " 项</div>"
-        : "") +
-      "</div>";
+    trSec.innerHTML = '<div class="k-hdr"><span class="k-title">图表核验</span>' +
+      '<button type="button" class="btn sm">查看明细</button></div><div class="k-body">' +
+      '<strong>' + escHtml(report.title) + '</strong>' +
+      (report.tone === "fail" ? "" : trustCounts(report.facts)) +
+      (crys.editedOffline && !report.pending ? '<span>离线编辑尚未复核。</span>' : "") + '</div>';
+    trSec.querySelector("button").onclick = openTrustModal;
     container.appendChild(trSec);
 
     // 2. Compiled .gloss.view Variants Switcher
@@ -1202,12 +1201,18 @@
       });
     });
 
-    // 3. Compact Verification & Discussion Summary (plain scientific language!)
+    if (hasResearch) return;
+    if (typeof GlossResearch !== "undefined") {
+      var browser = GlossResearch.browser(crys);
+      if (browser) container.appendChild(browser);
+      return;
+    }
+    // Lightweight viewer without the research module.
     var ws = crys.workspace || {};
     var hyps = ws.hypotheses || [];
     var evs = ws.evidence || [];
     if (hyps.length || evs.length) {
-      var verdictCn = { supports: "数据支持", refutes: "已排除/证伪", unmeasured: "暂未测量" };
+      var verdictCn = { supports: "数据支持", refutes: "数据反驳", unmeasured: "暂未测量" };
       var epSec = document.createElement("div");
       epSec.className = "k-section";
       epSec.innerHTML =
@@ -1217,8 +1222,8 @@
             var st = h.reverification_status || "pending_check";
             var cls = st === "supports" ? "ok" : (st === "refutes" ? "bad" : "warn");
             return '<div style="font-size:12px;display:flex;flex-direction:column;gap:3px;padding-bottom:6px;border-bottom:1px solid var(--border-subtle);">' +
-              '<div><span class="chip ' + cls + '" style="font-size:10px;padding:1px 6px;">' + escHtml(verdictCn[st] || st) + '</span> <strong>' + escHtml(h.hypothesis_id || "") + "</strong></div>" +
-              '<div style="color:var(--text-sec);">' + escHtml(h.statement || "") + "</div>" +
+              '<div><span class="chip ' + cls + '" style="font-size:10px;padding:1px 6px;">' + escHtml(verdictCn[st] || st) + '</span> <strong>' + GlossReferences.atom(h.hypothesis_id,"code") + "</strong></div>" +
+              '<div style="color:var(--text-sec);">' + GlossReferences.prose(h.statement) + "</div>" +
             "</div>";
           }).join("") +
         "</div>";
@@ -1285,8 +1290,8 @@
       });
     });
 
-    var oDrops = ((oldCrys.dropXray && oldCrys.dropXray.dropped_records) || []).map(function (d) { return d.entity; });
-    var nDrops = ((newCrys.dropXray && newCrys.dropXray.dropped_records) || []).map(function (d) { return d.entity; });
+    var oDrops = GlossTrust.rows(oldCrys).records.map(function (d) { return d.entity; });
+    var nDrops = GlossTrust.rows(newCrys).records.map(function (d) { return d.entity; });
     var persistingDrops = nDrops.filter(function (e) { return oDrops.indexOf(e) >= 0; });
 
     return {
@@ -1476,7 +1481,7 @@
           '<span class="kv-k">语义图谱对齐</span><span class="kv-v">' + diff.old_entity_count + " → " + diff.new_entity_count + "（保留 " + diff.retained_count + "）</span>" +
           '<span class="kv-k">新增 / 删减</span><span class="kv-v">+' + diff.added_entities.length + " / −" + diff.removed_entities.length + "</span>" +
           '<span class="kv-k">数值变动</span><span class="kv-v">' + diff.value_changes.length + " 项</span>" +
-          '<span class="kv-k">持续越界</span><span class="kv-v">' + (diff.persisting_drops.length ? diff.persisting_drops.join(", ") : "无") + "</span>" +
+          '<span class="kv-k">持续越界</span><span class="kv-v">' + (diff.persisting_drops.length ? GlossReferences.prose(diff.persisting_drops.join(", ")) : "未发现") + "</span>" +
         "</div>" +
         (diff.added_entities.length
           ? '<div><div style="font-size:11px;font-weight:600;margin-bottom:4px;">新增实体（点击定位新图）</div><div class="chip-row">' +
@@ -1698,7 +1703,7 @@
     // ===== PILLAR 5: EPISTEMIC LEDGER RE-VERIFICATION =====
     var hypSec = document.createElement("div");
     hypSec.className = "k-section diff-hub-epistemic";
-    var verdictCn = { supports: "数据支持", refutes: "已排除/证伪", unmeasured: "暂未测量", insufficient_evidence: "证据不足" };
+    var verdictCn = { supports: "数据支持", refutes: "数据反驳", unmeasured: "暂未测量", insufficient_evidence: "证据不足" };
     hypSec.innerHTML =
       '<div class="k-hdr"><span class="k-title">④ 证据与假说账本回炉</span>' +
         '<span style="font-size:10.5px;color:var(--text-muted);">' + (hub.staleHypotheses.length ? (hub.staleHypotheses.length + " 项待复核 · ") : "") + hub.newHypotheses.length + " 项新版已核</span>" +
@@ -1713,8 +1718,8 @@
                   '<span class="chip warn" style="font-size:10px;padding:1px 6px;">待新版复核</span>' +
                   '<span style="font-size:10.5px;color:var(--warn-ink);">旧版裁决：' + escHtml(oldV) + "</span>" +
                 "</div>" +
-                '<div><strong>' + escHtml(h.hypothesis_id || "") + "</strong></div>" +
-                '<div style="color:var(--text-sec);">' + escHtml(h.statement || "") + "</div>" +
+                '<div><strong>' + GlossReferences.atom(h.hypothesis_id,"code") + "</strong></div>" +
+                '<div style="color:var(--text-sec);">' + GlossReferences.prose(h.statement) + "</div>" +
               "</div>";
             }).join("") +
             hub.newHypotheses.slice(0, 4).map(function (h) {
@@ -1722,8 +1727,8 @@
               var cls = st === "supports" ? "ok" : (st === "refutes" ? "bad" : "warn");
               var ent0 = ((h.anchors && h.anchors.entity_ids) || [])[0] || "";
               return '<div style="font-size:11.5px;padding:6px 8px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-sub);display:flex;flex-direction:column;gap:3px;' + (ent0 ? "cursor:pointer;" : "") + '"' + (ent0 ? ' data-diff-ent="' + escHtml(ent0) + '"' : "") + ">" +
-                '<div><span class="chip ' + cls + '" style="font-size:10px;padding:1px 6px;">' + escHtml(verdictCn[st] || st) + "</span> <strong>" + escHtml(h.hypothesis_id || "") + "</strong></div>" +
-                '<div style="color:var(--text-sec);">' + escHtml(h.statement || "") + "</div>" +
+                '<div><span class="chip ' + cls + '" style="font-size:10px;padding:1px 6px;">' + escHtml(verdictCn[st] || st) + "</span> <strong>" + GlossReferences.atom(h.hypothesis_id,"code") + "</strong></div>" +
+                '<div style="color:var(--text-sec);">' + GlossReferences.prose(h.statement) + "</div>" +
               "</div>";
             }).join("")
           : '<div style="font-size:11.5px;color:var(--text-sec);">当前版本对尚未挂载假说记录。</div>') +
@@ -1739,6 +1744,11 @@
   }
 
   function renderDock() {
+    if (state.reading && !state.dockOpen) {
+      _destroyDockTableCtrl();
+      GlossReader.render();
+      return;
+    }
     var pane = document.getElementById("dock-pane");
     var resizer = document.getElementById("dock-resizer");
     var tabsEl = document.getElementById("dock-tabs");
@@ -1761,13 +1771,13 @@
     var totalOpenCmt = getOpenCommentsSummary().length;
     var openCmtCount = activeOpenCmt || totalOpenCmt;
     var tabDefs = [];
+    var bench = typeof GlossBench !== "undefined" && GlossBench.active();
     if (state.uiMode === "edit" && typeof GlossEditorStudio !== "undefined") {
       tabDefs.push({ id: "studio", label: "样式", badge: null, amber: false });
     }
-    tabDefs.push(
-      { id: "inspect", label: "数据", badge: state.selectedEntities.length || null, amber: false },
-      { id: "comments", label: "批注", badge: openCmtCount || null, amber: openCmtCount > 0 }
-    );
+    tabDefs.push({ id: "inspect", label: bench ? "检视" : "数据", badge: !bench && state.selectedEntities.length });
+    if (bench) tabDefs.push({ id:"analysis", label:"分析" });
+    tabDefs.push({ id: "comments", label: "批注", badge: openCmtCount || null, amber: openCmtCount > 0 });
     if (state.dockTab === "studio" && (state.uiMode !== "edit" || typeof GlossEditorStudio === "undefined")) {
       state.dockTab = "inspect";
     }
@@ -1778,12 +1788,13 @@
       tabDefs.push({ id: "diff", label: "对比", badge: diffBadge, amber: Boolean(diffBadge) });
     }
     if (artCount > 0 || state.liveServer) {
-      tabDefs.push({ id: "artifacts", label: "工具", badge: artCount || null, amber: false });
+      tabDefs.push({ id: "artifacts", label: bench ? "扩展" : "工具", badge: !bench && artCount });
     }
     if (!tabDefs.some(function (tab) { return tab.id === state.dockTab; })) state.dockTab = "inspect";
+    var visibleTab = bench && state.dockTab === "inspect" && state.inspectSubTab !== "selection" ? "analysis" : state.dockTab;
     tabsEl.innerHTML = tabDefs.map(function (t) {
       return (
-        '<button class="dock-tab' + (state.dockTab === t.id ? " active" : "") + '" data-dock-tab="' + t.id + '" role="tab" aria-selected="' + (state.dockTab === t.id) + '" type="button">' +
+        '<button class="dock-tab' + (visibleTab === t.id ? " active" : "") + '" data-dock-tab="' + t.id + '" role="tab" aria-selected="' + (visibleTab === t.id) + '" type="button">' +
           "<span>" + t.label + "</span>" +
           (t.badge ? '<span class="tab-badge' + (t.amber ? " amber" : "") + '">' + t.badge + "</span>" : "") +
         "</button>"
@@ -1793,6 +1804,10 @@
     tabsEl.querySelectorAll("[data-dock-tab]").forEach(function (b) {
       b.addEventListener("click", function () {
         state.dockTab = b.getAttribute("data-dock-tab");
+        if (bench) {
+          state.inspectSubTab = "selection";
+          state.benchRevision = false;
+        }
         renderDock();
       });
     });
@@ -1806,7 +1821,7 @@
       });
     }
 
-    var key = [state.activeFigId, state.dockTab, state.dockTab === "inspect" ? state.inspectSubTab : ""].join("/");
+    var key = [state.activeFigId, state.dockTab, state.dockTab === "inspect" ? state.inspectSubTab : "", bench].join("/");
     var samePanel = scrollEl.dataset.panel === key;
     if (samePanel && _activeDockTableCtrl && state.dockTab === "inspect" && state.inspectSubTab === "table" &&
         scrollEl._crystal === crysAct && scrollEl._theme === state.theme && scrollEl._table === state.activeTableId &&
@@ -1822,14 +1837,19 @@
     scrollEl._theme = state.theme;
     scrollEl._internal = state.showInternalTables;
     var preserveArtifactsDom = (state.dockTab === "artifacts" && scrollEl.getAttribute("data-rendered-tab") === "artifacts");
-    if (!preserveArtifactsDom) {
+    var keepGuide = bench && state.dockTab === "inspect" && GlossBench.canInspect() && scrollEl.querySelector("#reading-guide");
+    if (!preserveArtifactsDom && !keepGuide) {
       _destroyDockTableCtrl();
       scrollEl.innerHTML = "";
     }
     scrollEl.setAttribute("data-rendered-tab", state.dockTab);
     if (state.dockTab === "studio" && typeof GlossEditorStudio !== "undefined") GlossEditorStudio.renderStudioDock(scrollEl, crysAct);
+    else if (state.dockTab === "analysis") GlossBench.analysis(crysAct, scrollEl);
     else if (state.dockTab === "comments") renderCommentsTab(scrollEl);
-    else if (state.dockTab === "diff") renderDiffTab(scrollEl);
+    else if (state.dockTab === "diff") {
+      if (bench) GlossBench.compare(crysAct,scrollEl);
+      else renderDiffTab(scrollEl);
+    }
     else if (state.dockTab === "artifacts") renderArtifactsTab(scrollEl);
     else renderInspectTab(scrollEl);
     scrollEl._table = state.activeTableId;
@@ -1860,104 +1880,149 @@
     if (lastModalFocus && lastModalFocus.isConnected) lastModalFocus.focus();
   }
 
-  function describeAuditFinding(f) {
-    if (f.code === "PRE_PLOT_FUNNEL_EXCLUSION" || f.code === "PRE_PLOT_EXCLUSIONS") {
-      var ents = (f.excluded_entities_sample || []).slice(0, 8).join("、");
-      return "作图前筛选提示：原始分析共有 " + (f.n_upstream || "?") + " 条结果，当前仅绘制其中 " + (f.n_plot_input || "?") +
-        " 条（其余 " + (f.n_excluded || 0) + " 条因展示数量上限或显著性阈值未画出" +
-        (f.filter_hint ? "；筛选条件：" + f.filter_hint : "") +
-        (ents ? "；涉及分组：" + ents : "") + "）。这是常见的可视化截断，不会篡改已画数据，建议在图注/方法段交代展示标准。";
+  function trustNotes(report) {
+    var facts = report.facts, notes = [], rectangles = 0;
+    if (facts.excluded) {
+      notes.push("作图前排除了 " + facts.excluded + " 条记录。" +
+        (facts.hint ? "筛选条件见原始报告。" : "报告未注明筛选条件。"));
     }
-    if (f.message) return f.message;
-    if (f.summary) return f.summary;
-    if (f.detail && typeof f.detail === "object") {
-      var d = f.detail;
-      var dEnts = [];
-      if (d.dropped_entities && typeof d.dropped_entities === "object") {
-        Object.keys(d.dropped_entities).forEach(function (k) {
-          dEnts.push(k + "=" + (d.dropped_entities[k] || []).join(","));
-        });
+    if (report.binding) {
+      var b = report.binding;
+      notes.push("图层行号与原始坐标不符。" +
+        (b.n_resolved ? "已按唯一坐标重新关联 " + b.n_resolved + " 个点。" : "") +
+        (b.n_unresolved ? "另有 " + b.n_unresolved + " 个点无法确定对应行，已停止关联。" : ""));
+    }
+    var explanations = {
+      ERR_MANIFEST_TAMPERED:"部分源文件与记录不符，请核对原始文件。",
+      BUNDLE_OMITTED_ASSETS:"文件中缺少部分原始数据，解读时请核对范围。",
+      VIEWPORT_CLIP_WARNING:"当前视野只展示了部分数据。",
+      STRUCTURAL_CLADE_COLLAPSE:"部分分支已折叠。",
+      PRE_COMPOSED_GROB_WRAPPER:"这张组合图未保留完整的子图数据。",
+      CLAIM_MISMATCH:"图注中的数值与原表不一致，请逐项核对。",
+      CLAIM_ROUNDING_DRIFT:"图注中的数字有舍入差异。",
+      CLAIM_UNVERIFIABLE_FROM_BUNDLE:"现有数据不足以核对部分图注。"
+    };
+    report.findings.forEach(function (f) {
+      if (/^(PRE_PLOT_FUNNEL_EXCLUSION|PRE_PLOT_EXCLUSIONS|POINT_ROW_BINDING_MISMATCH)$/.test(f.code)) return;
+      var d = f.detail || {};
+      if (f.code === "SILENT_NA_DROP" || f.code === "SILENT_OOB_DROP") {
+        if (d.geom === "GeomRect" && f.code === "SILENT_NA_DROP") { rectangles++; return; }
+        var layer = d.layer_id != null ? "第 " + d.layer_id + " 层" : "图层";
+        if (d.n_dropped_oob) notes.push(layer + "有 " + d.n_dropped_oob + " 条记录超出坐标范围。");
+        if (d.n_dropped_na) notes.push(layer + "有 " + d.n_dropped_na + " 条记录因缺失值未绘出。");
+        if (d.n_dropped_na || d.n_dropped_oob) return;
       }
-      return (d.geom || "图层") + "：输入 " + (d.n_raw || "?") + " 行 → 实际绘出 " + (d.n_rendered || "?") + " 行（越界隐藏 " + (d.n_dropped_oob || 0) +
-        " / 缺失值隐藏 " + (d.n_dropped_na || 0) + (dEnts.length ? "；受影响项：" + dEnts.join(" · ") : "") + "）。";
-    }
-    return f.remediation || "";
+      var label = explanations[f.code] || GlossHumanizer.humanizeFindingCode(f.code);
+      notes.push((f.severity === "FAIL" ? "未通过 · " : "") + label);
+    });
+    if (rectangles) notes.push("另有 " + rectangles + " 条缺失值提示来自矩形图层，不计入数据点。");
+    return notes.map(function (s) { return '<li>' + escHtml(s) + '</li>'; }).join("");
+  }
+
+  function trustCounts(facts) {
+    if (facts.up == null || facts.input == null || (!facts.excluded && !facts.oob)) return "";
+    var steps = [["原始记录",facts.up],[facts.excluded ? "筛选后" : "进入绘图",facts.input]];
+    if (facts.drawn != null) steps.push(["图中点数",facts.drawn]);
+    return '<dl class="trust-counts">' + steps.map(function (pair) {
+      return '<div><dt>' + pair[0] + '</dt><dd>' + pair[1] + '</dd></div>';
+    }).join(ico("arrow","sm")) + '</dl>';
   }
 
   function openTrustModal() {
-    var crys = getActiveCrystal();
-    if (!crys) return;
-    var aud = crys.auditSummary || {};
-    var hasDrops = Boolean(crys.dropXray && crys.dropXray.n_unique_layer_drops > 0);
-    var gate = aud.gate_status;
-    var gateCn = !gate ? "未提供核验结果" : gate === "FAIL" ? "存在阻断告警 (FAIL)" : (gate === "WARN" ? "有展示筛选/越界提示 (需核对图注)"  : aud.files_only ? "文件指纹已核验" : "成图核验通过");
-    var findings = (aud.findings || []).map(function (f) {
-      var sev = f.severity || "INFO";
-      var cls = sev === "FAIL" ? "bad" : (sev === "WARN" ? "warn" : "ok");
-      var rem = f.remediation || "";
-      if (f.code === "PRE_PLOT_FUNNEL_EXCLUSION" || f.code === "PRE_PLOT_EXCLUSIONS") {
-        rem = "建议在论文图注或方法段写明展示条目筛选标准（如每组 Top-N 或显著性阈值）。";
-      }
-      return (
-        '<div class="art-card" style="cursor:default;">' +
-          '<div class="art-card-top"><span class="mono" style="font-weight:600;font-size:11px;">' + escHtml(f.code || "") + '</span><span class="chip ' + cls + '">' + escHtml(sev) + "</span></div>" +
-          '<div class="art-card-sum">' + escHtml(describeAuditFinding(f)) + "</div>" +
-          (rem ? '<div style="font-size:11px;color:var(--text-muted);">建议：' + escHtml(rem) + "</div>" : "") +
-        "</div>"
-      );
-    }).join("") || '<div class="muted-empty">没有其他核验记录。</div>';
-    var checksObj = aud.checks || (state.deliveryReceipt && state.deliveryReceipt.checks) || null;
-    var checksHtml = "";
-    if (checksObj) {
-      var labels = {
-        bundle_integrity: "源包完整性",
-        data_completeness: "数据完整与丢行",
-        claims: "图注/定量声明",
-        view_fidelity: "视图几何保真",
-        share_scope: "分享范围边界",
-      };
-      checksHtml = '<div style="margin:8px 0 10px;">' + Object.keys(labels).map(function (ck) {
-        var item = checksObj[ck];
-        if (!item) return "";
-        var st = item.status || "NOT_RUN";
-        var cls = st === "FAIL" ? "bad" : (st === "WARN" ? "warn" : (st === "PASS" ? "ok" : ""));
-        return '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--border);font-size:12px;">' +
-          '<span><strong>' + escHtml(labels[ck]) + '</strong> · <span style="color:var(--text-muted);">' + escHtml(item.summary || "") + '</span></span>' +
-          '<span class="chip ' + cls + '">' + escHtml(st) + '</span>' +
-        '</div>';
-      }).join("") + "</div>";
+    var c = getActiveCrystal();
+    if (!c) return;
+    var report = activeTrustReport(c), a = c.auditSummary || {}, facts = report.facts;
+    var checks = report.checks, esc = escHtml;
+    var labels = {bundle_integrity:"源文件", data_completeness:"数据完整性", claims:"图注与数值",
+      view_fidelity:"排版后的图形位置", share_scope:"分享范围"};
+    var statuses = {PASS:"通过", FAIL:"未通过", WARN:"需留意", NOT_RUN:"未检查"};
+    var rows = Object.keys(checks).map(function (key) {
+      var item = checks[key] || {}, status = item.status || "NOT_RUN";
+      var extra = "";
+      if (key === "bundle_integrity" && a.checked_files != null) extra = a.checked_files + " 个文件";
+      if (key === "view_fidelity" && item.details?.passed_views?.length) extra = item.details.passed_views.length + " 个版本";
+      if (key === "claims" && item.details?.total) extra = item.details.total + " 项";
+      return '<div><dt>' + esc(labels[key] || GlossHumanizer.humanizeFindingCode(key)) +
+        (extra ? ' <small>' + esc(extra) + '</small>' : "") + '</dt><dd data-status="' + esc(status) + '">' +
+        (item.required && status === "NOT_RUN" ? "必查项未检查" : esc(statuses[status] || "状态未知")) + '</dd></div>';
+    }).join("");
+    var notes = trustNotes(report);
+    if (a.files_only && !rows && a.manifest_valid != null) {
+      rows = '<div><dt>源文件 <small>' + esc(a.checked_files) + ' 个文件</small></dt><dd>' +
+        (a.manifest_valid ? '通过' : '未通过') + '</dd></div>';
     }
-    var derivedNotice = state.derivedPackage
-      ? '<div style="margin:6px 0;padding:7px 10px;border-radius:8px;background:var(--warn-soft, rgba(217,119,6,0.1));border:1px solid var(--warn, #d97706);font-size:11.5px;">' +
-          '<strong>派生分享包 (' + escHtml(state.shareMode) + ')：</strong>当前离线包仅展示导出时核验结果，部分源表/脚本已按分享策略裁去，不可当作完整 <code>.gloss/</code> 重新审计。' +
-          (crys.editedOffline ? " <em>（当前已做离线编辑，结果待复核）</em>" : "") +
-        "</div>"
-      : (crys.editedOffline ? '<div style="margin:6px 0;font-size:11.5px;color:var(--warn, #d97706);">当前已做离线编辑，待重新核验。</div>' : "");
-    openModal(
-      "绘图几何校验与核验边界说明",
-      '<div class="kv-grid">' +
-        '<span class="kv-k">当前图表</span><span class="kv-v">' + escHtml(getLiveDisplayName(crys)) + "</span>" +
-        '<span class="kv-k">包类型</span><span class="kv-v">' + escHtml(state.shareMode === "review" ? "外部审阅派生包 (Review)" : (state.shareMode === "public" ? "公开展示包 (Public)" : "内部完整归档 (Archive)")) + "</span>" +
-        '<span class="kv-k">源图核验</span><span class="kv-v">' + escHtml(gateCn) + "</span>" +
-        (getActiveReceiptDelta(crys) ? '<span class="kv-k">几何偏移量</span><span class="kv-v">Δ = ' + getActiveReceiptDelta(crys) + " pt</span>" : "") +
-        '<span class="kv-k">源文件指纹</span><span class="kv-v mono">' + escHtml((crys.capture_id || "").slice(0, 30)) + "…</span>" +
-      "</div>" +
-      derivedNotice +
-      checksHtml +
-      '<div style="margin:10px 0;padding:8px 10px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);font-size:11.8px;color:var(--text-sec);line-height:1.5;">' +
-        "<strong>严谨边界声明</strong><br/>文件核验只检查清单中的文件指纹。图形保真、数据完整和数值声明需要分别核验，研究结论仍需独立判断。" +
-      "</div>" +
-      (hasDrops
-        ? '<div style="display:flex;justify-content:flex-end;"><button class="btn sm accent" id="btn-modal-xray" type="button">' + ico("eye", "sm") + (state.showOobXray ? "关闭越界丢点透视" : "在图中透视越界隐藏点") + "</button></div>"
-        : "") +
-      findings
-    );
-    var xBtn = document.getElementById("btn-modal-xray");
-    if (xBtn) xBtn.addEventListener("click", function () {
+    var hasReport = rows || notes || a.gate_status || c.pointNotice;
+    var details = (notes ? '<ul>' + notes + '</ul>' : "") +
+      (rows ? '<dl class="trust-checks">' + rows + '</dl>' : "") +
+      '<p>核验范围仅限列出的项目。研究结论仍需独立判断。</p>';
+    var markers = GlossTrust.markers(c,facts);
+    var names = facts.records.slice(0,4).map(function (r,i) {
+      if (!r.entity) return "";
+      if (!Number.isFinite(r.x_val) || !Number.isFinite(r.y_val)) return GlossReferences.atom(r.entity,"name");
+      return '<button type="button" data-trust-point="' + i + '" aria-expanded="false" aria-controls="trust-position" title="查看原始坐标">' +
+        esc(r.entity) + '</button>';
+    }).join(" ");
+    var action = markers.length && report.tone !== "fail" && state.activeSurface !== "figure-graph"
+      ? '<button class="btn" id="btn-modal-xray" type="button">' + ico(state.showOobXray ? "eyeOff" : "eye","sm") +
+        (state.showOobXray ? "隐藏标记" : markers.length < facts.oob ? "标出可定位的 " + markers.length + " 个点" : "在图边标出") + '</button>' : "";
+    var status = [];
+    if (report.tone === "fail") {
+      var failed = report.blocked.map(function (k) { return labels[k] || "其他检查"; });
+      status.push(a.manifest_valid === false ? "请核对文件来源，再从原始数据重新导出。" :
+        (failed.length ? failed.join("、") + "有问题。" : "") + "请先核对下方明细。");
+    } else if (report.binding?.n_unresolved) status.push("这些点已暂停关联，以免显示错误数据。");
+    else if (a.files_only) status.push("只检查了文件指纹，未检查数据和图形。");
+    else if (c.example) status.push("仅用于体验操作。");
+    else if (facts.excluded && facts.oob) status.push("绘图前已筛去 " + facts.excluded + " 条记录。");
+    else if (facts.excluded && !facts.hint) status.push("报告未注明筛选条件。");
+    else if (report.tone === "warn" && !facts.oob && !c.editedOffline && !report.binding) status.push("请查看下方核验明细。");
+    if (state.derivedPackage) status.push("仅显示导出时的结果。当前文件不含完整源数据。");
+    if (c.editedOffline && !report.pending) status.push("当前有离线修改，编辑后的图尚未复核。");
+    var mode = state.shareMode === "review" ? "外部审阅" : state.shareMode === "public" ? "公开展示" : "内部归档";
+    var delta = getActiveReceiptDelta(c);
+    var source = '<p>' + esc(getLiveDisplayName(c,true)) + '</p><p>' + mode + ' · ' + state.figureOrder.length + ' 张图' +
+      (delta != null ? ' · 几何偏移 ' + esc(delta) + ' pt' : '') + '</p>' +
+      (c.capture_id ? '<div class="trust-id"><span>源文件指纹</span><code>' + esc(c.capture_id) +
+        '</code><button type="button" class="icon-btn" aria-label="复制源文件指纹" title="复制源文件指纹" data-trust-copy>' + ico("copy","sm") + '</button></div>' : "") +
+      (hasReport ? '<details><summary>查看核验原文</summary><pre tabindex="0"></pre></details>' : '');
+    var fig = state.figureOrder.indexOf(c.figure_id) + 1;
+    openModal("图表核验" + (fig ? " · 图 " + fig : ""),
+      '<div class="trust-read" data-tone="' + report.tone + '">' +
+        '<h4>' + esc(report.title) + '</h4>' +
+        ((names || action) && report.tone !== "fail" ? '<div class="trust-points"><div>' + names +
+          (facts.records.length > 4 ? ' 等 ' + facts.records.length + ' 项' : '') + '</div>' + action + '</div>' +
+          '<div id="trust-position" role="status"></div>' : '') +
+        (report.tone === "fail" ? "" : trustCounts(facts)) +
+        status.map(function (s) { return '<p>' + esc(s) + '</p>'; }).join("") +
+        (hasReport ? '<details name="trust-part" data-trust="checks"><summary>核验明细' +
+          (checks.claims?.status === "NOT_RUN" ? '<small>图注未检查</small>' : '') + '</summary>' + details + '</details>' : '') +
+        '<details name="trust-part" data-trust="source"><summary>' + (hasReport ? '文件与原始报告' : '文件信息') + '</summary>' + source + '</details>' +
+      '</div>');
+    var root = document.querySelector("#modal-body .trust-read");
+    root.querySelectorAll("[data-trust-point]").forEach(function (button) {
+      button.onclick = function () {
+        var previous = root.querySelector('[data-trust-point][aria-expanded="true"]');
+        if (previous) previous.setAttribute("aria-expanded","false");
+        var record = facts.records[button.dataset.trustPoint];
+        var show = previous !== button;
+        button.setAttribute("aria-expanded",String(show));
+        root.querySelector("#trust-position").textContent = show ?
+          "原表坐标　横轴 " + record.x_val + "　纵轴 " + record.y_val : "";
+      };
+    });
+    root.querySelector("[data-trust-copy]")?.addEventListener("click", function () { GlossReferences.copyName(this); });
+    var raw = root.querySelector("pre");
+    if (raw) raw.parentElement.addEventListener("toggle",function () {
+      if (this.open && !raw.textContent) raw.textContent = JSON.stringify({audit:a,
+        checks:a.checks === checks ? undefined : checks, local_notice:c.pointNotice || undefined},null,2);
+      if (this.open) this.scrollIntoView({block:"start"});
+    });
+    root.querySelector("#btn-modal-xray")?.addEventListener("click", function () {
+      closeModal();
+      if (c !== getActiveCrystal()) return;
       state.showOobXray = !state.showOobXray;
       updateStageToolButtons();
       updateAllStageHighlights();
-      closeModal();
     });
   }
 

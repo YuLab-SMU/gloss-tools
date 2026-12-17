@@ -193,48 +193,6 @@
   flex-shrink: 0;
 }
 
-/* Epistemic Balance Tree (always preserves refuted branches!) */
-.gk-epi-stats {
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-.gk-epi-node {
-  border-left: 3px solid var(--border);
-  padding: 5px 8px;
-  border-radius: 0 6px 6px 0;
-  background: var(--bg-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.gk-epi-node.supports { border-left-color: var(--green); }
-.gk-epi-node.refutes {
-  border-left-color: var(--rose);
-  background: repeating-linear-gradient(
-    -45deg,
-    var(--bg-subtle),
-    var(--bg-subtle) 6px,
-    rgba(166, 30, 42, 0.04) 6px,
-    rgba(166, 30, 42, 0.04) 12px
-  );
-}
-.gk-epi-node.unmeasured { border-left-color: var(--amber); border-left-style: dashed; }
-.gk-epi-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-.gk-epi-stmt {
-  font-size: 11.4px;
-  line-height: 1.45;
-  color: var(--text-sec);
-}
-.gk-epi-node.refutes .gk-epi-stmt {
-  color: var(--text-muted);
-}
-
 /* Cross-Figure Entity Metro Rail */
 .gk-metro-rail {
   display: flex;
@@ -349,3 +307,8 @@
   gap: 6px;
   flex-shrink: 0;
 }
+
+/* Preserve the spelling and boundaries of names within mixed-language prose. */
+.ref-name, .ref-code { display: inline-block; max-width: 100%; vertical-align: baseline; overflow-wrap: anywhere; }
+.ref-name { font-weight: 600; color: var(--text); }
+.ref-code { font: 500 .92em/1.5 var(--font-mono); background: var(--bg-subtle); border-radius: 3px; padding: 0 .2em; }

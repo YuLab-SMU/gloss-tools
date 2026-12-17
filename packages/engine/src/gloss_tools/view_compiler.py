@@ -910,10 +910,11 @@ def _find_outlier_entities(b: GlossBundle, z_threshold: float = 1.8) -> list[str
         if not loaded_b:
             continue
         _, brows = loaded_b
+        overrides = b.point_row_overrides(lyr)
         by_grp: dict[str, list[tuple[int, float]]] = {}
         for r in brows:
             yv = parse_float(r.get("y"))
-            rr_s = r.get("_raw_row_id", "")
+            rr_s = overrides.get(r.get("_row_id", ""), r.get("_raw_row_id", ""))
             if yv is None or not rr_s.isdigit():
                 continue
             gk = r.get("_group_key") or r.get("PANEL") or "all"
@@ -2125,8 +2126,9 @@ def compile_view(
                     if not loaded_b or not pan:
                         continue
                     _, brows = loaded_b
+                    overrides = b.point_row_overrides(lyr)
                     for br in brows:
-                        if br.get("_raw_row_id", "") == str(rr):
+                        if overrides.get(br.get("_row_id", ""), br.get("_raw_row_id", "")) == str(rr):
                             xv, yv = parse_float(br.get("x")), parse_float(br.get("y"))
                             if xv is not None and yv is not None:
                                 pxpy = panel_rendered_to_px(pan, xv, yv)

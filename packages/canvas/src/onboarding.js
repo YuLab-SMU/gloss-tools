@@ -34,7 +34,7 @@
       if (surfaceType === "figure-graph") {
         return {
           kind: "graph",
-          text: "单击任意卡片查看演进详情，点击「打开大图」进入交互分析；拖动卡片可自由排布",
+          text: "点图查对象，点连线查同名对象。选中成员后，各图会显示对应的数值或匹配情况。",
         };
       }
       if (surfaceType === "manuscript-plate") {
@@ -484,13 +484,13 @@
           });
         }
       } else if (surf === "figure-graph") {
-        var fgNode = document.querySelector(".rg-node") || document.querySelector(".rg-viewport");
+        var fgNode = document.querySelector(".rl-tools") || document.querySelector(".rg-node");
         if (_isVisibleEl(fgNode)) {
           steps.push({
             element: fgNode,
             popover: {
-              title: "① 跨图演化与因果关系图",
-              description: "单击卡片查看版本演进与符号反转告警，点击卡片底部「打开大图」进入交互分析；支持拖拽排布卡片。",
+              title: "① 图表来源与跨图比较",
+              description: "点图查对象，点连线查两图的同名对象。选中成员后，直接在图上查看匹配结果。",
               side: "right",
               align: "center",
             },

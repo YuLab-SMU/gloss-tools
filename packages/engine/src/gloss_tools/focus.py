@@ -680,6 +680,7 @@ def focus_decode(
                 mcols = [c for c in ("_row_id", "_raw_row_id", "_group_key") if c in b.table_columns(tid)]
                 mc = b.load_columns(tid, mcols) if mcols else None
                 if mc:
+                    overrides = b.point_row_overrides(lyr)
                     id_a = mc.get("_row_id")
                     rr_a = mc.get("_raw_row_id")
                     gk_a = mc.get("_group_key")
@@ -687,6 +688,15 @@ def focus_decode(
                     for idx in range(n_m):
                         brid_i = int(id_a[idx]) if (id_a and str(id_a[idx]).isdigit()) else (idx + 1)
                         if brid_i not in matched_brows:
+                            continue
+                        if str(brid_i) in overrides:
+                            raw_id = overrides[str(brid_i)]
+                            if raw_id:
+                                raw_rids.add(int(raw_id))
+                                if resolved_via != "unresolved_point_coordinates":
+                                    resolved_via = "verified_point_coordinates"
+                            else:
+                                resolved_via = "unresolved_point_coordinates"
                             continue
                         rr_s = str(rr_a[idx]) if (rr_a and idx < len(rr_a)) else ""
                         if rr_s.isdigit():
@@ -862,7 +872,7 @@ def focus_decode(
     focus_id = save_focus_id or f"FOC-{datetime.now(timezone.utc).strftime('%H%M%S')}"
     probe: dict[str, Any] = {
         "ok": len(targets) > 0,
-        "gate_status": "PASS" if targets else "WARN",
+        "gate_status": "PASS" if targets and all(t.get("resolved_via") != "unresolved_point_coordinates" for t in targets) else "WARN",
         "format": "gloss-focus-probe",
         "focus_id": focus_id,
         "schema_version": b.schema_version,
@@ -965,16 +975,16 @@ def focus_locate(
                 if not loaded_b:
                     continue
                 _, brows = loaded_b
-                b_hits = {
-                    int(r["_row_id"])
-                    for r in brows
-                    if r.get("_row_id", "").isdigit()
-                    and (
-                        (table_id == btid and int(r["_row_id"]) in rset)
-                        or (r.get("_raw_row_id", "").isdigit() and int(r["_raw_row_id"]) in rset)
-                    )
-                }
+                overrides = b.point_row_overrides(lyr)
+                b_hits = set()
+                for r in brows:
+                    brid = r.get("_row_id", "")
+                    rid = brid if table_id == btid else overrides.get(brid, r.get("_raw_row_id", ""))
+                    if brid.isdigit() and rid.isdigit() and int(rid) in rset:
+                        b_hits.add(int(brid))
                 for eid, em in sg.el_meta_by_id.items():
+                    if sg.lineage_by_leaf.get(str(em.get("leaf_id")), {}).get("layer_id") != lyr_id:
+                        continue
                     if em.get("built_row_id") is not None and int(em["built_row_id"]) in b_hits:
                         x0, y0, x1, y1 = em.get("bbox_x0"), em.get("bbox_y0"), em.get("bbox_x1"), em.get("bbox_y1")
                         if None not in (x0, y0, x1, y1):

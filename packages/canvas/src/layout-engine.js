@@ -1141,21 +1141,43 @@
       var p0 = getPortXY(pr.fromId, pr.outSide, idx, false);
       var p3 = getPortXY(pr.toId, pr.inSide, idx, pr.directed);
       var dx = p3.x - p0.x, dy = p3.y - p0.y;
-      var c1, c2, isSkipArc = false;
+      var c1, c2, bypass, isSkipArc = false;
 
       if (pr.outSide === "right" || pr.outSide === "left") {
         var dir = pr.outSide === "right" ? 1 : -1;
         var midY = (p0.y + p3.y) / 2;
         var blockers = Math.abs(dx) > 160 ? cardBlocksSpan(p0.x, p3.x, midY, pr.fromId, pr.toId) : [];
         if (blockers.length) {
-          // Graceful skip-over arc cleanly above (or below) blocking intermediate cards
+          // One shallow cubic can still pass behind a card even when
+          // both control points are above it. Turn in the two gutters,
+          // with a level section for the label above the intervening cards.
           isSkipArc = true;
-          var minTop = Infinity;
-          blockers.forEach(function (bp) { if (bp.y < minTop) minTop = bp.y; });
-          var arcY = Math.min(p0.y, p3.y, minTop) - 34;
-          var span = Math.max(48, Math.abs(dx) * 0.28);
-          c1 = { x: p0.x + dir * span, y: arcY };
-          c2 = { x: p3.x - dir * span, y: arcY };
+          var minTop = Math.min(p0.y,p3.y), left = Infinity, right = -Infinity;
+          blockers.forEach(function (bp) {
+            minTop = Math.min(minTop,bp.y);
+            left = Math.min(left,bp.x);
+            right = Math.max(right,bp.x + bp.w);
+          });
+          var a = pos[pr.fromId], b = pos[pr.toId];
+          var clearTop = !nodeIds.some(function (id) {
+            var n = pos[id];
+            return [a,b].some(function (end) {
+              return n.y < end.y && n.x <= end.cx && end.cx <= n.x+n.w;
+            });
+          });
+          if (clearTop) {
+            pr.outSide = pr.inSide = "top";
+            p0 = {x:a.cx, y:a.y};
+            p3 = {x:b.cx, y:b.y - (pr.directed ? 3 : 0)};
+            minTop = Math.min(minTop,p0.y,p3.y);
+          }
+          var arcY = minTop - 36;
+          c1 = { x: dir > 0 ? left : right, y: arcY };
+          c2 = { x: dir > 0 ? right : left, y: arcY };
+          var enterX = clearTop ? p0.x : (p0.x + c1.x)/2;
+          var exitX = clearTop ? p3.x : (p3.x + c2.x)/2;
+          bypass = " C " + enterX + " " + p0.y + ", " + enterX + " " + arcY + ", " + c1.x + " " + arcY +
+            " H " + c2.x + " C " + exitX + " " + arcY + ", " + exitX + " " + p3.y + ", " + p3.x + " " + p3.y;
         } else {
           var bend = Math.max(36, Math.min(130, Math.abs(dx) * 0.44));
           c1 = { x: p0.x + dir * bend, y: p0.y };
@@ -1184,9 +1206,9 @@
       }
 
       var d = "M " + p0.x.toFixed(1) + " " + p0.y.toFixed(1) +
-        " C " + c1.x.toFixed(1) + " " + c1.y.toFixed(1) + ", " +
+        (bypass || " C " + c1.x.toFixed(1) + " " + c1.y.toFixed(1) + ", " +
         c2.x.toFixed(1) + " " + c2.y.toFixed(1) + ", " +
-        p3.x.toFixed(1) + " " + p3.y.toFixed(1);
+        p3.x.toFixed(1) + " " + p3.y.toFixed(1));
 
       // Find collision-free pill position along curve (checking both cards and other pills!)
       var pillT = [0.5, 0.42, 0.58, 0.36, 0.64];
@@ -1203,7 +1225,7 @@
         return false;
       }
       for (var ti = 0; ti < pillT.length; ti++) {
-        var cand = _cubicAt(pillT[ti], p0, c1, c2, p3);
+        var cand = bypass ? {x:c1.x + (c2.x - c1.x)*pillT[ti], y:c1.y} : _cubicAt(pillT[ti], p0, c1, c2, p3);
         if (!collides(cand)) { bestPt = cand; foundClean = true; break; }
       }
       if (!foundClean) {

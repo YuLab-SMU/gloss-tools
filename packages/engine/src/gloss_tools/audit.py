@@ -728,6 +728,19 @@ def audit_bundle(
 
     for lyr in ir.get("layers") or []:
         r_acc = lyr.get("row_accounting") or {}
+        overrides = b.point_row_overrides(lyr)
+        if overrides:
+            resolved = sum(bool(v) for v in overrides.values())
+            findings.append({
+                "code": "POINT_ROW_BINDING_MISMATCH",
+                "severity": "WARN",
+                "gate": "GateB_RowAccounting",
+                "layer_id": lyr.get("layer_id"),
+                "n_resolved": resolved,
+                "n_unresolved": len(overrides) - resolved,
+                "remediation": "Re-capture with original row IDs preserved across layer filtering. "
+                               "Only unique exact coordinate matches were recovered.",
+            })
         n_na = int(r_acc.get("n_dropped_na") or 0)
         n_oob = int(r_acc.get("n_dropped_oob") or 0)
         n_clip = int(r_acc.get("n_clipped_viewport") or 0)

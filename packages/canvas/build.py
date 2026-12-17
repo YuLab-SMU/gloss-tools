@@ -44,6 +44,7 @@ CSS_CORE_ORDER = [
     "tokens.css",
     "layout.css",
     "ui-kit.css",
+    "trust.css",
     "motion.css",
     "ux-polish.css",
 ]
@@ -52,6 +53,7 @@ CSS_ORDER = [
     "tokens.css",
     "layout.css",
     "ui-kit.css",
+    "trust.css",
     "capability-packs.css",
     "surfaces.css",
     "workspace.css",
@@ -59,6 +61,11 @@ CSS_ORDER = [
     "motion.css",
     "ux-polish.css",
     "editor-studio.css",
+    "reader.css",
+    "workbench.css",
+    "members.css",
+    "research.css",
+    "relations.css",
 ]
 
 JS_CORE_ORDER = [
@@ -68,8 +75,9 @@ JS_CORE_ORDER = [
     "motion.js",
     "kernel.js",
     "humanizer.js",
+    "references.js",
+    "trust.js",
     "data-grid.js",
-    "ui-kit.js",
     "plugin-host.js",
     "leaders.js",
     "stage.js",
@@ -87,6 +95,8 @@ JS_LITE_ACCEL_ORDER = [
     "kernel.js",
     "dense-scatter.js",
     "humanizer.js",
+    "references.js",
+    "trust.js",
     "data-grid.js",
     "ui-kit.js",
     "plugin-host.js",
@@ -95,6 +105,12 @@ JS_LITE_ACCEL_ORDER = [
     "stage.js",
     "runtime.js",
     "drawer.js",
+    "reader-data.js",
+    "reader-record.js",
+    "reader.js",
+    "inspector.js",
+    "members.js",
+    "research.js",
     "shell.js",
 ]
 
@@ -109,6 +125,8 @@ JS_WEBAPP_CORE_ORDER = [
     "motion.js",
     "kernel.js",
     "humanizer.js",
+    "references.js",
+    "trust.js",
     "data-grid.js",
     "onboarding.js",
     "ui-kit.js",
@@ -123,6 +141,13 @@ JS_WEBAPP_CORE_ORDER = [
     "drawer.js",
     "workspace-shell.js",
     "workbench.js",
+    "relations.js",
+    "reader-data.js",
+    "reader-record.js",
+    "reader.js",
+    "inspector.js",
+    "members.js",
+    "research.js",
     "shell.js",
 ]
 
@@ -136,6 +161,8 @@ JS_ORDER = [
     "kernel.js",
     "dense-scatter.js",
     "humanizer.js",
+    "references.js",
+    "trust.js",
     "data-grid.js",
     "onboarding.js",
     "layout-engine.js",
@@ -151,6 +178,13 @@ JS_ORDER = [
     "drawer.js",
     "workspace-shell.js",
     "workbench.js",
+    "relations.js",
+    "reader-data.js",
+    "reader-record.js",
+    "reader.js",
+    "inspector.js",
+    "members.js",
+    "research.js",
     "shell.js",
 ]
 
@@ -347,7 +381,7 @@ def build_single_file_templates(*, write: bool = True, minify: bool = True) -> d
     )
     lite_accel_html = _assemble_single_file(
         template,
-        css_files=[*CSS_CORE_ORDER, "capability-packs.css"],
+        css_files=[*CSS_CORE_ORDER, "capability-packs.css", "reader.css", "workbench.css", "members.css", "research.css"],
         js_files=JS_LITE_ACCEL_ORDER,
         vendor_js=vendor_core,
         include_driver_css=False,

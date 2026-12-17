@@ -91,11 +91,15 @@ def select_canvas_template_profile(
         return "multi"
 
     # Single figure: decide between ultra-lite and lite-accel (dense scatter / trees / 2D matrix / grouped facets)
+    workspace = envelope.get("workspace") or {}
     needs_accel = bool(
-        caps.get("has_trees")
+        workspace.get("hypotheses")
+        or workspace.get("evidence")
+        or caps.get("has_trees")
         or caps.get("has_matrix_2d")
         or caps.get("has_rasters_meta")
         or caps.get("has_discrete_groups")
+        or caps.get("has_member_sets")
     )
     if not needs_accel:
         el_entry = (envelope.get("bundle_files") or {}).get("scene/elements.json")
@@ -478,6 +482,7 @@ def _build_single_figure_entry(
         "has_built_col_id": caps["has_built_col_id"],
         "matrix_tables": caps["matrix_tables"],
         "has_discrete_groups": caps.get("has_discrete_groups", False),
+        "has_member_sets": caps["has_member_sets"],
         "discrete_group_count": caps.get("discrete_group_count", 0),
         "discrete_group_scale_id": caps.get("discrete_group_scale_id"),
         "discrete_group_levels": caps.get("discrete_group_levels") or [],
@@ -698,6 +703,8 @@ def _sanitize_living_grammar_single_figure(living_grammar: dict[str, Any], prima
     lg = json.loads(json.dumps(living_grammar))
     sp = lg.get("spec")
     if isinstance(sp, dict):
+        # Guides contain verbatim workspace text and can refer to sibling records.
+        sp.pop("record_guides", None)
         sp_surf = dict(sp.get("surface") or {})
         if sp_surf.get("type") == "figure-graph":
             sp_surf["type"] = "workbench"
@@ -1191,6 +1198,8 @@ def build_crystal_envelope(
     )
     if not include_project_crystals:
         living_grammar = _sanitize_living_grammar_single_figure(living_grammar, primary_fig_id)
+    elif is_derived:
+        (living_grammar.get("spec") or {}).pop("record_guides", None)
 
     fmt_name = (
         "gloss-derived-review"
@@ -1472,7 +1481,13 @@ def export_living_unit(
         raise ValueError("Canvas HTML template is missing #gloss-crystal-payload placeholder.")
 
     raw_bytes = raw_json.encode("utf-8")
-    use_gz = (len(raw_bytes) >= AUTO_COMPRESS_THRESHOLD_BYTES) if compress == "auto" else bool(compress)
+    # Review packages can contain several small tables and a research ledger
+    # that together exceed the per-file lazy threshold. Compress their envelope
+    # as a whole without dropping fields or changing the explicit CLI overrides.
+    threshold = AUTO_COMPRESS_THRESHOLD_BYTES
+    if eff_mode == "review" and template_profile in ("lite", "lite-accel"):
+        threshold = LAZY_CHUNK_BYTE_THRESHOLD
+    use_gz = (len(raw_bytes) >= threshold) if compress == "auto" else bool(compress)
 
     if use_gz:
         gz_b64 = base64.b64encode(gzip.compress(raw_bytes, compresslevel=6)).decode("ascii")

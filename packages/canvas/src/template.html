@@ -62,7 +62,7 @@
       </button>
       <div class="popover-menu align-right" id="menu-surface-picker" role="menu"></div>
     </div>
-    <button class="trust-pill" id="btn-trust-modal" type="button" title="查看绘图几何校验与数据完整性说明（仅核验成图渲染层，不含上游统计方法审核）">
+    <button class="trust-pill" id="btn-trust-modal" type="button" aria-haspopup="dialog" title="查看图表核验">
       <span class="trust-ico" data-ico="shield"></span>
       <span id="trust-label">尚未核验</span>
     </button>
@@ -106,6 +106,7 @@
   <section class="main-column" id="main-column">
     <div class="stage-area" id="stage-area">
       <div class="stage-pill" id="stage-pill" role="toolbar" aria-label="图表工具">
+        <button class="sp-btn" id="btn-return-graph" type="button" hidden title="返回关系图"><span data-ico="arrow"></span>返回关系图</button>
         <button class="sp-btn" id="btn-rail" type="button" title="图表导航 ([)" data-ico="sidebarLeft" aria-controls="object-strip-wrap"></button>
         <div class="stage-tools" id="stage-tools">
           <button class="sp-btn labeled" id="btn-tool-select" type="button" title="选择 (V)"><span data-ico="pointer"></span><span>选择</span></button>
@@ -151,6 +152,7 @@
         <button class="sp-btn" id="btn-stage-table" type="button" title="展开或收起数据表 (D)" aria-controls="drawer-slot"><span data-ico="table"></span>数据表</button>
         <button class="sp-btn" id="btn-stage-inspect" type="button" title="查看选区和图表信息"></button>
         <div id="stage-hint"></div>
+        <button type="button" id="btn-clear-xray" class="sp-btn" hidden>隐藏标记</button>
         <div class="stage-zoom">
           <button class="sp-btn" id="btn-zoom-out" type="button" title="缩小 (−)">−</button>
           <span class="sp-val" id="lbl-zoom-pct">100%</span>

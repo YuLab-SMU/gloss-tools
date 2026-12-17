@@ -73,6 +73,8 @@ def run_qa() -> int:
         page.wait_for_selector(".fgraph-board", timeout=5000)
         assert page.locator(".fgraph-node").count() == 8, "Expected 8 HCC nodes in figure-graph"
         assert page.locator(".fgraph-edge-pill").count() >= 6, "Expected >=6 cross-figure relation edges in HCC graph"
+        if not page.locator('[data-fg-flips-card="1"]').count():
+            page.click('[data-rel="alerts"], #btn-rg-alerts-flip')
         assert page.locator('[data-fg-flips-card="1"]').count() == 1, "HCC graph must surface Sign-Flip alerts card"
 
         # Test #11 Drag Lift + Ghost Placeholder + Live Edge Re-routing on first figure-graph node
@@ -116,6 +118,8 @@ def run_qa() -> int:
         page.locator('[data-surface="figure-graph"]').click()
         page.wait_for_selector(".fgraph-board", timeout=5000)
         assert page.locator(".fgraph-node").count() == 5, "Expected 5 H5N1 nodes in figure-graph"
+        if not page.locator('[data-fg-stale-card="1"]').count():
+            page.click('[data-rel="alerts"], #btn-rg-alerts-stale')
         assert page.locator('[data-fg-stale-card="1"]').count() == 1, "H5N1 graph must surface dual-hash Stale Hypotheses warning!"
         page.screenshot(path=str(SHOT_DIR / "09_h5n1_figure_graph_stale.png"), full_page=False)
 

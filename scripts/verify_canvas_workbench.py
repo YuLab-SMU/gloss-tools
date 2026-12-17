@@ -3,6 +3,7 @@
 Run from the repository root after `python3 packages/canvas/build.py`. Uses only
 the built-in synthetic project and temporary downloads. No local engine needed.
 """
+import json
 import re
 from contextlib import contextmanager
 from functools import partial
@@ -48,6 +49,33 @@ def exercise_workbench(page: Page):
     expect(page.locator("#btn-trust-modal")).to_be_hidden()
     page.click("#btn-sample")
     expect(page.locator("#btn-trust-modal")).to_contain_text("模拟数据")
+    guide = page.locator("#reading-guide")
+    expect(guide).to_be_visible()
+    expect(page.locator("#stage-pill")).to_be_hidden()
+    expect(page.locator("#object-strip-wrap")).to_be_hidden()
+    expect(guide).to_contain_text("横轴表示 X")
+    guide.get_by_role("button", name="S088").click()
+    expect(guide.locator("h2")).to_have_text("S088")
+    expect(guide.locator("dl").first.locator("dt")).to_have_text(["X", "Y"])
+    expect(page.locator("#canvas-action-pill")).to_be_hidden()
+    page.click('[data-read="ask"]')
+    expect(guide).to_contain_text("离线")
+    page.fill("#read-question", "这个样本属于哪一组？")
+    page.press("#read-question", "Escape")
+    page.click('[data-read="ask"]')
+    expect(page.locator("#read-question")).to_have_value("这个样本属于哪一组？")
+    page.click('[data-read="back"]')
+    page.keyboard.press("Escape")
+    page.fill("#read-search", "s180")
+    page.press("#read-search", "Enter")
+    expect(guide.locator("h2")).to_have_text("S180")
+    page.click('[data-step="1"]')
+    expect(guide).to_contain_text("纵轴表示 Z")
+    assert not page.evaluate("glossContainer.getState().selectedEntities")
+    page.click('[data-step="-1"]')
+    expect(guide).to_contain_text("上次查看")
+    page.click("#btn-reader-mode")
+    expect(guide).to_be_hidden()
     expect(page.locator("#object-strip .obj-pick")).to_have_count(2)
     page.click('[data-pin-fig="sample_xz"]')
     expect(page.locator(".crystal-board")).to_have_count(2)
@@ -56,7 +84,39 @@ def exercise_workbench(page: Page):
     expect(page.locator("#lbl-figure-name")).to_contain_text("X 与 Z")
     assert "S180" in page.evaluate("glossContainer.getState().selectedEntities")
     page.click('[data-cap-act="0"]')
-    expect(page.locator("#dock-scroll")).to_contain_text("S180")
+    dock = page.locator("#dock-scroll")
+    expect(dock.locator("h2")).to_have_text("S180")
+    expect(dock.locator(".wb-values dt")).to_have_text(["X", "Z"])
+    expect(dock.locator(".wb-fields dl")).to_be_hidden()
+    expect(dock.locator("[data-inspect-subbar], .gk-card")).to_have_count(0)
+    dock.locator(".wb-fields summary").click()
+    expect(dock.locator(".wb-fields dl")).to_contain_text("sample")
+    dock.locator('[data-bench="table"]').click()
+    expect(page.locator("#btn-table-selected")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#drawer-body .gdg-count")).to_have_text("1 条")
+    page.click("#btn-table-selected")
+    expect(page.locator("#drawer-body .gdg-count")).to_have_text("180 条")
+    page.click("#btn-drawer-close")
+    page.click('[data-dock-tab="analysis"]')
+    dock.locator('[data-bench="table"]').click()
+    expect(dock.locator("#tbl-results-host")).to_be_visible()
+    dock.locator(".wb-return").click()
+    expect(dock.locator(".wb-analysis")).to_be_visible()
+    page.click('[data-dock-tab="comments"]')
+    expect(dock.locator('[data-bench="comment"]')).to_be_visible()
+    expect(dock.locator("[data-cf]")).to_have_count(0)
+    page.click('[data-dock-tab="diff"]')
+    expect(dock.locator(".wb-match")).to_have_attribute("aria-pressed", "true")
+    dock.locator('[data-bench="revision"]').click()
+    expect(dock.locator("#sel-diff-old")).to_be_visible()
+    dock.locator(".wb-return").click()
+    page.click('[data-dock-tab="inspect"]')
+    expect(dock.locator("h2")).to_have_text("S180")
+    page.click("#btn-reader-mode")
+    expect(page.locator(".crystal-board")).to_have_count(1)
+    page.click("#btn-reader-mode")
+    expect(page.locator(".crystal-board")).to_have_count(2)
+    expect(dock.locator("h2")).to_have_text("S180")
     page.click("#btn-dock-close")
     page.click("#rail-foot button")
     page.keyboard.press("d")
@@ -68,6 +128,10 @@ def exercise_workbench(page: Page):
     page.keyboard.press("Escape")
     expect(page.locator("#drawer-slot")).to_be_visible()
     page.click("#btn-drawer-close")
+    page.click("#btn-stage-inspect")
+    expect(dock.locator("h2")).to_have_text("S125")
+    expect(dock.locator(".wb-values dt")).to_have_text(["X", "Z"])
+    page.click("#btn-dock-close")
     page.click("#btn-zoom-in")
     page.click("#btn-tool-pan")
     box = mark.bounding_box()
@@ -196,7 +260,8 @@ def exercise_leaders(page: Page):
 
 
 def exercise_workspace(page: Page):
-    page.click('button[data-surface="workspace"]')
+    page.click("#btn-surface-picker")
+    page.click('button[data-pick-surf="workspace"]')
     expect(page.locator(".ws-group")).to_have_count(2)
     algebra = "glossContainer.getLayoutAlgebra()"
     before = page.evaluate(algebra)
@@ -259,6 +324,8 @@ def exercise_exports(page: Page, folder: Path):
             page.click("#btn-st-verify")
             expect(page.locator(".st-receipt-box")).to_contain_text("几何核验通过")
             page.click("#btn-ui-mode")
+            expect(page.locator("#reading-guide")).to_be_visible()
+            page.click("#btn-reader-mode")
             assert len(state["tables"]["raw"]) == 180
             page.click('[data-obj-fig="sample_xz"]')
             assert len(page.evaluate("glossContainer.getState().comments")) == 1
@@ -273,7 +340,310 @@ def exercise_exports(page: Page, folder: Path):
                 expect(page.locator("#exp-single-html")).to_have_count(0)
     page.goto((CANVAS / "index.html").as_uri())
     page.set_input_files("#inp-review-import", archive)
+    page.click("#btn-reader-mode")
     expect(page.locator("#object-strip .obj-pick")).to_have_count(2)
+
+
+def exercise_trust_report(page: Page, folder: Path):
+    page.goto((CANVAS / "index.html").as_uri())
+    page.click("#btn-sample")
+    env = page.evaluate('glossContainer.buildShareEnvelope("archive")')
+    env["example"] = False
+    asset_map = env["bundle_files"]["asset-map.json"]
+    chart = json.loads(asset_map["text"])
+    chart["ir"]["panels"][0].update(x_domain=[0, 100], y_domain=[0, 100])
+    chart["ir"]["layers"][0]["row_accounting"] = {
+        "n_raw": 181, "n_built": 180, "n_dropped_na": 0, "n_dropped_oob": 1,
+    }
+    asset_map["text"] = json.dumps(chart)
+    env["audit_summary"] = {
+        "gate_status": "WARN",
+        "checks": {"data_completeness": {"status": "WARN"}, "claims": {"status": "NOT_RUN"}},
+        "findings": [{"code": "SILENT_NA_DROP", "severity": "WARN", "detail": {"geom": "GeomRect"}}],
+    }
+    env["drop_xray"] = {
+        "n_upstream": 185, "n_plot_input": 181, "n_upstream_excluded": 4,
+        "n_unique_layer_drops": 2, "dropped_records": [
+            {"reason": "na", "geoms": ["GeomRect"]},
+            {"reason": "oob", "entity": "S181", "geoms": ["GeomPoint"], "x_val": 0, "y_val": 120},
+        ],
+    }
+    doc = folder / "audit.html"
+    template = (CANVAS / "index.html").read_text()
+    doc.write_text(re.sub(r'(<script id="gloss-crystal-payload"[^>]*>)</script>',
+                          lambda m: m[1] + json.dumps(env).replace("<", r"\u003c") + "</script>", template, count=1))
+    page.goto(doc.as_uri())
+    button = page.locator("#btn-trust-modal")
+    expect(button).to_contain_text("1 个点越界")
+    button.click()
+    modal = page.get_by_role("dialog")
+    expect(modal.locator(".trust-counts dd")).to_have_text(["185", "181", "180"])
+    assert "SILENT_NA_DROP" not in modal.inner_text()
+    modal.get_by_role("button", name="S181").click()
+    expect(modal.locator("#trust-position")).to_contain_text("横轴 0")
+    modal.locator('[data-trust="checks"] > summary').click()
+    expect(modal).to_contain_text("矩形图层")
+    expect(modal.locator(".trust-checks dd")).to_have_text(["需留意", "未检查"])
+    modal.locator('[data-trust="source"] > summary').click()
+    expect(modal.locator(".trust-checks")).to_be_hidden()
+    modal.get_by_text("查看核验原文").click()
+    expect(modal.locator("pre")).to_contain_text("SILENT_NA_DROP")
+    page.keyboard.press("Escape")
+    expect(button).to_be_focused()
+    button.click()
+    page.click("#btn-modal-xray")
+    expect(page.locator("#gloss-ui-overlay .oob-marker")).to_have_text("S181")
+    page.click("#btn-clear-xray")
+    expect(page.locator(".oob-marker")).to_have_count(0)
+
+
+def exercise_members(page: Page, folder: Path):
+    """Two distinct marks with an identical label and identical member list."""
+    page.goto((CANVAS / "index.html").as_uri())
+    page.click("#btn-sample")
+    env = page.evaluate('glossContainer.buildShareEnvelope("archive")')
+    files = env["bundle_files"]
+    asset = json.loads(files["asset-map.json"]["text"])
+    asset["entities"].extend([
+        {"name": "geneID", "entity_role": "feature",
+         "bindings": [{"table_id": "raw", "column": "geneID", "delimiter": "/"}]},
+        {"name": "Description", "bindings": [{"table_id": "raw", "column": "Description"}]},
+    ])
+    files["asset-map.json"]["text"] = json.dumps(asset)
+    rows = files["tables/raw.csv"]["text"].splitlines()
+    rows[0] += ",Description,geneID"
+    for i in range(1, len(rows)):
+        if i == 162:
+            rows[i] += ",Large," + "/".join(f"M{j:03d}" for j in range(28))
+        else:
+            rows[i] += ",Set,S088/S180/Outside" if i in (88, 180) else ",,"
+    files["tables/raw.csv"]["text"] = "\n".join(rows)
+    env["project_crystals"]["sample_xz"]["drop_xray"] = {
+        "dropped_records": [{"reason": "oob", "entity": "Outside", "x_col": "X", "x_val": 201}]
+    }
+    doc = folder / "members.html"
+    template = (CANVAS / "index.html").read_text()
+    doc.write_text(re.sub(r'(<script id="gloss-crystal-payload"[^>]*>)</script>',
+                          lambda m: m[1] + json.dumps(env).replace("<", r"\u003c") + "</script>", template, count=1))
+    page.goto(doc.as_uri() + "?surface=workbench")
+    dock = page.locator("#reading-guide")
+    src = page.locator('[data-board-fig="sample_xy"]')
+    point = src.locator('[data-gloss-el="S180"]')
+    point.hover()
+    expect(page.locator("#hover-hud")).to_contain_text("3 个基因")
+    expect(src.locator("[data-hl-stroked]")).to_have_count(1)
+    point.click()
+    page.get_by_role("button", name="查看 3 个基因").click()
+    expect(dock.locator(".member-grid button")).to_have_text(["S088", "S180", "Outside"])
+    expect(dock.locator(".member-result")).to_contain_text("2 / 3")
+    dock.locator('[data-cross="pin"]').click()
+    target = page.locator('[data-board-fig="sample_xz"]')
+    expect(target.locator("[data-hl-stroked]")).to_have_count(2)
+    dock.locator('[data-member="Outside"]').click()
+    expect(dock).to_contain_text("越界未画出")
+    expect(target.locator("[data-hl-stroked]")).to_have_count(0)
+    dock.locator('[data-member="S088"]').click()
+    expect(target.locator("[data-hl-stroked]")).to_have_attribute("data-gloss-el", "S088")
+    assert page.evaluate("glossContainer.getState().selectedMark.elementId") == "S180"
+    dock.locator('[data-cross="go"]').click()
+    expect(dock.locator("h2")).to_have_text("S088")
+    dock.locator(".read-back").click()
+    expect(dock.locator('[data-member="S088"]')).to_have_attribute("aria-pressed", "true")
+    expect(src.locator("[data-hl-stroked]")).to_have_attribute("data-gloss-el", "S180")
+    expect(target.locator("[data-hl-stroked]")).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(dock.locator("[data-set]")).to_be_visible()
+    expect(target.locator("[data-hl-stroked]")).to_have_count(0)
+    page.click("#btn-reader-mode")
+    dock.locator("[data-set]").click()
+    expect(dock.locator("[data-member='S180']")).to_be_visible()
+    dock.locator(".read-back").click()
+    dock.locator(".read-back").click()
+    page.fill("#read-search", "S088")
+    page.press("#read-search", "Enter")
+    expect(dock.locator("[data-mark]")).to_have_count(2)
+    dock.locator(".read-back").click()
+    page.fill("#read-search", "Large")
+    page.press("#read-search", "Enter")
+    dock.locator("[data-set]").click()
+    expect(dock.locator(".member-grid button")).to_have_count(12)
+    page.click('[data-members-page="1"]')
+    expect(dock.locator(".member-grid button").first).to_have_text("M012")
+    page.fill("#member-search", "m027")
+    page.press("#member-search", "Enter")
+    expect(dock.locator('[data-member="M027"]')).to_have_attribute("aria-pressed", "true")
+    expect(dock.locator(".member-result")).to_contain_text("未匹配")
+
+    # A graph can be explored from a portable project without a precomputed
+    # topology. Keep the exact source row even with repeated set labels.
+    dock.locator('[data-read="graph"]').click()
+    graph = page.locator(".rl-root")
+    expect(graph.locator(".rl-member[aria-pressed=true]")).to_have_text("M027")
+    expect(graph.locator(".rg-node")).to_have_count(2)
+    expect(graph.locator('[data-rel="objects"], [data-rel="figures"]')).to_have_count(0)
+    board = graph.locator(".rg-board").element_handle()
+    graph.locator('[data-rel="search"]').click()
+    graph.locator(".rl-page input").fill("S088")
+    graph.locator(".rl-page input").press("Enter")
+    expect(graph.locator(".rl-single")).to_have_text("S088")
+    expect(graph.locator(".rl-origin")).to_contain_text("2 个集合")
+    graph.locator('[data-rel="reverse"]').click()
+    graph.locator("[data-rel-set]").last.click()
+    expect(graph.locator(".rl-origin")).to_contain_text("180")
+    graph.locator('[data-rel-member="Outside"]').click()
+    expect(graph.locator('[data-rl-fig="1"]')).to_contain_text("越界未画出")
+    graph.locator('[data-rl-fig="1"]').click()
+    expect(graph.locator(".rl-page")).to_contain_text("越界未画出")
+    graph.locator('[data-rel-member="S088"]').click()
+    expect(graph.locator(".rl-detail-title")).to_have_text("S088")
+    expect(graph.locator('.rg-node [data-rl-match]')).to_have_count(2)
+    assert board.evaluate("el => el.isConnected")
+    graph.locator('[data-rel="open"]').click()
+    expect(dock.locator("h2")).to_have_text("S088")
+    dock.locator('[data-read="graph"]').click()
+    graph.locator(".rl-back").click()
+    expect(graph.locator(".rl-member[aria-pressed=true]")).to_have_text("S088")
+    graph.locator('[data-rel="origin"]').click()
+    expect(src.locator("[data-hl-stroked]")).to_have_attribute("data-gloss-el", "S180")
+
+    # Edge samples are not the full intersection. Follow a missing sample
+    # from its bound row and keep the filter on return from comparison.
+    env["semantic_graph"] = {"figure_relations": [
+        {"source": "sample_xy", "target": "sample_xz", "rel": "expands_to",
+         "meta": {"n_expanded": 2, "sample_entities": ["S180"]}},
+    ]}
+    linked = folder / "linked.html"
+    linked.write_text(re.sub(r'(<script id="gloss-crystal-payload"[^>]*>)</script>',
+                             lambda m: m[1] + json.dumps(env).replace("<", r"\u003c") + "</script>", template, count=1))
+    page.goto(linked.as_uri() + "?surface=figure-graph&fig=sample_xy&members=S180")
+    graph.locator(".rg-edge-pill").click()
+    graph.locator(".rl-page input").fill("S088")
+    graph.locator('[data-rel-name="S088"]').click()
+    expect(graph.locator(".rl-member[aria-pressed=true]")).to_have_text("S088")
+    expect(graph.locator(".rl-origin")).to_contain_text("180")
+    graph.locator("#btn-fg-pair").click()
+    expect(page.locator(".crystal-board")).to_have_count(2)
+    page.click("#btn-return-graph")
+    expect(graph.locator(".rl-page input")).to_have_value("S088")
+    expect(graph.locator(".rg-edge-pill")).to_have_attribute("aria-pressed", "true")
+    page.keyboard.press("Escape")
+    expect(graph.locator(".rl-drawer")).to_be_hidden()
+    expect(graph.locator(".rl-member[aria-pressed=true]")).to_have_text("S088")
+
+
+def exercise_related_records(page: Page, folder: Path):
+    page.goto((CANVAS / "index.html").as_uri())
+    page.click("#btn-sample")
+    env = page.evaluate('glossContainer.buildShareEnvelope("archive")')
+    statement = "比较 S088 和 S180 在 Y 轴上的位置。"
+    env["living_grammar"] = {"spec": {
+        "grammar": "gloss-living/v1", "surface": {"type": "workbench"},
+        "record_guides": {"h": {"source": statement, "title": "哪一个点更高？",
+                                  "objects": [["样本", ["S088", "S180"]], ["变量", ["Y"]]]}},
+    }}
+    env["workspace"].update({
+        "evidence": [
+            {"evidence_id": f"ref-{i}", "title": f"样本来源 {i}", "anchors": {"entity_ids": ["S088"]},
+             "created_at": "2025-10-01", "domain": "local_field"} for i in (1, 2)
+        ],
+        "accretions": {"entity_dossiers": {"S088": [{"added_by": "agent", "title": "初步分析"}]}},
+        "hypotheses": [{"hypothesis_id": "h", "statement": statement, "supporting_evidence_ids": ["ref-1"],
+                        "reverification_status": "refutes", "reverification_checks": [{
+                            "disclosure": "核验详情", "target_scope": "sample_xy.gloss:raw", "compared_feature": "Y",
+                            "query_summary": "Compare values for S088 and S180",
+                            "verdict": "refutes", "focus_median": 0, "rest_median": -1}]}],
+        "decisions": [{"disposition": "ruled_out", "target_id": "h",
+                       "rationale": "查看 S088/S120/S180 在 sample_xy.gloss:raw 中的值。"}],
+    })
+    env["project_crystals"]["sample_xz"]["workspace"] = {
+        "evidence": [{"evidence_id": "ref-1", "title": "另一张图中的同号记录",
+                      "anchors": {"entity_ids": ["S180"]}}],
+    }
+    doc = folder / "records.html"
+    template = (CANVAS / "index.html").read_text()
+    doc.write_text(re.sub(r'(<script id="gloss-crystal-payload"[^>]*>)</script>',
+                          lambda m: m[1] + json.dumps(env).replace("<", r"\u003c") + "</script>", template, count=1))
+    page.goto(doc.as_uri())
+    guide = page.locator("#reading-guide")
+    page.fill("#read-search", "S088")
+    page.press("#read-search", "Enter")
+    guide.get_by_role("button", name="相关记录 · 5").click()
+    expect(guide.locator(".read-group")).to_have_count(3)
+    expect(guide).not_to_contain_text("样本来源")
+    guide.get_by_role("button", name=re.compile("研究依据")).click()
+    expect(guide.locator(".read-entry")).to_have_count(1)
+    expect(guide).to_contain_text("样本来源 1")
+    assert "2025-10-01" not in guide.inner_text()
+    guide.get_by_text("来源与记录信息").click()
+    assert "2025-10-01" in guide.inner_text()
+    guide.get_by_role("button", name="下一条").click()
+    expect(guide).to_contain_text("样本来源 2")
+    assert "2025-10-01" not in guide.inner_text()
+    page.keyboard.press("Escape")
+    guide.get_by_role("button", name=re.compile("假说与决定")).click()
+    expect(guide).to_contain_text("数据反驳")
+    expect(guide.locator("h3")).to_have_text("哪一个点更高？")
+    assert "核验详情" not in guide.inner_text() and "sample_xy.gloss" not in guide.inner_text()
+    guide.get_by_role("button", name="S180").click()
+    expect(guide.locator(".read-preview")).to_contain_text("S180")
+    assert page.evaluate("glossContainer.getState().selectedEntities") == ["S088"]
+    page.keyboard.press("Escape")
+    expect(guide.locator(".read-preview")).to_have_count(0)
+    guide.locator('[data-record="checks"] summary').click()
+    expect(guide.locator(".read-medians dd")).to_have_text(["中位数", "0", "-1"])
+    guide.get_by_text("原文与来源").click()
+    expect(guide.locator(".read-verbatim")).to_have_text(statement)
+    assert "sample_xy.gloss" in guide.inner_text() and "核验详情" not in guide.inner_text()
+    assert "Compare values" not in guide.inner_text()
+    guide.get_by_text("核验原文").click()
+    expect(guide.locator('[data-record="query"] code')).to_have_text("Compare values for S088 and S180")
+    guide.get_by_role("button", name="下一条").click()
+    expect(guide).to_contain_text("已排除")
+    guide.get_by_role("button", name="S088 等 3 项").click()
+    expect(guide.locator(".read-list")).to_contain_text("S120")
+    guide.get_by_role("button", name="图 1 的数据表").click()
+    expect(guide.locator(".read-preview code")).to_have_text(["sample_xy.gloss", "raw"])
+    guide.locator("[data-close-preview]").click()
+    # Retain the specific record, draft and selection while changing modes.
+    page.click("#btn-reader-mode")
+    expect(page.locator("#dock-scroll .read-entry")).to_have_count(1)
+    expect(guide).to_contain_text("已排除")
+    page.keyboard.press("Escape")
+    expect(guide.locator(".read-group")).to_have_count(3)
+    page.keyboard.press("Escape")
+    expect(guide.locator("h2")).to_have_text("S088")
+    guide.locator('[data-read="ask"]').click()
+    page.fill("#read-question", "这行数据如何核实？")
+    page.click('[data-dock-tab="analysis"]')
+    page.click('[data-dock-tab="inspect"]')
+    expect(page.locator("#read-question")).to_have_value("这行数据如何核实？")
+    page.press("#read-question", "Escape")
+    page.click("#btn-reader-mode")
+    expect(page.locator("#dock-pane")).to_be_hidden()
+    expect(guide.locator("h2")).to_have_text("S088")
+    assert page.evaluate("glossContainer.getState().selectedEntities") == ["S088"]
+
+    page.click("#btn-reader-mode")
+    page.click('[data-dock-tab="analysis"]')
+    page.click(".wb-research > summary")
+    card = page.locator(".wb-research .research")
+    expect(card.locator(".rs-tabs")).to_contain_text("证据 2")
+    expect(card.locator(".rs-list")).to_contain_text("哪一个点更高？")
+    assert "ref-1" not in card.inner_text() and "核验详情" not in card.inner_text()
+    card.locator(".refutes").click()
+    card.locator('[data-record="checks"] > summary').click()
+    expect(card.locator(".read-medians dd")).to_have_text(["中位数", "0", "-1"])
+    card.locator(".rs-links > summary").click()
+    expect(card.locator(".rs-links .rs-row")).to_have_count(1)
+    card.locator(".rs-links .rs-row").click()
+    expect(card.locator(".read-entry")).to_contain_text("样本来源 1")
+    card.locator("[data-rs-back]").click()
+    expect(card.locator(".rs-decisions")).to_contain_text("研究决定")
+    card.locator("[data-rs-back]").click()
+    card.locator("[data-rs-scope]").click()
+    card.locator("[data-rs-tab=evidence]").click()
+    expect(card.locator(".rs-row")).to_have_count(3)
+    expect(card.locator(".rs-list")).to_contain_text("另一张图中的同号记录")
 
 
 def exercise_phone(page: Page, url: str):
@@ -281,8 +651,16 @@ def exercise_phone(page: Page, url: str):
     page.tap("#btn-sample")
     mark = page.locator('[data-gloss-el="S180"]')
     mark.tap()
+    expect(page.locator("#reading-guide h2")).to_have_text("S180")
+    expect(page.locator("#dock-pane")).to_be_hidden()
+    assert page.evaluate("""() => document.querySelector('.crystal-board').getBoundingClientRect().bottom
+        <= document.querySelector('#reading-guide').getBoundingClientRect().top""")
+    page.tap('[data-read="back"]')
+    page.tap("#btn-reader-mode")
+    mark.tap()
     page.tap('[data-cap-act="0"]')
     expect(page.locator("#dock-scroll")).to_contain_text("S180")
+    expect(page.locator("#dock-scroll .wb-values dt")).to_have_text(["X", "Y"])
     page.wait_for_function("""() => document.querySelector('.crystal-board').getBoundingClientRect().bottom
         <= document.querySelector('#dock-pane').getBoundingClientRect().top""")
     page.tap("#btn-stage-table")
@@ -339,6 +717,9 @@ def main():
             exercise_leaders(page)
             exercise_workspace(page)
             exercise_exports(page, Path(tmp))
+            exercise_trust_report(page, Path(tmp))
+            exercise_related_records(page, Path(tmp))
+            exercise_members(page, Path(tmp))
             page = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True,
                                     has_touch=True, reduced_motion="reduce")
             page.set_default_timeout(5000)

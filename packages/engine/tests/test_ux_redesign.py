@@ -156,5 +156,8 @@ def test_canvas_jargon_purged_and_keystroke_focus_preserved() -> None:
     for banned in ["认识论账本", "受契约签核视图", "对象空间持久化产物", "撤销直接操纵"]:
         assert banned not in canvas_html, f"Banned jargon still in canvas: {banned}"
     # 2. Honest humble scope disclaimer and plain scientific terms present
-    for required in ["图形保真与核验记录", "排版与配色版本", "验证与讨论记录", "导出批注回执", "严谨边界声明", "updateTableResultsDom"]:
+    for required in [
+        "图表核验", "核验明细", "文件与原始报告", "研究结论仍需独立判断",
+        "排版与配色版本", "验证与讨论记录", "导出批注回执", "updateTableResultsDom",
+    ]:
         assert required in canvas_html, f"Missing expected UX upgrade token: {required}"

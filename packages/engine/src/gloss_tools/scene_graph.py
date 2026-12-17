@@ -540,10 +540,11 @@ class SemanticSceneGraph:
                 if not loaded_b:
                     continue
                 _, brows = loaded_b
+                overrides = self.bundle.point_row_overrides(lyr)
                 brow_to_ent: dict[int, tuple[str, dict[str, str]]] = {}
                 for br in brows:
-                    rr_s = br.get("_raw_row_id", "")
                     brid_s = br.get("_row_id", "")
+                    rr_s = overrides.get(brid_s, br.get("_raw_row_id", ""))
                     if rr_s.isdigit() and int(rr_s) in hit_map and brid_s.isdigit():
                         brow_to_ent[int(brid_s)] = (hit_map[int(rr_s)], br)
                     elif rtid == btid and brid_s.isdigit() and int(brid_s) in hit_map:

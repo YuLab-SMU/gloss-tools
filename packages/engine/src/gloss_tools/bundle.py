@@ -43,6 +43,11 @@ MICRO_ENTITY_ROLES = {
     "observation_id",
 }
 MICRO_CARDINALITY_THRESHOLD = 2500
+MEMBER_COLUMN_RE = re.compile(
+    r"(?:gene_?id|gene_ids|core_enrichment|genes|gene_list|members|member_ids|leading_edge|pathway_genes|items)",
+    re.IGNORECASE,
+)
+LEGACY_MEMBER_SEPARATOR = re.compile(r"[/,;]+")
 
 
 def write_sparse_feature_sidecar(
@@ -208,6 +213,7 @@ class GlossBundle:
         self._sparse_meta_cache: dict[str, dict[str, Any]] = {}
         self._sparse_vec_cache: dict[tuple[str, str], tuple[list[int], list[float]]] = {}
         self._polygon_cache: dict[str, dict[str, Any]] = {}
+        self._point_row_cache: dict[str, dict[str, str]] = {}
 
     @staticmethod
     def _detect_archive_prefix(names: list[str]) -> str:
@@ -321,6 +327,25 @@ class GlossBundle:
     @cached_property
     def asset_map(self) -> dict[str, Any]:
         return self.read_json("asset-map.json")
+
+    @cached_property
+    def member_delimiters(self) -> dict[tuple[str, str], re.Pattern[str]]:
+        """Resolve row-bound list columns without treating scalar IDs or prose as lists."""
+        fields: dict[tuple[str, str], re.Pattern[str]] = {}
+        for entity in self.asset_map.get("entities") or []:
+            for binding in entity.get("bindings") or []:
+                tid, col = binding.get("table_id"), binding.get("column")
+                delim = binding.get("delimiter")
+                if tid and col and binding.get("axis") != "col" and isinstance(delim, str) and delim:
+                    fields[tid, col] = re.compile(re.escape(delim))
+        raw = self.load_table("raw")
+        if raw:
+            for col in raw[0]:
+                if ("raw", col) in fields or not MEMBER_COLUMN_RE.fullmatch(col):
+                    continue
+                if any(LEGACY_MEMBER_SEPARATOR.search(str(r.get(col) or "")) for r in raw[1]):
+                    fields["raw", col] = LEGACY_MEMBER_SEPARATOR
+        return fields
 
     @cached_property
     def omitted(self) -> list[dict[str, Any]]:
@@ -604,6 +629,63 @@ class GlossBundle:
             self._polygon_cache[leaf_id] = doc
             return doc
         return None
+
+    def point_row_overrides(self, layer: dict[str, Any] | None) -> dict[str, str]:
+        """Resolve contradictory subset ordinals without changing either table.
+
+        Keys are built row IDs. An empty value suppresses a bad binding when
+        the exact source coordinates are missing or ambiguous. Only consider
+        unchanged numeric axes, never screen distances or movable text.
+        """
+        if not layer:
+            return {}
+        acc = layer.get("row_accounting") or {}
+        raw, built = layer.get("raw_table"), layer.get("built_table")
+        if (
+            not raw or not built or raw == built
+            or int(acc.get("n_filtered_subset") or 0) <= 0
+            or layer.get("geom") not in ("GeomPoint", "NewGeomPoint")
+            or layer.get("stat") not in ("StatIdentity", "NewStatIdentity")
+            or layer.get("position") != "PositionIdentity"
+        ):
+            return {}
+        if built in self._point_row_cache:
+            return self._point_row_cache[built]
+        panels = (self.asset_map.get("ir") or {}).get("panels") or []
+        if any((p.get(k) or "identity") != "identity" for p in panels for k in ("x_trans", "y_trans")):
+            return {}
+        aes = layer.get("aes") or {}
+        x, y = aes.get("x"), aes.get("y")
+        cols = self.table_columns(raw)
+        if x not in cols or y not in cols or not {"x", "y", "_raw_row_id"}.issubset(self.table_columns(built)):
+            return {}
+        src = self.load_columns(raw, ["_row_id", x, y])
+        pts = self.load_columns(built, ["_row_id", "_raw_row_id", "x", "y"])
+        if not src or not pts:
+            return {}
+        complete = not acc.get("n_raw") or len(src[x]) == int(acc["n_raw"])
+        by_xy: dict[tuple[float, float], str] = {}
+        by_id: dict[str, tuple[float, float] | None] = {}
+        for i, (sx, sy) in enumerate(zip(src[x], src[y])):
+            a, b = parse_float(sx), parse_float(sy)
+            rid = src["_row_id"][i] if "_row_id" in src else str(i + 1)
+            if a is None or b is None:
+                by_id[rid] = None  # A discrete axis need not match its numeric scale.
+                continue
+            by_id[rid] = (a, b)
+            if complete:
+                by_xy[a, b] = "" if (a, b) in by_xy else rid
+        overrides: dict[str, str] = {}
+        for i, (px, py, claimed) in enumerate(zip(pts["x"], pts["y"], pts["_raw_row_id"])):
+            a, b = parse_float(px), parse_float(py)
+            if a is None or b is None or not claimed.isdigit():
+                continue
+            if claimed in by_id and by_id[claimed] in (None, (a, b)):
+                continue
+            brid = pts["_row_id"][i] if "_row_id" in pts else str(i + 1)
+            overrides[brid] = by_xy.get((a, b), "")
+        self._point_row_cache[built] = overrides
+        return overrides
 
     def load_table(self, table_id: str) -> tuple[list[str], list[dict[str, str]]] | None:
         if table_id in self._table_cache:

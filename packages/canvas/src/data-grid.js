@@ -29,7 +29,7 @@
     }
 
     function _buildSelectedSet(crys) {
-      var selSet = {};
+      var selSet = Object.create(null);
       if (typeof state === "undefined" || !state) return selSet;
       (state.selectedEntities || []).forEach(function (e) { selSet[String(e)] = true; });
       if (!state.selectedEntities.length && state.selectedMark && state.selectedMark.row) {
@@ -59,6 +59,7 @@
 
     function _rowMatchesSelection(rowObj, cols, selSet) {
       if (!rowObj || !selSet) return false;
+      if (typeof GlossMembers !== "undefined" && GlossMembers.source(state.selectedMark)) return state.selectedMark.row === rowObj;
       for (var i = 0; i < cols.length; i++) {
         var tok = cleanToken(rowObj[cols[i]]);
         if (tok && selSet[tok]) return true;
@@ -250,8 +251,12 @@
         ? GlossHumanizer.rankTableColumns(visibleBaseCols, allRows, crys)
         : { primaryCol: visibleBaseCols[0], orderedCols: visibleBaseCols.slice(), numericRanges: {} };
       var orderedCols = ranked.orderedCols;
+      if (typeof GlossBench !== "undefined" && GlossBench.active() && crys && tid === crys.primaryTableId) {
+        orderedCols = GlossBench.columns(crys, orderedCols);
+      }
       var numericRanges = ranked.numericRanges || {};
 
+      var onlySelected = false;
       var viewState = {
         mode: o.initialMode || "auto", // "auto" | "cards" | "grid"
         query: String(o.query || ""),
@@ -340,6 +345,10 @@
         var ent = _extractRowEntity(row, crys, cols);
         if (!ent) { showToast("此行没有对应的图中标记"); return; }
         if (activateFigureContext(crys.figure_id)) renderTopbar();
+        if (typeof GlossBench !== "undefined" && GlossBench.active()) {
+          var hits = GlossReadingData.marks(crys, ent).filter(function (hit) { return hit.row === row; });
+          if (hits.length === 1) return GlossReader.pick(crys, ent, hits[0]);
+        }
         setSelection([ent], {});
       }
 
@@ -552,9 +561,9 @@
                   var v = params.data ? params.data[c] : null;
                   if (v === "" || v === null || v === undefined || v === "NA") return null;
                   var n = Number(v);
-                  return isFinite(n) ? n : null;
+                  return isFinite(n) ? n : v;
                 }
-              : undefined,
+              : function (params) { return params.data && params.data[c]; },
             valueFormatter: function (params) {
               return _fmtVal(params.value, c);
             },
@@ -706,7 +715,8 @@
       var fullBtn = tb.querySelector("[data-gdg-full]");
       if (fullBtn) {
         fullBtn.addEventListener("click", function () {
-          openFullscreenTableModal(crys, tid, { query: viewState.query, rows: customRows, cols: rawCols, title: o.title });
+          openFullscreenTableModal(crys, tid, { query: viewState.query, rows: onlySelected ? allRows : customRows,
+            cols: rawCols, title: onlySelected ? "选中数据 · " + allRows.length + " 行" : o.title });
         });
       }
 
@@ -723,9 +733,21 @@
 
       renderBody(true);
 
+      var selection = o.stage && typeof GlossBench !== "undefined" && GlossBench.tableFilter(crys,allRows,function (rows,only,reset) {
+        allRows = rows;
+        onlySelected = only;
+        if (reset) {
+          clearTimeout(qTimer);
+          qInp.value = viewState.query = "";
+          renderBody(true);
+        } else if (viewState.gridApi) viewState.gridApi.setGridOption("rowData",rows);
+        else renderBody(true);
+      });
       return {
+        selection: selection,
         refreshSelection: function () {
           if (viewState.destroyed) return;
+          if (selection) selection.refresh();
           if (lastEffMode === "grid" && viewState.gridApi) {
             var cols = getActiveCols();
             var selSet = _buildSelectedSet(crys);

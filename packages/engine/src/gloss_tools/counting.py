@@ -399,6 +399,8 @@ def _resolve_layer_rendered(
     built_panel: dict[int, str] = {}
     built_has_raw_col = False
     built_missing_xy_raw_ids: set[int] = set()
+    overrides = b.point_row_overrides(lyr)
+    ambiguous = "" in overrides.values()
 
     if built_tid and b.has_table(built_tid):
         bcols = b.table_columns(built_tid)
@@ -416,8 +418,9 @@ def _resolve_layer_rendered(
                 brid = int(id_a[idx]) if (id_a and str(id_a[idx]).isdigit()) else (idx + 1)
                 if p_a and idx < len(p_a):
                     built_panel[brid] = str(p_a[idx]).strip()
-                if rr_a and idx < len(rr_a) and str(rr_a[idx]).isdigit():
-                    rrid = int(rr_a[idx])
+                raw_id = overrides.get(str(brid), str(rr_a[idx]) if rr_a and idx < len(rr_a) else "")
+                if raw_id.isdigit():
+                    rrid = int(raw_id)
                     built_to_raw[brid] = rrid
                     if (x_a and parse_float(x_a[idx]) is None) or (y_a and parse_float(y_a[idx]) is None):
                         built_missing_xy_raw_ids.add(rrid)
@@ -451,7 +454,7 @@ def _resolve_layer_rendered(
             if rrid is not None and rrid not in dropped_ledger_set:
                 element_rendered_pairs.append((brid, rrid, lid))
 
-    if has_element_bindings and element_rendered_pairs and (built_has_raw_col or built_tid == tid or not built_tid):
+    if not ambiguous and has_element_bindings and element_rendered_pairs and (built_has_raw_col or built_tid == tid or not built_tid):
         evidence_paths.append("scene/elements.json")
         # Deduplicate multiple primitives belonging to the same (leaf_id, built_row_id) (e.g., errorbar/composite mark)
         # while preserving distinct marks across different panels/leaves!
@@ -493,7 +496,7 @@ def _resolve_layer_rendered(
         or (len(dropped_ledger_set) == total_dropped and (n_raw is None or n_built_acc is None or (int(n_raw) - total_dropped == int(n_built_acc))))
     )
 
-    if built_has_raw_col and drop_ledger_complete:
+    if not ambiguous and built_has_raw_col and drop_ledger_complete:
         rendered_marks_in_filter = []
         for brid, rrid in sorted(built_to_raw.items()):
             if panel_num and built_panel.get(brid) and built_panel[brid] != panel_num:
@@ -524,7 +527,7 @@ def _resolve_layer_rendered(
         }
 
     # Method C: Complete drop ledger alone (when no panel filter and not degraded without drop IDs)
-    if not panel_num and drop_ledger_complete and not is_degraded_or_dense:
+    if not ambiguous and not panel_num and drop_ledger_complete and not is_degraded_or_dense:
         surviving = sorted(matched_raw_ids - dropped_ledger_set)
         excluded_in_filter = sorted(matched_raw_ids & dropped_ledger_set)
         excluded_reasons["dropped_in_filter"] = len(excluded_in_filter)

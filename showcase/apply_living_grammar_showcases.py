@@ -203,6 +203,92 @@ IBD_SPEC = {
 CELLGEMMA_SPEC = {
     "grammar": "gloss-living/v1",
     "title": "CellGemma × clusterProfiler 耐药肿瘤虚拟药筛与越界点透视",
+    "record_guides": {
+        "HYP-TRAMETINIB-MEK-MHCI": {
+            "source": "假说2（药—基因—湿实验三源实锤）：曲美替尼 (1 uM) 通过靶向抑制 MEK1/2 解除 MAPK 压制并经 IRF1/CIITA 重启 HLA-A/B2M/TAP1 抗原呈递轴，与 CRISPR MAP2K1 及 GPSAdb 湿实验敲降高度一致",
+            "title": "这种药能让细胞恢复抗原呈递吗？",
+            "summary": "药物可能让下列基因的表达回升。",
+            "objects": [
+                ["药物", ["曲美替尼", "1 uM"]],
+                ["相关基因", ["HLA-A", "B2M", "TAP1"]],
+                ["抑制靶点", ["MEK1/2"]],
+                ["信号通路", ["MAPK"]],
+                ["调控因子", ["IRF1", "CIITA"]],
+                ["基因干预", ["CRISPR", "MAP2K1"]],
+                ["敲降记录", ["GPSAdb"]],
+            ],
+        },
+        "HYP-DEX-FALSE-SENSITIZER": {
+            "source": "假说1（虚拟筛选伪命中陷阱）：地塞米松压低了 IL6/CXCL8/MMP9 炎症信号，因此也能逆转耐药肿瘤的 MHC-I 抗原呈递抑制",
+            "title": "炎症信号减弱，抗原呈递也会恢复吗？",
+            "summary": "这条假说试图用炎症相关基因的变化，预测细胞能否重新呈递抗原。",
+            "objects": [
+                ["药物", ["地塞米松"]],
+                ["炎症相关基因", ["IL6", "CXCL8", "MMP9"]],
+                ["抗原呈递", ["MHC-I"]],
+            ],
+        },
+        "HYP-CART-COCULTURE-KILLING": {
+            "source": "假说3（待湿实验补测）：曲美替尼预处理 24h 后肿瘤表面 HLA-I 蛋白流式 MFI 升高 >= 2 倍并直接提升 CAR-T 共培养杀伤率",
+            "title": "用药后，免疫细胞能杀死更多肿瘤细胞吗？",
+            "summary": "还需要测量细胞表面的蛋白水平和共培养时的杀伤率。",
+            "objects": [
+                ["预处理", ["曲美替尼", "24h"]],
+                ["观察对象", ["CAR-T"]],
+                ["流式读数", ["HLA-I", "MFI"]],
+                ["预期升幅", [">= 2 倍"]],
+            ],
+        },
+        "EV-001": {
+            "source": "入图前原始差异表共 390 条记录，经 clusterProfiler::bitr() 核验筛除 3 个无 Entrez 映射别名 (LOC105371234, C19orf80, H3F3A_PSEUDO)；图面 ylim(0,12) 额外裁切 2 个极值基因 (HLA-A, CXCL8)。",
+            "title": "哪些基因在这张图上看不到？",
+            "summary": "三个名称找不到对应编号。另有两个基因保留在原表中，但数值超出了图的显示范围。",
+            "objects": [
+                ["未匹配到编号", ["LOC105371234", "C19orf80", "H3F3A_PSEUDO"]],
+                ["超出纵轴范围", ["HLA-A", "CXCL8"]],
+                ["原始记录", ["390 条"]],
+                ["映射工具", ["clusterProfiler::bitr()"]],
+                ["纵轴范围", ["ylim(0,12)"]],
+            ],
+        },
+        "EV-002": {
+            "source": "Google DeepMind CellGemma 在耐药甲状腺癌虚拟筛选中发现小分子可重塑肿瘤转录态并恢复 CAR-T/T 细胞敏感性；既往研究证实 MEK1/2 抑制解除 MAPK/ETV4 信号后可通过 STAT1/IRF1/NLRC5 上调 MHC-I 抗原呈递，而糖皮质激素（地塞米松）抑制干扰素信号并削弱免疫疗效。",
+            "title": "哪些信号可能影响抗原呈递？",
+            "summary": "这条文献记录讨论了两种可能的作用。抑制一条通路可能增强抗原呈递，抑制干扰素信号则可能削弱免疫反应。",
+            "objects": [
+                ["相关通路", ["MAPK", "ETV4"]],
+                ["调控因子", ["STAT1", "IRF1", "NLRC5"]],
+                ["虚拟筛选", ["CellGemma"]],
+                ["抑制靶点", ["MEK1/2"]],
+                ["抗原呈递", ["MHC-I"]],
+                ["涉及药物", ["地塞米松"]],
+            ],
+        },
+        "DEC-002": {
+            "source": "CellGemma 虚拟药筛、CRISPR MAP2K1、clusterProfiler IRF1/CIITA 双源裁决与 GPSAdb 湿实验 MEK 敲降四方一致；批准推进至 24h 曲美替尼 + CAR-T 共培养湿实验验证。",
+            "title": "安排进一步验证",
+            "summary": "研究团队决定通过共培养实验检验药物效果。",
+            "objects": [
+                ["预处理", ["曲美替尼", "24h"]],
+                ["实验", ["CAR-T", "共培养"]],
+                ["虚拟筛选", ["CellGemma"]],
+                ["基因干预", ["CRISPR", "MAP2K1"]],
+                ["调控因子", ["IRF1", "CIITA"]],
+                ["敲降记录", ["GPSAdb", "MEK"]],
+            ],
+        },
+        "DEC-001": {
+            "source": "地塞米松虽压低 IL6/CXCL8，但 CellGemma + 热图对撞证实其诱导 FKBP5/TSC22D3 并进一步压低 HLA-A/B2M/STAT1，排除出免疫增敏候选池。",
+            "title": "从候选药物中排除",
+            "summary": "炎症信号减弱了，但抗原呈递相关基因的表达反而更低。",
+            "objects": [
+                ["药物", ["地塞米松"]],
+                ["进一步下调", ["HLA-A", "B2M", "STAT1"]],
+                ["炎症信号", ["IL6", "CXCL8"]],
+                ["诱导表达", ["FKBP5", "TSC22D3"]],
+            ],
+        },
+    },
     "surface": {
         "type": "workbench",
         "layout": "(cg1_resistant_volcano | cg4_perturbation_reversal_heatmap) / (cg2_cellgemma_comparecluster | cg3_mechanism_cnetplot)",

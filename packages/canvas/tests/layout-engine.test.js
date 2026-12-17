@@ -123,6 +123,10 @@ describe("GlossGraphLayout — Topological DAG Ranking, Ports & Skip-Arc Routing
     expect(r3.isSkipArc).toBe(true);
     expect(r3.c1.y).toBeLessThan(lay.pos.sp2.y);
     expect(r3.c2.y).toBeLessThan(lay.pos.sp2.y);
+    expect(r3.labelY).toBe(r3.c1.y);
+    expect(r3.d).toContain(" H ");
+    expect(r3.p0.y).toBe(lay.pos.sp1.y);
+    expect(r3.p3.y).toBe(lay.pos.sp3.y - 3);
   });
 
   test("aligns expands_to children to parent barycenter Y and avoids pill-on-card overlaps", () => {

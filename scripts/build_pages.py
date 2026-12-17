@@ -102,6 +102,14 @@ DOC_CATALOG: list[dict[str, str]] = [
         "title_en": "08 · Publication Studio & Multi-Panel Plate Composer",
     },
     {
+        "slug": "guide-canvas-reading",
+        "path": "docs/canvas-reading.md",
+        "group_zh": "用户教程",
+        "group_en": "User Guide",
+        "title_zh": "09 · 读图、集合成员与跨图追踪",
+        "title_en": "09 · Reading Figures and Tracing Members Across Charts",
+    },
+    {
         "slug": "agent-setup",
         "path": "docs/agent-setup.md",
         "group_zh": "接入与实战案例",
@@ -749,7 +757,7 @@ def _read_project_version() -> str:
         m = re.search(r'^version\s*=\s*"([^"]+)"', pyproj.read_text(encoding="utf-8"), re.M)
         if m:
             return m.group(1).strip()
-    return "0.6.0"
+    return "0.7.0"
 
 
 _PAYLOAD_SCRIPT_RE = re.compile(

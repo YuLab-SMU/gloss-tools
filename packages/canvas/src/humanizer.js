@@ -57,6 +57,9 @@
 
       // Differential expression / Enrichment / Stats
       gene: "基因",
+      row_name: "行名",
+      module: "模块",
+      neg_log10_padj: "−log₁₀ (校正 P 值)",
       gene_id: "基因编号",
       gene_symbol: "基因名",
       symbol: "基因名",
@@ -317,6 +320,7 @@
 
     function isPValueColumn(colName) {
       var low = String(colName || "").toLowerCase();
+      if (/log_?10/.test(low)) return false;
       return /(^|[_.-])(p|pval|p_val|pvalue|p_value|padj|p_val_adj|p\.adjust|fdr|qval|qvalue|perm_p)$/.test(low);
     }
 
@@ -382,7 +386,9 @@
           var nv = Number(v);
           if (isFinite(nv)) numVals.push(nv);
         }
-        var isNum = nonEmpty > 0 && numVals.length >= nonEmpty * 0.85;
+        // A numeric-looking prefix of a text ID column is not a measure.
+        // Converting later names to numbers would display them as missing.
+        var isNum = nonEmpty > 0 && numVals.length === nonEmpty && !/^(?:row_?name|.*_id|gene|symbol|barcode)$/i.test(c);
         if (isNum && numVals.length >= 2) {
           var mn = Math.min.apply(null, numVals);
           var mx = Math.max.apply(null, numVals);
@@ -390,7 +396,9 @@
         }
         var nUniq = Object.keys(uniq).length;
         var prio = 50;
-        if (declaredUnique[c] || /^(cell_id|sample_id|patient_id|spot_id|row_label|label|strain|gene|gene_symbol|symbol|barcode)$/.test(low)) {
+        if (low === "row_name" && list.length > 1) {
+          prio = 55;
+        } else if (declaredUnique[c] || /^(cell_id|sample_id|patient_id|spot_id|row_label|label|strain|gene|gene_symbol|symbol|barcode)$/.test(low)) {
           prio = 0;
         } else if (declaredAny[c] || /^(spatial_domain|cell_type|celltype|program|cluster|perturbation|group|cohort|condition|host|clade|description|pathway)$/.test(low)) {
           prio = 10;

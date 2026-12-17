@@ -451,6 +451,7 @@ def _collect_table_profiles(b: GlossBundle) -> dict[str, Any]:
     all_tables: dict[str, Any] = {}
     entity_tokens: set[str] = set()
     primary_table: str | None = None
+    member_fields = b.member_delimiters
 
     for tid in tids:
         loaded = b.load_table(tid)
@@ -467,6 +468,19 @@ def _collect_table_profiles(b: GlossBundle) -> dict[str, Any]:
             vals = [str(r.get(col, "")).strip() for r in rows]
             non_empty = [v for v in vals if v and v not in ("NA", "NaN", "null", "None")]
             if not non_empty:
+                continue
+            delim = member_fields.get((tid, col))
+            if delim:
+                members = dict.fromkeys(
+                    part.strip() for value in non_empty for part in delim.split(value)
+                    if part.strip() not in ("", "NA", "NaN", "null", "None")
+                )
+                cat_fields[col] = {
+                    "n_valid": len(non_empty), "n_distinct": len(set(non_empty)),
+                    "n_members": len(members), "sample": list(members)[:12],
+                }
+                if not internal_tbl:
+                    entity_tokens.update(members)
                 continue
 
             parsed_nums = [parse_float(v) for v in non_empty]
@@ -519,7 +533,7 @@ def _collect_table_profiles(b: GlossBundle) -> dict[str, Any]:
         for bind in ent.get("bindings") or []:
             btid = str(bind.get("table_id") or "")
             bcol = str(bind.get("column") or "")
-            if btid and bcol:
+            if btid and bcol and (btid, bcol) not in member_fields:
                 loaded = b.load_table(btid)
                 if loaded:
                     for r in loaded[1][:500]:
@@ -713,6 +727,7 @@ def detect_figure_capabilities(
         "has_trees": has_trees,
         "n_trees": len(trees),
         "has_matrix_2d": has_matrix_2d,
+        "has_member_sets": bool(b.member_delimiters),
         "has_built_col_id": has_built_col_id,
         "matrix_tables": matrix_tables,
         "has_discrete_groups": has_discrete_groups,
@@ -952,6 +967,29 @@ def validate_living_spec(
         )
 
     surf = raw_spec.get("surface") if isinstance(raw_spec.get("surface"), dict) else {}
+    # Optional editorial copy belongs to the presentation. It must never
+    # supply verification results, change a statement or create new links.
+    guides = raw_spec.get("record_guides", {})
+    if not isinstance(guides, dict):
+        fail("ERR_GRAMMAR_SCHEMA_INVALID", "record_guides", "Expected a map keyed by record ID.", "Use an object.")
+        guides = {}
+    for rid, guide in guides.items():
+        guide = guide if isinstance(guide, dict) else {}
+        source = guide.get("source")
+        groups = guide.get("objects")
+        if not (
+            isinstance(rid, str) and rid and isinstance(source, str) and source.strip()
+            and isinstance(guide.get("title"), str) and guide["title"].strip()
+            and isinstance(guide.get("summary", ""), str)
+            and isinstance(groups, list) and groups and all(
+                isinstance(row, list) and len(row) == 2 and isinstance(row[0], str) and row[0].strip()
+                and isinstance(row[1], list) and row[1]
+                and all(isinstance(name, str) and name.strip() and name in source for name in row[1])
+                for row in groups
+            )
+        ):
+            fail("ERR_GRAMMAR_SCHEMA_INVALID", f"record_guides.{rid}", "Invalid reading guide or object absent from source.",
+                 "Provide the exact source text, a short title and [label, [verbatim names]] rows.")
     surf_type = str(surf.get("type") or "workbench").strip().lower()
     if surf_type not in VALID_SURFACES:
         fail(
@@ -1506,6 +1544,11 @@ def validate_living_spec(
         "selections": norm_sels,
         "views": norm_views,
     }
+    if guides and ok:
+        normalized_spec["record_guides"] = {
+            rid: {key: guide[key] for key in ("source", "title", "summary", "objects") if key in guide}
+            for rid, guide in guides.items()
+        }
 
     return {
         "ok": ok,

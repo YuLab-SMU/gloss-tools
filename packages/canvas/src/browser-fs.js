@@ -433,6 +433,8 @@
         var ws = {};
         var jsonFields = {
           "comments.json": "comments",
+          "agent_inbox.json": "agent_inbox",
+          "workspace.json": "workspace",
           "canvas_edits.json": "canvas_edits",
           "evidence.json": "evidence",
           "hypotheses.json": "hypotheses",
@@ -445,7 +447,10 @@
           return files[fname].text().then(function (t) {
             var parsed = JSON.parse(t);
             var key = jsonFields[fname];
-            ws[key] = (parsed && Array.isArray(parsed[key])) ? parsed[key] : (parsed && parsed.items && key === "comments" ? parsed.items : parsed);
+            if (key === "canvas_edits") ws[key] = parsed.edit_doc || parsed;
+            else if (key === "accretions") ws[key] = parsed;
+            else if (key === "workspace") ws[key] = { source_capture_id: parsed.source_capture_id };
+            else ws[key] = [parsed, parsed[key], parsed.items, parsed.requests, parsed.probes].find(Array.isArray) || [];
           }).catch(function () {});
         });
         var arts = { format: "gloss-object-artifacts", version: "1.0.0", count: 0, items: [], contents: {} };

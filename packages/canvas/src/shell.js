@@ -103,6 +103,7 @@
 
   function renderTopbar() {
     var crys = getActiveCrystal();
+    if (typeof GlossReader !== "undefined") GlossReader.sync(crys);
     document.body.dataset.empty = String(!crys);
     document.title = crys ? getLiveDisplayName(crys) + " · Gloss" : "Gloss · 图表工作台";
 
@@ -131,7 +132,10 @@
     var fMenu = document.getElementById("menu-figure-picker");
     if (fLbl) {
       fLbl.textContent = crys ? getLiveDisplayName(crys) : "打开图表";
-      fLbl.title = fLbl.textContent;
+      fLbl.title = crys ? getLiveDisplayName(crys,true) : fLbl.textContent;
+      if (window.innerWidth <= 600 && typeof GlossBench !== "undefined" && GlossBench.active()) {
+        fLbl.textContent = GlossBench.caption(crys);
+      }
     }
     if (fCnt) {
       if (state.figureOrder.length > 1) {
@@ -146,6 +150,7 @@
       var items = state.figureOrder.map(function (fid, idx) {
         var fc = state.crystals[fid];
         var engLbl = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeEngine(fc.engine) : fc.engine;
+        if (typeof GlossBench !== "undefined" && GlossBench.active()) engLbl = GlossBench.caption(fc,engLbl);
         var subLine = state.showTechFields
           ? ('<div class="pop-item-sub mono">' + escHtml(fid) + "</div>")
           : ('<div class="pop-item-sub">图 ' + (idx + 1) + " · " + escHtml(engLbl) + "</div>");
@@ -174,23 +179,11 @@
     var trustBtn = document.getElementById("btn-trust-modal");
     var trustLbl = document.getElementById("trust-label");
     if (trustBtn && trustLbl && crys) {
-      var gate = crys.auditSummary && crys.auditSummary.gate_status;
-      trustBtn.className = "trust-pill" + (gate === "FAIL" ? " fail" : gate !== "PASS" ? " warn" : "");
-      if (crys.editedOffline && gate === "PASS" && !crys.auditSummary.files_only) {
-        trustBtn.className = "trust-pill warn";
-        trustLbl.textContent = "编辑待复核";
-      } else if (crys.example) {
-        trustLbl.textContent = "模拟数据";
-      } else if (gate === "FAIL") {
-        trustLbl.textContent = "核验告警";
-      } else if (gate === "WARN") {
-        var xr = crys.dropXray || {};
-        if (xr.n_unique_layer_drops > 0) trustLbl.textContent = "越界提示 · " + xr.n_unique_layer_drops + " 项";
-        else if (xr.n_upstream && xr.n_plot_input && xr.n_upstream_excluded > 0) trustLbl.textContent = "筛选提示 · " + xr.n_upstream + "→" + xr.n_plot_input;
-        else trustLbl.textContent = "展示提示";
-      } else {
-        trustLbl.textContent = gate === "PASS" ? (crys.auditSummary.files_only ? "文件已核验" : "核验通过") : "尚未核验";
-      }
+      var report = activeTrustReport(crys);
+      trustBtn.className = "trust-pill " + report.tone;
+      trustLbl.textContent = report.label;
+      trustBtn.title = "查看图表核验 · " + report.title;
+      trustBtn.setAttribute("aria-label", "图表核验 · " + report.label);
     }
 
     var modeBtn = document.getElementById("btn-ui-mode");
@@ -228,7 +221,7 @@
     if (surfSw) {
       var lspec = getActiveLivingSpec();
       var hasAnyFig = state.figureOrder.length >= 1;
-      var hasGraph = Boolean(state.figureOrder.length > 1 && state.envelope && state.envelope.semantic_graph);
+      var hasGraph = state.figureOrder.length > 1;
       var hasRichSurf = state.figureOrder.length > 1 || Boolean(lspec && lspec.surface && (lspec.surface.legend || (lspec.surface.steps && lspec.surface.steps.length)));
       surfSw.style.display = hasAnyFig ? "inline-flex" : "none";
       surfSw.querySelectorAll("[data-surface]").forEach(function (sb) {
@@ -283,7 +276,7 @@
       moreItems.push('<button class="pop-item" data-more-act="chrome-toggle" type="button"><div class="pop-item-main"><div class="pop-item-title">' + (effChrome === "minimal" ? "展开完整顶栏" : "切换极简视图容器模式") + '</div></div></button>');
       moreItems.push('<button class="pop-item" data-more-act="chrome-none" type="button"><div class="pop-item-main"><div class="pop-item-title">隐藏顶栏（纯净视口）</div></div></button>');
       moreItems.push('<button class="pop-item" data-more-act="keys" type="button"><span>快捷键</span><kbd class="kbd">?</kbd></button>');
-      if (typeof GlossOnboarding !== "undefined") moreItems.push('<button class="pop-item" id="btn-start-tour" data-more-act="tour" type="button"><div class="pop-item-main"><div class="pop-item-title">3 步快速引导</div></div></button>');
+      if (!state.reading && typeof GlossOnboarding !== "undefined") moreItems.push('<button class="pop-item" id="btn-start-tour" data-more-act="tour" type="button"><div class="pop-item-main"><div class="pop-item-title">3 步快速引导</div></div></button>');
       if (typeof GlossDataAdapter === "undefined" || GlossDataAdapter.isInline()) {
         moreItems.push('<div class="pop-divider"></div><button class="pop-item" data-more-act="open-webapp" type="button"><div class="pop-item-main"><div class="pop-item-title">在 Web 工作台打开（本地算力 · 零上传）</div><div class="pop-item-sub">解锁多图联动、大表宽屏与本地目录直读写</div></div></button>');
       }
@@ -350,6 +343,7 @@
     if (bDock && !bDock._wired) {
       bDock._wired = true;
       bDock.addEventListener("click", function () {
+        if (state.reading) return GlossReader.workbench("comments");
         state.dockOpen = true;
         state.dockTab = "comments";
         if (typeof setActiveSurface === "function") setActiveSurface("workbench");
@@ -413,6 +407,7 @@
             meta: x.figs.length + " 图",
             run: function () {
               if (x.figs.indexOf(state.activeFigId) < 0) setActiveFigure(x.figs[0], false);
+              if (state.reading) return GlossReader.pick(getActiveCrystal(),x.ent);
               setSelection([x.ent], { openInspect: true });
               openSelectionInspector();
             },
@@ -694,6 +689,10 @@
     if (_pristineDocClone) return;
     try {
       var cl = document.documentElement.cloneNode(true);
+      delete cl.dataset.startFigure;
+      delete cl.dataset.startMembers;
+      delete cl.dataset.startSurface;
+      delete cl.dataset.startPanel;
       var pNode = cl.querySelector("#gloss-crystal-payload");
       if (pNode) {
         pNode.setAttribute("type", "application/gloss+json");
@@ -1423,7 +1422,7 @@
           broadcastRuntimeState();
           if (delta.figures_added && delta.figures_added.length) {
             showToast("检测到新图表加入工作区：" + delta.figures_added.join(", "));
-          } else if (Date.now() > (state._suppressSseToastUntil || 0)) {
+          } else if (!state.reading && Date.now() > (state._suppressSseToastUntil || 0)) {
             showToast("对象空间已增量同步");
           }
         })
@@ -1446,7 +1445,7 @@
       if (results.some(Boolean)) {
         renderAll();
         broadcastRuntimeState();
-        if (Date.now() > (state._suppressSseToastUntil || 0)) {
+        if (!state.reading && Date.now() > (state._suppressSseToastUntil || 0)) {
           showToast("对象空间已增量热更新");
         }
       }
@@ -1464,7 +1463,7 @@
         if (validStage.length) state.stageFigIds = validStage;
         renderAll();
         broadcastRuntimeState();
-        if (Date.now() > (state._suppressSseToastUntil || 0)) {
+        if (!state.reading && Date.now() > (state._suppressSseToastUntil || 0)) {
           showToast("对象空间已热同步更新");
         }
       });
@@ -1481,7 +1480,7 @@
           if (validStage.length) state.stageFigIds = validStage;
           renderAll();
           broadcastRuntimeState();
-          if (Date.now() > (state._suppressSseToastUntil || 0)) {
+          if (!state.reading && Date.now() > (state._suppressSseToastUntil || 0)) {
             showToast("对象空间已热同步更新");
           }
         } catch (e) {}
@@ -1547,6 +1546,12 @@
       b.onclick = function () { setStageTool(state[tool + "Tool"] ? "select" : tool); };
     });
     if (bx) bx.addEventListener("click", function () { state.showOobXray = !state.showOobXray; updateStageToolButtons(); updateAllStageHighlights(); });
+    document.getElementById("btn-clear-xray").onclick = function () {
+      state.showOobXray = false;
+      updateStageToolButtons();
+      updateAllStageHighlights();
+      document.getElementById("btn-trust-modal").focus();
+    };
     if (bp) bp.addEventListener("click", function () { state.hideResolvedPins = !state.hideResolvedPins; updateStageToolButtons(); updateAllStageHighlights(); renderDock(); });
     if (bu) bu.addEventListener("click", undoEdit);
     if (br) br.addEventListener("click", redoEdit);
@@ -1559,6 +1564,7 @@
     document.getElementById("btn-rail-close").onclick = toggleRail;
     document.getElementById("rail-filter").oninput = renderObjectStrip;
     document.getElementById("btn-stage-inspect").onclick = openSelectionInspector;
+    document.getElementById("btn-return-graph").onclick = function () { setActiveSurface("figure-graph"); };
     document.getElementById("btn-stage-table").onclick = function () { toggleStageTable(); };
     document.getElementById("btn-dock-close").onclick = function () { td.click(); };
 
@@ -1571,12 +1577,14 @@
       setStageTool("select");
       state._uiModeUserSet = true;
       state.uiMode = state.uiMode === "edit" ? "review" : "edit";
+      if (state.reading) state.returnToReading = true;
       if (state.uiMode === "edit" && !state.dockOpen) state.dockOpen = true;
       if (state.uiMode === "edit") {
         state.dockTab = (typeof GlossEditorStudio !== "undefined") ? "studio" : "inspect";
         state.inspectSubTab = "selection";
         if (typeof GlossEditorStudio !== "undefined") GlossEditorStudio.setEditTool("select");
       } else {
+        if (state.returnToReading) state.dockOpen = state.returnToReading = false;
         if (state.dockTab === "studio") state.dockTab = "inspect";
         if (typeof GlossEditorStudio !== "undefined") GlossEditorStudio.setEditTool("select");
       }
@@ -1806,7 +1814,7 @@
           else closeModal();
         }
         if (ev.key === "Tab") {
-          var focusable = Array.from(modal.querySelectorAll("button:enabled, input:enabled, textarea, select, [tabindex='0']")).filter(function (el) { return el.offsetWidth; });
+          var focusable = Array.from(modal.querySelectorAll("button:enabled, input:enabled, textarea, select, summary, a[href], [tabindex='0']")).filter(function (el) { return el.offsetWidth; });
           var index = focusable.indexOf(document.activeElement);
           if (focusable.length && (index < 0 || index === (ev.shiftKey ? 0 : focusable.length - 1))) {
             ev.preventDefault();
@@ -1857,6 +1865,7 @@
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
       if (ev.key === "?") { openShortcutsModal(); return; }
       if (ev.key === "Escape") {
+        if (state.reading || (typeof GlossReader !== "undefined" && GlossReader.inDetail())) { GlossReader.back(); return; }
         if (state.focusFullscreen) { fsFocusBtn.click(); return; }
         if (window.innerWidth < 860 && railVisible()) { toggleRail(); return; }
         if (window.innerWidth < 860 && state.dockOpen) { td.click(); return; }
@@ -1943,6 +1952,7 @@
         if (ek === "l") { GlossEditorStudio.setEditTool("legend"); return; }
       }
       var key = ev.key.toLowerCase();
+      if (state.reading && "hmbcd[]".includes(key)) GlossReader.workbench();
       var toolKeys = { v: "select", h: "pan", m: "comment", b: "brush", c: "callout" };
       if (toolKeys[key]) { document.getElementById("btn-tool-" + toolKeys[key]).click(); }
       else if (key === "d") toggleStageTable();
@@ -2002,9 +2012,9 @@
       if (ch && ["auto", "full", "compact", "minimal", "none"].indexOf(ch) >= 0) {
         state.chromeMode = ch;
       }
-      var reqSurf = (qs.get("surface") || qs.get("view") || "").trim().toLowerCase();
+      var reqSurf = (qs.get("surface") || qs.get("view") || document.documentElement.dataset.startSurface || "").trim().toLowerCase();
       if (reqSurf) state._urlRequestedSurface = reqSurf;
-      var reqFig = (qs.get("fig") || "").trim();
+      var reqFig = (qs.get("fig") || document.documentElement.dataset.startFigure || "").trim();
       if (reqFig) state._urlRequestedFig = reqFig;
     } catch (e) {}
     document.body.setAttribute("data-chrome", resolveEffectiveChromeMode());

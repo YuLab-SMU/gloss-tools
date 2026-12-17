@@ -464,7 +464,7 @@
   }
 
   /* Execute Context-Rail Inspector Cards in Canonical Scientific Order (truth -> contrast -> epistemic -> discourse) */
-  function renderGrammarContextRailCards(crys, container) {
+  function renderGrammarContextRailCards(crys, container, appendCard) {
     if (!crys || !container) return;
     ensureCrystalCapabilities(crys);
     var spec = getActiveLivingSpec();
@@ -485,10 +485,11 @@
       try {
         if (plg.when === "has_selection" && !hasSel) return;
         if (plg.match && !plg.match(crys, spec)) return;
-        if (!hasSel && plg.when !== "has_selection" && defaultShown >= 3) return;
+        if (!appendCard && !hasSel && plg.when !== "has_selection" && defaultShown >= 3) return;
         var node = plg.render(crys, spec);
         if (node) {
-          container.appendChild(node);
+          if (appendCard) appendCard(plg, node);
+          else container.appendChild(node);
           if (!hasSel && plg.when !== "has_selection") defaultShown++;
         }
       } catch (e) {}

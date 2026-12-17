@@ -2,33 +2,6 @@
 
   var GK_CAT_PALETTE = ["#1d4e89", "#0d684c", "#d97706", "#a61e2a", "#573698", "#0284c7", "#4f46e5", "#64748b"];
 
-  function gkParseNum(v) {
-    if (v === null || v === undefined || v === "") return null;
-    if (typeof v === "number") return isFinite(v) ? v : null;
-    var s = String(v).trim();
-    if (!s || s === "NA" || s === "NaN" || s === "null" || s === "Inf" || s === "-Inf") return null;
-    var n = Number(s);
-    return isFinite(n) ? n : null;
-  }
-
-  function gkSortedNums(rows, col) {
-    var out = [];
-    (rows || []).forEach(function (r) {
-      var n = gkParseNum(r && r[col]);
-      if (n !== null) out.push(n);
-    });
-    out.sort(function (a, b) { return a - b; });
-    return out;
-  }
-
-  function gkQuantile(sorted, p) {
-    if (!sorted || !sorted.length) return null;
-    if (sorted.length === 1) return sorted[0];
-    var h = (sorted.length - 1) * p;
-    var lo = Math.floor(h), hi = Math.min(sorted.length - 1, lo + 1);
-    return sorted[lo] + (h - lo) * (sorted[hi] - sorted[lo]);
-  }
-
   /* O(log N) upper-bound binary search percentile rank (safe for 50k+ cell hover HUD) */
   function gkPercentileRank(sorted, val) {
     if (!sorted || !sorted.length || val === null || val === undefined || !isFinite(val)) return null;
@@ -175,30 +148,27 @@
   /* Stepped Data Funnel & Silent-Drop Card */
   function gkBuildFunnelCard(crys) {
     if (!crys) return null;
-    var xr = crys.dropXray || {};
-    var funnel = (crys.assetMap && crys.assetMap.ir && crys.assetMap.ir.data_funnel) || null;
-    var nUp = Number(xr.n_upstream || (funnel && funnel.n_upstream) || 0);
-    var nIn = Number(xr.n_plot_input || (funnel && funnel.n_plot_input) || 0);
-    var nDrops = Number(xr.n_unique_layer_drops || 0);
-    if (!nUp && !nDrops) return null;
+    var facts = GlossTrust.rows(crys), hasMarkers = GlossTrust.markers(crys,facts).length > 0;
+    var nDrops = Number(crys.dropXray?.n_unique_layer_drops || 0);
+    if (!facts.up && !nDrops && !facts.oob) return null;
 
-    var base = Math.max(nUp, nIn, 1);
-    var nRendered = nIn ? Math.max(0, nIn - nDrops) : 0;
+    var base = Math.max(facts.up, facts.input, 1);
     var steps = [];
-    if (nUp > 0) steps.push({ label: "上游原始输入", val: nUp, pct: 100, cls: "" });
-    if (nIn > 0) steps.push({ label: "入图绘制样本", val: nIn, pct: Math.max(4, (nIn / base) * 100), cls: "ok" });
-    if (nDrops > 0) {
-      if (nIn > 0) steps.push({ label: "实际可见图元", val: nRendered, pct: Math.max(4, (nRendered / base) * 100), cls: "ok" });
-      steps.push({ label: "越界/缺失隐藏", val: nDrops, pct: Math.max(6, (nDrops / base) * 100), cls: "warn" });
+    function step(label, val, cls) {
+      if (val != null) steps.push({label:label, val:val, pct:Math.min(100,val / base * 100), cls:cls});
     }
+    step("原始记录",facts.up,"");
+    step("进入绘图",facts.input,"ok");
+    step("图中点数",facts.drawn,"ok");
+    if (!steps.length) step("各图层未绘出的记录",nDrops,"warn");
 
     var card = document.createElement("div");
     card.className = "gk-card";
     card.setAttribute("data-gk-mark", "FunnelStepBar");
     card.innerHTML =
       '<div class="gk-card-hdr">' +
-        '<span class="gk-card-title"><span class="gk-tier-dot contrast"></span>入图筛选与数据完整性漏斗</span>' +
-        '<span class="gk-scope-pill">编译期真值</span>' +
+        '<span class="gk-card-title"><span class="gk-tier-dot contrast"></span>绘图记录</span>' +
+        '<button type="button" class="btn sm" data-gk-trust>核验明细</button>' +
       "</div>" +
       '<div class="gk-card-body">' +
         '<div class="gk-funnel-steps">' +
@@ -207,14 +177,12 @@
               '<div class="gk-fstep-track"><div class="gk-fstep-fill ' + st.cls + '" style="width:' + st.pct.toFixed(1) + '%;"></div></div></div>';
           }).join("") +
         "</div>" +
-        (nDrops > 0
-          ? '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
-              '<span style="font-size:10.8px;color:var(--text-muted);">有 ' + nDrops + ' 项超出坐标范围未在图内画出</span>' +
-              '<button class="btn sm accent" data-gk-xray="1" type="button">' + (state.showOobXray ? "隐藏边界幽灵点" : "透视隐藏点") + "</button>" +
-            "</div>"
-          : "") +
+        (facts.oob ? '<div class="chip-row"><span>' + facts.oob + ' 个数据点越界</span>' +
+          (hasMarkers ? '<button class="btn sm" data-gk-xray type="button">' +
+            (state.showOobXray ? "隐藏标记" : "在图边标出") + '</button>' : '') + '</div>' : '') +
       "</div>";
 
+    card.querySelector("[data-gk-trust]").onclick = openTrustModal;
     var xBtn = card.querySelector("[data-gk-xray]");
     if (xBtn) {
       xBtn.addEventListener("click", function () {
@@ -392,92 +360,9 @@
     return card;
   }
 
-  /* Epistemic Balance Tree (always displays supports + refuted + unmeasured branches side-by-side) */
+  // The same figure-scoped browser is used in Analysis, story and split views.
   function gkBuildEpistemicBalanceCard(crys) {
-    var allHyps = [], allEvs = [];
-    var seenH = {}, seenE = {};
-    var order = crys ? [crys.figure_id].concat(state.figureOrder.filter(function (f) { return f !== crys.figure_id; })) : state.figureOrder;
-    order.forEach(function (fid) {
-      var c = state.crystals[fid];
-      if (!c || !c.workspace) return;
-      (c.workspace.hypotheses || []).forEach(function (h) {
-        var key = (h.hypothesis_id || "") + "::" + (h.statement || "").slice(0, 40);
-        if (!seenH[key]) { seenH[key] = true; allHyps.push(Object.assign({ _figId: fid }, h)); }
-      });
-      (c.workspace.evidence || []).forEach(function (e) {
-        var key = (e.evidence_id || "") + "::" + (e.summary || "").slice(0, 40);
-        if (!seenE[key]) { seenE[key] = true; allEvs.push(Object.assign({ _figId: fid }, e)); }
-      });
-    });
-    if (!allHyps.length && !allEvs.length) return null;
-
-    var supN = allHyps.filter(function (h) { return h.reverification_status === "supports"; }).length;
-    var refN = allHyps.filter(function (h) { return h.reverification_status === "refutes"; }).length;
-    var unmN = allHyps.length - supN - refN;
-
-    var verdictCn = { supports: "数据支持", refutes: "已排除/证伪", unmeasured: "暂未测量" };
-    var hypsHtml = allHyps.slice(0, 6).map(function (h) {
-      var st = h.reverification_status || "unmeasured";
-      var cls = st === "supports" ? "ok" : (st === "refutes" ? "bad" : "warn");
-      var anchors = (h.entities || (h.anchors && h.anchors.entity_ids) || []).slice(0, 4);
-      return (
-        '<div class="gk-epi-node ' + escHtml(st) + '">' +
-          '<div class="gk-epi-top">' +
-            '<strong>' + escHtml(h.hypothesis_id || "假说") + "</strong>" +
-            '<span class="chip ' + cls + '" style="font-size:10px;padding:1px 6px;">' + escHtml(verdictCn[st] || st) + "</span>" +
-          "</div>" +
-          '<div class="gk-epi-stmt">' + escHtml(h.statement || "") + "</div>" +
-          (anchors.length
-            ? '<div class="chip-row">' + anchors.map(function (ent) {
-                return '<button class="chip" data-gk-ent="' + escHtml(ent) + '" type="button" style="font-size:10px;padding:1px 6px;">定位 ' + escHtml(ent) + "</button>";
-              }).join("") + "</div>"
-            : "") +
-        "</div>"
-      );
-    }).join("");
-
-    var evsHtml = allEvs.slice(0, 4).map(function (e) {
-      var src = e.source_uri || e.source_type || "外部依据";
-      var ents = (e.entity_ids || (e.anchors && e.anchors.entity_ids) || []).slice(0, 3);
-      return (
-        '<div style="font-size:11px;padding:5px 7px;border:1px solid var(--border-subtle);border-radius:6px;display:flex;flex-direction:column;gap:3px;">' +
-          '<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">' +
-            '<strong style="color:var(--green);">' + escHtml(e.evidence_id || "依据") + "</strong>" +
-            '<span class="mono" style="font-size:9.8px;color:var(--text-muted);max-width:175px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + escHtml(src) + '">' + escHtml(src) + "</span>" +
-          "</div>" +
-          '<div style="color:var(--text-sec);line-height:1.4;">' + escHtml(e.summary || e.claim || "") + "</div>" +
-          (ents.length
-            ? '<div class="chip-row">' + ents.map(function (ent) {
-                return '<button class="chip" data-gk-ent="' + escHtml(ent) + '" type="button" style="font-size:10px;padding:1px 6px;">' + escHtml(ent) + "</button>";
-              }).join("") + "</div>"
-            : "") +
-        "</div>"
-      );
-    }).join("");
-
-    var card = document.createElement("div");
-    card.className = "gk-card";
-    card.setAttribute("data-gk-mark", "EpistemicBalanceTree");
-    card.innerHTML =
-      '<div class="gk-card-hdr">' +
-        '<span class="gk-card-title"><span class="gk-tier-dot epistemic"></span>证据与假说对撞核验</span>' +
-        '<span class="gk-scope-pill">含已排除分支</span>' +
-      "</div>" +
-      '<div class="gk-card-body">' +
-        '<div class="gk-epi-stats">' +
-          '<span class="chip ok" style="font-size:10.5px;">支持 ' + supN + "</span>" +
-          '<span class="chip bad" style="font-size:10.5px;">已排除 ' + refN + "</span>" +
-          (unmN > 0 ? '<span class="chip warn" style="font-size:10.5px;">待测 ' + unmN + "</span>" : "") +
-          '<span class="chip" style="font-size:10.5px;">依据 ' + allEvs.length + "</span>" +
-        "</div>" +
-        hypsHtml +
-        evsHtml +
-      "</div>";
-
-    card.querySelectorAll("[data-gk-ent]").forEach(function (b) {
-      b.addEventListener("click", function () { setSelection([b.getAttribute("data-gk-ent")], { openInspect: true }); });
-    });
-    return card;
+    return GlossResearch.browser(crys);
   }
 
   /* Cross-Figure Entity Metro Strip */
@@ -532,6 +417,8 @@
 
   /* Interactive CutoffGate Control Card (display_subset honest scope) */
   function gkBuildCutoffControlCard(selId, selSpec, curVal, matchInfo) {
+    var field = selSpec.bind && selSpec.bind.field;
+    var displayField = typeof GlossHumanizer !== "undefined" ? GlossHumanizer.humanizeColumn(field,getActiveCrystal()) : field;
     var dom = selSpec.domain || [0, 1];
     var d0 = Number(dom[0]), d1 = Number(dom[1]);
     var step = selSpec.step || Number(((d1 - d0) / 40).toPrecision(2)) || 0.05;
@@ -548,11 +435,11 @@
       '<div class="gk-card-body">' +
         '<div class="gk-cutoff-ctrl">' +
           '<div style="display:flex;justify-content:space-between;align-items:baseline;">' +
-            '<span class="mono" style="font-size:11.5px;font-weight:700;color:var(--accent);">' + escHtml((selSpec.bind && selSpec.bind.field) + " " + opTxt + " " + gkFmtNum(curVal)) + "</span>" +
+            '<span class="mono" title="' + escHtml(field) + '" style="font-size:11.5px;font-weight:700;color:var(--accent);">' + escHtml(displayField + " " + opTxt + " " + gkFmtNum(curVal)) + "</span>" +
             '<span class="chip active" data-gk-cut-cnt="1" style="font-size:10.5px;">命中 ' + (matchInfo ? (matchInfo.matchedRows + " / " + matchInfo.totalRows) : "—") + "</span>" +
           "</div>" +
-          '<input type="range" min="' + d0 + '" max="' + d1 + '" step="' + step + '" value="' + curVal + '" data-gk-cut-range="' + escHtml(selId) + '" />' +
-          '<div class="gk-cutoff-meta"><span>' + escHtml(gkFmtNum(d0)) + "</span><span>未命中点保留背景退暗（不删点）</span><span>" + escHtml(gkFmtNum(d1)) + "</span></div>" +
+          '<input type="range" aria-label="' + escHtml(displayField + " 高亮阈值") + '" min="' + d0 + '" max="' + d1 + '" step="' + step + '" value="' + curVal + '" data-gk-cut-range="' + escHtml(selId) + '" />' +
+          '<div class="gk-cutoff-meta"><span>' + escHtml(gkFmtNum(d0)) + "</span><span>其余点会变淡，数据保留</span><span>" + escHtml(gkFmtNum(d1)) + "</span></div>" +
         "</div>" +
       "</div>";
 
@@ -564,7 +451,7 @@
         var res = evaluateCutoffSelection(selId, selSpec, nextV);
         var lbl = card.querySelector(".mono");
         var cnt = card.querySelector("[data-gk-cut-cnt]");
-        if (lbl) lbl.textContent = (selSpec.bind && selSpec.bind.field) + " " + opTxt + " " + gkFmtNum(nextV);
+        if (lbl) lbl.textContent = displayField + " " + opTxt + " " + gkFmtNum(nextV);
         if (cnt && res) GlossMotion.renderOdometer(cnt, "命中 " + res.matchedRows + " / " + res.totalRows);
         updateAllStageHighlights();
         if (state.activeSurface === "manuscript-plate") renderPlateSurfaceHighlights();

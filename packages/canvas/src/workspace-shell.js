@@ -63,10 +63,10 @@
   var GLOSS_VIEW_CATALOG = [
     { type: "figure",    label: "图表画布",   sub: "交互矢量图与坐标核验", icon: "prism" },
     { type: "diff",      label: "版本差异",   sub: "新旧图实体变动与修订", icon: "gitBranch" },
-    { type: "graph",     label: "跨图关系图", sub: "拓扑演化、共享与反转", icon: "gitBranch" },
+    { type: "graph",     label: "跨图关系图", sub: "追踪集合、成员和来源图", icon: "gitBranch" },
     { type: "table",     label: "原始数据表", sub: "全文检索与反向定位",   icon: "table" },
     { type: "inspector", label: "数据检视",   sub: "选中真相、阈值与对比", icon: "sliders" },
-    { type: "epistemic", label: "核验与假说", sub: "保真审计与正反假说树", icon: "shield" },
+    { type: "epistemic", label: "核验与假说", sub: "核验结果、证据来源和研究决定", icon: "shield" },
     { type: "comments",  label: "审阅批注",   sub: "图钉讨论与回执导出",   icon: "comment" },
     { type: "source",    label: "绘图源码",   sub: "R / Python 生成脚本",  icon: "code" },
     { type: "legend",    label: "活体图注",   sub: "@entity / 假说联动",   icon: "fileText" },
@@ -280,14 +280,14 @@
         }).join("") + "</select>"
       : "";
 
-    var hasDrops = Boolean(crys.dropXray && crys.dropXray.n_unique_layer_drops > 0);
+    var hasDrops = GlossTrust.markers(crys).length > 0;
     toolbarEl.innerHTML =
       '<div class="ws-tb-lead">' + figSelectHtml + versions + "</div>" +
       '<div class="ws-tb-trail">' +
         '<button class="btn sm' + (state.commentTool ? " active" : "") + '" data-ws-tool="comment" type="button" title="点击图面插图钉批注">' + ico("comment", "sm") + "批注</button>" +
         '<button class="btn sm' + (state.brushTool ? " active" : "") + '" data-ws-tool="brush" type="button" title="拖拽框选数据点">' + ico("boxSelect", "sm") + "框选</button>" +
         '<button class="btn sm' + (state.calloutTool ? " active" : "") + '" data-ws-tool="callout" type="button" title="点击数据点添加引线">' + ico("pin", "sm") + "引线</button>" +
-        (hasDrops ? '<button class="btn sm' + (state.showOobXray ? " active" : "") + '" data-ws-tool="xray" type="button" title="透视越界隐藏点">' + ico("eye", "sm") + "透视</button>" : "") +
+        (hasDrops ? '<button class="btn sm' + (state.showOobXray && state.activeFigId === crys.figure_id ? " active" : "") + '" data-ws-tool="xray" data-xray-fig="' + escHtml(crys.figure_id) + '" type="button" title="在图边标出越界点">' + ico("eye", "sm") + "越界点</button>" : "") +
         '<button class="btn sm" data-ws-zoom="-" type="button" title="缩小">−</button>' +
         '<span class="mono" data-ws-zoom-lbl="1" style="font-size:10.5px;min-width:36px;text-align:center;">' + Math.round(localZoom * 100) + "%</span>" +
         '<button class="btn sm" data-ws-zoom="+" type="button" title="放大">+</button>' +
@@ -414,7 +414,10 @@
         if (tk === "comment") { state.commentTool = !state.commentTool; state.brushTool = false; state.calloutTool = false; }
         else if (tk === "brush") { state.brushTool = !state.brushTool; state.commentTool = false; state.calloutTool = false; }
         else if (tk === "callout") { state.calloutTool = !state.calloutTool; state.commentTool = false; state.brushTool = false; }
-        else if (tk === "xray") { state.showOobXray = !state.showOobXray; }
+        else if (tk === "xray") {
+          if (activateFigureContext(crys.figure_id)) renderTopbar();
+          state.showOobXray = !state.showOobXray;
+        }
         updateStageToolButtons();
         refreshWorkspaceViewsOnSelection();
       });
@@ -568,7 +571,7 @@
     var crys = _resolveViewCrystal(view);
     var epiCard = gkBuildEpistemicBalanceCard(crys);
     if (epiCard) scroll.appendChild(epiCard);
-    renderSpaceTab(scroll);
+    renderSpaceTab(scroll, !!epiCard);
   }
 
   function _renderCommentsPrimitive(view, groupId, toolbarEl, bodyEl) {
@@ -646,7 +649,7 @@
         fBox.style.display = "flex";
         fBox.innerHTML =
           '<div class="gk-card-hdr"><span class="gk-card-title">' + escHtml(citationInfo.id) + '</span><span class="chip ' + (d.reverification_status === "refutes" ? "bad" : "ok") + '" style="font-size:10px;">' + escHtml(stTxt) + "</span></div>" +
-          '<div class="gk-card-body"><div style="font-size:12px;color:var(--text-sec);line-height:1.5;">' + escHtml(d.statement || d.summary || d.claim || "") + "</div></div>";
+          '<div class="gk-card-body"><div style="font-size:12px;color:var(--text-sec);line-height:1.5;">' + GlossReferences.prose(d.statement || d.claim_summary || d.summary || d.claim) + "</div></div>";
         return;
       }
       if (!state.selectedEntities || !state.selectedEntities.length) {

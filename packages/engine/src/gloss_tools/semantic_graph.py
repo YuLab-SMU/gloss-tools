@@ -29,6 +29,7 @@ import statistics
 from typing import Any
 
 from .bundle import (
+    LEGACY_MEMBER_SEPARATOR,
     MICRO_CARDINALITY_THRESHOLD,
     MICRO_ENTITY_ROLES,
     GlossBundle,
@@ -69,11 +70,6 @@ BOILERPLATE_TOKENS = {
 
 BOILERPLATE_RE = re.compile(
     r"^(?:(?:cluster|group|batch|set|cat|category|type|panel|level|class|grp|c|g)[\s_\-]?\d+|\d{1,2})$",
-    re.IGNORECASE,
-)
-
-COMPOUND_LIST_COL_RE = re.compile(
-    r"^(?:geneid|gene_id|gene_ids|core_enrichment|genes|gene_list|members|member_ids)$",
     re.IGNORECASE,
 )
 
@@ -298,7 +294,7 @@ def _discover_bundle_paths(project_dir: Path) -> list[Path]:
 
 def _compute_project_fingerprint(project_dir: Path, bpaths: list[Path]) -> str:
     """Fast deterministic fingerprint over crystal manifests & `.gloss.work/*.json` mtimes."""
-    parts: list[str] = [GRAPH_SCHEMA_VERSION]
+    parts: list[str] = [GRAPH_SCHEMA_VERSION, "row-scoped-members-v1"]
     for bp in bpaths:
         rel = bp.relative_to(project_dir).as_posix()
         st = bp.stat()
@@ -1032,6 +1028,10 @@ def build_semantic_graph(
         per_fig_ent_status: dict[str, str] = {}
         per_fig_ent_normalized: dict[str, bool] = {}
 
+        # Older captures may omit entity declarations for conventional lists.
+        member_fields = {key: ("feature", False) for key, sep in b.member_delimiters.items()
+                         if sep is LEGACY_MEMBER_SEPARATOR}
+
         for ent in am.get("entities") or []:
             raw_role = str(ent.get("entity_role") or "entity")
             ename = str(ent.get("name") or raw_role)
@@ -1064,6 +1064,7 @@ def build_semantic_graph(
                         or col_s.lower() in MICRO_ENTITY_ROLES
                         or len(uniq_probe) > MICRO_CARDINALITY_THRESHOLD
                     ):
+                        member_fields.pop((tid, col_s), None)
                         pool_id = f"pool:{fig_id}:{tid}:{col_s}"
                         nodes[pool_id] = {
                             "id": pool_id,
@@ -1088,7 +1089,6 @@ def build_semantic_graph(
                             }
                         )
                         continue
-                    entity_bindings_by_table[tid].append((col_s, raw_role, crole))
                     loaded = b.load_table(tid)
                     if not loaded:
                         continue
@@ -1098,18 +1098,27 @@ def build_semantic_graph(
                         str(bind.get("scope") or "") == "background_ranked"
                         or (len(rows) > 500 and any(k in cols for k in ("runningScore", "runningES", "geneList")))
                     )
-                    delim = bind.get("delimiter")
+                    delim = b.member_delimiters.get((tid, col_s))
                     row_filter = str(bind.get("row_filter") or "")
+                    tips_only = is_tree_tbl or "isTip == TRUE" in row_filter or "is_leaf == TRUE" in row_filter
+                    if is_bg_ranked:
+                        member_fields.pop((tid, col_s), None)
+                    elif delim:
+                        member_fields[tid, col_s] = (crole, tips_only)
+                    # A set's colour/size is measured on its row. Never
+                    # attach the statistic to a member or a joined list ID.
+                    if not delim:
+                        entity_bindings_by_table[tid].append((col_s, raw_role, crole))
                     seen_bg_toks: set[str] = set()
                     for r in rows:
-                        if is_tree_tbl or "isTip == TRUE" in row_filter or "is_leaf == TRUE" in row_filter:
+                        if tips_only:
                             tip_flag = str(r.get("isTip") if "isTip" in cols else r.get("is_leaf", "")).strip().upper()
                             if tip_flag and tip_flag != "TRUE":
                                 continue
                         raw_v = r.get(col_s)
                         if raw_v is None:
                             continue
-                        raw_parts = [p.strip() for p in str(raw_v).split(str(delim))] if (delim and str(delim) in str(raw_v)) else [raw_v]
+                        raw_parts = delim.split(str(raw_v)) if delim else [raw_v]
                         rid = int(r["_row_id"]) if str(r.get("_row_id", "")).isdigit() else None
                         is_drop = rid is not None and rid in dropped_rids_by_tid.get(tid, set())
                         for part_v in raw_parts:
@@ -1144,83 +1153,85 @@ def build_semantic_graph(
                     if eid and eid not in per_fig_ent_status:
                         per_fig_ent_status[eid] = "excluded_pre_plot_funnel"
 
-        # Compound set membership unpacking (`geneID` / `core_enrichment` -> `set -> contains_member -> ent`)
-        raw_loaded = b.load_table("raw")
-        if raw_loaded:
-            rcols, rrows = raw_loaded
-            comp_cols = [c for c in rcols if COMPOUND_LIST_COL_RE.match(c)]
-            if comp_cols:
-                label_col = next((c for c in ("Description", "ID", "pathway", "term", "Cluster") if c in rcols), None)
-                cond_col = next((c for c in ("Cluster", "perturbation", "treatment", "group") if c in rcols), None)
-                for ridx, r in enumerate(rrows):
-                    set_lbl = normalize_entity_token(r.get(label_col)) if label_col else f"row_{ridx + 1}"
-                    cond_lbl = normalize_entity_token(r.get(cond_col)) if cond_col else ""
-                    if not set_lbl:
-                        continue
-                    members: list[str] = []
-                    for cc in comp_cols:
-                        raw_list = str(r.get(cc) or "").strip()
-                        if not raw_list or raw_list.upper() == "NA":
-                            continue
-                        for part in re.split(r"[/,;]+", raw_list):
-                            g = normalize_entity_token(part)
-                            if g:
-                                members.append(g)
-                    uniq_members = list(dict.fromkeys(members))
-                    if not uniq_members:
-                        continue
-                    set_key = _sha256_short(f"{set_lbl}|{cond_lbl}|{ridx}", 8)
-                    sid = f"set:{fig_id}:{set_key}"
-                    nodes[sid] = {
-                        "id": sid,
-                        "kind": "group_set",
-                        "figure_id": fig_id,
-                        "label": set_lbl,
-                        "condition": cond_lbl or None,
-                        "go_id": normalize_entity_token(r.get("ID")) or None,
-                        "p_adjust": parse_float(r.get("p.adjust")),
-                        "member_count": len(uniq_members),
-                        "members_preview": uniq_members[:12],
+        # A row can contain several unrelated lists. Each gets its own
+        # membership edges, even across identical terms and conditions.
+        for (tid, column), (member_role, tips_only) in member_fields.items():
+            delim = b.member_delimiters[tid, column]
+            loaded = b.load_table(tid)
+            if not loaded:
+                continue
+            rcols, rrows = loaded
+            label_col = next((c for c in ("Description", "ID", "pathway", "term", "Cluster") if c in rcols), None)
+            cond_col = next((c for c in ("Cluster", "perturbation", "treatment", "group") if c in rcols), None)
+            for ridx, r in enumerate(rrows):
+                if tips_only and str(r.get("isTip", r.get("is_leaf", ""))).strip().upper() not in ("", "TRUE"):
+                    continue
+                raw_list = str(r.get(column) or "")
+                parts = delim.split(raw_list)
+                uniq_members = list(dict.fromkeys(filter(None, map(normalize_entity_token, parts))))
+                if not uniq_members:
+                    continue
+                row_id = str(r.get("_row_id") or ridx + 1)
+                set_lbl = (normalize_entity_token(r.get(label_col)) if label_col else "") or f"row_{row_id}"
+                cond_lbl = normalize_entity_token(r.get(cond_col)) if cond_col else ""
+                # Retain established IDs for single-list raw tables.
+                key = f"{set_lbl}|{cond_lbl}|{ridx}"
+                if tid != "raw" or len(member_fields) > 1:
+                    key = json.dumps([tid, column, row_id, ridx])
+                sid = f"set:{fig_id}:{_sha256_short(key, 8)}"
+                nodes[sid] = {
+                    "id": sid,
+                    "kind": "group_set",
+                    "figure_id": fig_id,
+                    "label": set_lbl,
+                    "table_id": tid,
+                    "row_id": row_id,
+                    "column": column,
+                    "condition": cond_lbl or None,
+                    "go_id": normalize_entity_token(r.get("ID")) or None,
+                    "p_adjust": parse_float(r.get("p.adjust")),
+                    "member_count": len(uniq_members),
+                    "members_preview": uniq_members[:12],
+                }
+                edges.append(
+                    {
+                        "source": fid_node,
+                        "target": sid,
+                        "rel": "has_set",
+                        "basis": "compiled",
+                        "weight": 1.0,
+                        "meta": {"member_count": len(uniq_members)},
                     }
+                )
+                # Link pathway entity -> set if present
+                p_eid = canonical_entity_node_id("pathway", set_lbl)
+                if p_eid in entity_registry:
                     edges.append(
                         {
-                            "source": fid_node,
+                            "source": p_eid,
                             "target": sid,
-                            "rel": "has_set",
+                            "rel": "represents_set",
                             "basis": "compiled",
                             "weight": 1.0,
-                            "meta": {"member_count": len(uniq_members)},
+                            "meta": {"figure_id": fig_id},
                         }
                     )
-                    # Link pathway entity -> set if present
-                    p_eid = canonical_entity_node_id("pathway", set_lbl)
-                    if p_eid in entity_registry:
+                for g in uniq_members:
+                    geid = _register_entity(member_role, g, fig_id, presence="embedded")
+                    if geid:
                         edges.append(
                             {
-                                "source": p_eid,
-                                "target": sid,
-                                "rel": "represents_set",
-                                "basis": "compiled",
-                                "weight": 1.0,
-                                "meta": {"figure_id": fig_id},
+                                "source": sid,
+                                "target": geid,
+                                "rel": "contains_member",
+                                "basis": "normalized",
+                                "weight": 0.9,
+                                "meta": {"figure_id": fig_id, "set_label": set_lbl},
                             }
                         )
-                    for g in uniq_members:
-                        geid = _register_entity("feature", g, fig_id, presence="embedded")
-                        if geid:
-                            edges.append(
-                                {
-                                    "source": sid,
-                                    "target": geid,
-                                    "rel": "contains_member",
-                                    "basis": "normalized",
-                                    "weight": 0.9,
-                                    "meta": {"figure_id": fig_id, "set_label": set_lbl},
-                                }
-                            )
-                            if geid not in per_fig_ent_status:
-                                per_fig_ent_status[geid] = "embedded"
-                                per_fig_ent_normalized[geid] = True
+                        if geid not in per_fig_ent_status:
+                            per_fig_ent_status[geid] = "embedded"
+                            per_fig_ent_normalized[geid] = True
 
         # Emit `appears_in` edges for this figure
         for eid, status in per_fig_ent_status.items():
@@ -2509,6 +2520,9 @@ def export_compact_canvas_graph(graph_doc: dict[str, Any]) -> dict[str, Any]:
             for al in n.get("aliases") or []:
                 entity_aliases[al] = cid
 
+    # Keep the old term-wide summary for discovery. Exact drill-down uses
+    # the scoped set ID and does not depend on the capped reverse preview.
+    sets_by_id: dict[str, dict[str, Any]] = {}
     set_to_members: dict[str, list[str]] = defaultdict(list)
     member_to_sets: dict[str, list[dict[str, Any]]] = defaultdict(list)
 
@@ -2542,10 +2556,20 @@ def export_compact_canvas_graph(graph_doc: dict[str, Any]) -> dict[str, Any]:
             if sn and en and sn.get("kind") == "group_set" and en.get("kind") == "entity":
                 slbl = sn.get("label") or ""
                 glbl = en["canonical_id"]
+                if sn["id"] not in sets_by_id:
+                    sets_by_id[sn["id"]] = {
+                        "label": slbl, "figure_id": sn.get("figure_id"), "condition": sn.get("condition"),
+                        "table_id": sn.get("table_id"), "row_id": sn.get("row_id"), "column": sn.get("column"),
+                        "members": [],
+                    }
+                sets_by_id[sn["id"]]["members"].append(glbl)
                 if slbl and glbl not in set_to_members[slbl]:
                     set_to_members[slbl].append(glbl)
                 member_to_sets[glbl].append(
-                    {"set_label": slbl, "figure_id": sn.get("figure_id"), "condition": sn.get("condition"), "basis": e["basis"]}
+                    {
+                        "set_id": sn["id"], "set_label": slbl, "figure_id": sn.get("figure_id"),
+                        "condition": sn.get("condition"), "basis": e["basis"],
+                    }
                 )
 
     # Cap per-entity neighbor list cleanly for lean HTML payload
@@ -2588,6 +2612,7 @@ def export_compact_canvas_graph(graph_doc: dict[str, Any]) -> dict[str, Any]:
         "entity_meta": entity_meta,
         "entity_aliases": entity_aliases,
         "entity_neighbors": trimmed_neighbors,
+        "sets_by_id": sets_by_id,
         "set_to_members": dict(set_to_members),
         "member_to_sets": {k: v[:8] for k, v in member_to_sets.items()},
         "variables_by_fig": dict(variables_by_fig),

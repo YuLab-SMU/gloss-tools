@@ -568,6 +568,7 @@ def _execute_deterministic_check(primary_bundle: GlossBundle, check_spec: dict[s
         "target_scope": f"{tb.path.name}:{tid}",
         "bound_capture_id": tb.capture_id,
         "method": method,
+        "compared_feature": str(feature_row),
         "query_summary": f"Compare '{feature_row}' in focus {focus_ents} (n={len(fv)}) vs reference peers (n={len(rv)}), expecting {expect_dir}",
         "observed_result": f"Focus median={f_med:.3f} (mean={f_mean:.3f}) vs reference median={r_med:.3f} (mean={r_mean:.3f}, z_diff={z_diff:.2f}{fc_str})",
         "verdict": verdict,

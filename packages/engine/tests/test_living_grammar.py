@@ -396,3 +396,40 @@ def test_put_artifact_gate_auto_compose_mcp_cli_and_living_roundtrip(tmp_path: P
     assert env is not None
     assert env["capabilities"]["has_trees"] is True
     assert env["living_grammar"]["spec"]["surface"]["type"] == "manuscript-plate"
+
+
+def test_record_guides_are_display_only_and_private(tmp_path: Path) -> None:
+    from gloss_tools.living_unit import build_crystal_envelope
+
+    bdir = _make_rich_bundle(tmp_path)
+    guide = {
+        "source": "Private notes comparing SPP1 and TJP1",
+        "title": "Which value is higher?",
+        "objects": [["Genes", ["SPP1", "TJP1"]]],
+    }
+    spec = {
+        "grammar": "gloss-living/v1",
+        "surface": {"type": "workbench"},
+        "views": [],
+        "record_guides": {"h": {**guide, "verdict": "supports"}},
+    }
+    result = validate_living_spec(bdir, spec)
+    assert result["ok"], result["diagnostics"]
+    assert result["normalized_spec"]["record_guides"] == {"h": guide}
+
+    invalid = {**guide, "objects": [["Genes", ["absent"]]]}
+    bad = validate_living_spec(bdir, {**spec, "record_guides": {"h": invalid}})
+    assert not bad["ok"]
+    assert "record_guides.h" in str(bad["diagnostics"])
+
+    saved = put_artifact(bdir, artifact_id="read-guide", kind="living_spec", slot="headless", content=spec)
+    assert saved["ok"]
+    archive = build_crystal_envelope(bdir)
+    assert archive["living_grammar"]["spec"]["record_guides"] == {"h": guide}
+    isolated = build_crystal_envelope(bdir, include_project_crystals=False)
+    assert "record_guides" not in isolated["living_grammar"]["spec"]
+    for mode in ("review", "public"):
+        for whole_project in (True, False):
+            env = build_crystal_envelope(bdir, include_project_crystals=whole_project, share_mode=mode)
+            assert "record_guides" not in env["living_grammar"]["spec"]
+            assert guide["source"] not in json.dumps(env)

@@ -474,7 +474,7 @@
           fb.style.display = "flex";
           fb.innerHTML =
             '<div><strong>' + escHtml(citationInfo.id) + '</strong> <span class="chip ' + (d.reverification_status === "refutes" ? "bad" : "ok") + '" style="font-size:10px;">' + escHtml(stTxt) + "</span> — " +
-              escHtml(d.statement || d.summary || d.claim || "") +
+              GlossReferences.prose(d.statement || d.claim_summary || d.summary || d.claim) +
               (d.source_uri ? ' <span class="mono" style="color:var(--text-muted);font-size:10.5px;">[' + escHtml(d.source_uri) + "]</span>" : "") +
             "</div>" +
             '<button class="btn sm" id="btn-fb-close" type="button">收起</button>';
@@ -765,9 +765,15 @@
     if (figA && state.crystals[figA]) list.push(figA);
     if (figB && state.crystals[figB] && list.indexOf(figB) < 0) list.push(figB);
     if (!list.length) return;
-    state.activeFigId = list[0];
+    activateFigureContext(list[0]);
     state.stageFigIds = list;
+    state.selectedMark = state.brushedBoxPt = null;
+    state.brushedMarks = [];
+    state.inspectSubTab = "selection";
+    state.workbenchRequested = true;
+    syncDefaultArtifactSlots();
     state.selectedEntities = (highlightEntities || []).filter(Boolean);
+    state.returnGraph = state.selectedEntities;
     state.hoveredEntities = [];
     state.activeClade = null;
     state.hoveredClade = null;
@@ -778,14 +784,13 @@
 
   function _collectUnifiedGraphEdges(sg) {
     var edges = [];
-    var seenPairKind = {};
     // 1. Structural figure_relations (derived_from, expands_to, shares_domain)
     (sg.figure_relations || []).forEach(function (r, idx) {
       if (!state.crystals[r.source] || !state.crystals[r.target]) return;
       var rel = String(r.rel || "shares_domain");
       var meta = r.meta || {};
       var lbl = rel === "derived_from"
-        ? "v2 演化派生"
+        ? "派生版本"
         : (rel === "expands_to"
           ? ("展开 " + (meta.n_expanded || "?") + " 实体")
           : ("共享 " + (meta.n_shared || "?") + " 实体"));
@@ -802,14 +807,13 @@
         sampleEntities: meta.sample_entities || [],
         raw: r,
       });
-      seenPairKind[r.source + "::" + r.target + "::" + rel] = true;
     });
 
     // 2. Variable bridges & sign-flip contradictions (highest-value scientific integrity edges!)
     (sg.variable_bridges || []).forEach(function (vb, idx) {
       if (vb.same_figure || !state.crystals[vb.fig_a] || !state.crystals[vb.fig_b]) return;
       var nFlips = Number(vb.n_sign_flips || 0);
-      var rhoStr = isFinite(Number(vb.spearman_rho)) ? ("ρ=" + Number(vb.spearman_rho).toFixed(2)) : "变量桥";
+      var rhoStr = vb.spearman_rho != null && isFinite(Number(vb.spearman_rho)) ? ("ρ=" + Number(vb.spearman_rho).toFixed(2)) : "变量桥";
       var lbl = nFlips > 0 ? (rhoStr + " · " + nFlips + " 反转") : rhoStr;
       var ents = (vb.sign_flips || []).slice(0, 8).map(function (sf) {
         return String(sf.entity_key || "").split("@")[0].trim();
@@ -860,8 +864,11 @@
       if (grp.length > 1) {
         var hasDer = grp.some(function (x) { return x.rel === "derived_from"; });
         var flipSub = grp.find(function (x) { return x.rel === "sign_flip"; });
-        if (hasDer && flipSub) lead.label = "v2 演化 · " + (flipSub.bridge ? flipSub.bridge.n_sign_flips + " 反转" : "符号反转");
-        else lead.label = lead.label + " (+" + (grp.length - 1) + ")";
+        if (hasDer && flipSub) lead.label = "派生 · 反转";
+        else if (hasDer) {
+          lead.label = "派生 · " + (grp.some(function (e) { return e.rel === "expands_to"; }) ? "展开" :
+            grp.some(function (e) { return e.category === "bridge"; }) ? "变量" : "共享");
+        } else lead.label = lead.label + " (+" + (grp.length - 1) + ")";
         var allEnts = [];
         grp.forEach(function (x) {
           (x.sampleEntities || []).forEach(function (ent) { if (allEnts.indexOf(ent) < 0) allEnts.push(ent); });
@@ -873,108 +880,38 @@
   }
 
   function renderSemanticGraphPrimitive(hostEl, opts) {
-    opts = opts || {};
-    var embedded = Boolean(opts.embedded);
-    var onOpenFigure = opts.onOpenFigure || function (fid) { _jumpToSideBySideCompare(fid, null, []); };
-    var onComparePair = opts.onComparePair || function (a, b, ents) { _jumpToSideBySideCompare(a, b, ents); };
-
-    hostEl.innerHTML = "";
-    var sg = state.envelope && state.envelope.semantic_graph;
-    if (!sg || state.figureOrder.length < 2) {
-      hostEl.innerHTML = '<div class="muted-empty" style="margin:auto;">当前仅载入单张图表，跨图关系图谱会在多图课题空间自动激活。</div>';
+    if (state.figureOrder.length < 2) {
+      hostEl.innerHTML = '<div class="muted-empty" style="margin:auto;">载入两张或更多图表后，可以在这里追踪对象。</div>';
       return;
     }
+    GlossRelations.render(hostEl, opts || {}, renderFigureTopology);
+  }
 
-    var allEdges = _collectUnifiedGraphEdges(sg);
-    var flips = sg.sign_flip_alerts || [];
-    var claims = sg.claim_ledger || [];
-    var staleClaims = claims.filter(function (c) { return c.is_stale; });
-    var staleFigSet = {};
-    staleClaims.forEach(function (c) {
-      if (c.figure_id) staleFigSet[c.figure_id] = true;
-      if (c.changed_by_figure) staleFigSet[c.changed_by_figure] = true;
-    });
-    var flipFigSet = {};
-    flips.forEach(function (f) {
-      if (f.fig_a) flipFigSet[f.fig_a] = true;
-      if (f.fig_b) flipFigSet[f.fig_b] = true;
-    });
-    var derivedFigSet = {};
-    allEdges.forEach(function (e) { if (e.rel === "derived_from") derivedFigSet[e.source] = true; });
-
-    var visEdges = allEdges.filter(function (e) {
-      if (state.graphFilter === "lineage") return e.category === "lineage";
-      if (state.graphFilter === "domain") return e.category === "domain";
-      if (state.graphFilter === "bridge") return e.category === "bridge";
-      return true;
-    });
-    if (state.graphFilter === "all" && visEdges.length > 14) {
-      var prio = visEdges.filter(function (e) { return e.rel !== "shares_domain"; });
-      var doms = visEdges.filter(function (e) { return e.rel === "shares_domain"; }).sort(function (a, b) { return b.weight - a.weight; });
-      visEdges = prio.concat(doms.slice(0, Math.max(4, 14 - prio.length)));
-    }
-
-    var displayEdges = _bundleDisplayGraphEdges(visEdges);
-
-    // Entity trajectory search OR active workspace entity selection highlight
-    var qEnt = String(state.graphSearchEntity || "").trim();
-    var activeEntList = qEnt ? [qEnt] : (embedded && state.selectedEntities && state.selectedEntities.length ? state.selectedEntities.slice(0, 3) : []);
-    var searchHitFigs = null;
-    if (activeEntList.length) {
-      searchHitFigs = {};
-      state.figureOrder.forEach(function (fid) {
-        var c = state.crystals[fid];
-        var h = findEntityHitsInCrystal(c, activeEntList);
-        if (h.count > 0) {
-          searchHitFigs[fid] = h.count;
-        } else if (qEnt) {
-          var low = qEnt.toLowerCase();
-          var matchedCnt = 0;
-          Object.keys(c.entityToMarks || {}).forEach(function (tok) {
-            if (tok.toLowerCase().indexOf(low) >= 0) matchedCnt += (c.entityToMarks[tok] || []).length;
-          });
-          if (matchedCnt > 0) searchHitFigs[fid] = matchedCnt;
-        }
-      });
-    }
-
+  function renderFigureTopology(hostEl, opts) {
+    var sg = state.envelope?.semantic_graph || {};
+    var allEdges = opts.edges;
+    var displayEdges = _bundleDisplayGraphEdges(allEdges.filter(function (e) {
+      return opts.filter === "all" || e.category === opts.filter;
+    }));
+    // Keep the same coordinates when filtering lines or following an object.
+    var layoutEdges = opts.filter === "all" ? displayEdges : _bundleDisplayGraphEdges(allEdges);
+    var cards = new Map(), wires = [], sel = null;
+    var list = document.createElement("div");
+    list.className = "rl-index";
     var compactCards = Boolean(state.graphCompactCards);
-    var lay = GlossGraphLayout.layout(state.figureOrder, sg, displayEdges, {
-      cardW: 228,
-      cardH: compactCards ? 134 : 206,
-      colGap: 100,
-      rowGap: 48,
-      padX: 68,
-      padY: 56,
+    var lay = GlossGraphLayout.layout(state.figureOrder, sg, layoutEdges, {
+      cardW: 212,
+      cardH: compactCards ? 90 : 188,
+      colGap: 116,
+      rowGap: 72,
+      padX: 22,
+      padY: 48,
       arcHeadroom: 46,
       savedOffsets: state.graphNodeOffsets || {},
     });
 
     var wrap = document.createElement("div");
     wrap.className = "fgraph-wrap rg-wrap";
-
-    // 1. Calm single-row Graph Toolbar
-    var nLin = allEdges.filter(function (e) { return e.category === "lineage"; }).length;
-    var nDom = allEdges.filter(function (e) { return e.category === "domain"; }).length;
-    var nBrg = allEdges.filter(function (e) { return e.category === "bridge"; }).length;
-
-    var toolbar = document.createElement("div");
-    toolbar.className = "rg-toolbar";
-    toolbar.innerHTML =
-      '<div class="chip-row">' +
-        '<button class="chip' + (state.graphFilter === "all" ? " active" : "") + '" data-gf="all" type="button">全部 (' + allEdges.length + ")</button>" +
-        (nLin ? '<button class="chip' + (state.graphFilter === "lineage" ? " active" : "") + '" data-gf="lineage" type="button">版本演化 (' + nLin + ")</button>" : "") +
-        (nDom ? '<button class="chip' + (state.graphFilter === "domain" ? " active" : "") + '" data-gf="domain" type="button">共享与展开 (' + nDom + ")</button>" : "") +
-        (nBrg ? '<button class="chip' + (state.graphFilter === "bridge" ? " active" : "") + '" data-gf="bridge" type="button">变量与反转 (' + nBrg + ")</button>" : "") +
-      "</div>" +
-      '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-        '<span class="mono" style="font-size:11px;color:var(--text-muted);">' + state.figureOrder.length + " 图 · " + displayEdges.length + " 连线</span>" +
-        (staleClaims.length ? '<button class="chip warn" id="btn-rg-alerts-stale" type="button" title="查看过时假说预警">待复核 ' + staleClaims.length + "</button>" : "") +
-        (flips.length ? '<button class="chip bad" id="btn-rg-alerts-flip" type="button" title="查看跨图符号反转告警">符号反转 ' + flips.length + "</button>" : "") +
-        '<input class="input" id="inp-fgraph-ent" placeholder="搜索实体点亮跨图轨迹…" value="' + escHtml(state.graphSearchEntity) + '" style="width:186px;height:26px;font-size:11.5px;" />' +
-        (state.graphSelected ? '<button class="btn sm" id="btn-fgraph-clr" type="button">取消聚焦</button>' : "") +
-      "</div>";
-    wrap.appendChild(toolbar);
 
     // 2. Infinite Dotted Canvas Shell (100% width at rest!)
     var canvasShell = document.createElement("div");
@@ -1013,45 +950,38 @@
         '<marker id="rg-arr-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 9.5 5 L 1 8.5 z" fill="' + colAccent + '"/></marker>' +
       "</defs>";
 
-    var sel = state.graphSelected;
-    var hoveredEdgeId = null;
-    // In embedded workspace panes, keep canvas unobstructed at rest (alerts stay accessible via toolbar pills!)
-    var hasAlerts = (flips.length > 0 || staleClaims.length > 0) && !state.graphAlertsDismissed && (!embedded || state.graphForceAlertsOpen);
-    var showDrawer = Boolean(sel) || hasAlerts;
-
     // Camera state (pan + zoom + semantic zoom)
-    var cam = { x: 24, y: 20, k: 1.0 };
-    var userMovedCam = false;
+    var cam = opts.camera;
+    var userMovedCam = !!cam.manual;
     var minimapEl = null;
     var minimapHideTimer = null;
 
     function updateCameraDom() {
+      cam.manual = userMovedCam;
       world.style.transform = "translate(" + cam.x.toFixed(1) + "px," + cam.y.toFixed(1) + "px) scale(" + cam.k.toFixed(4) + ")";
       viewport.style.backgroundPosition = cam.x.toFixed(1) + "px " + cam.y.toFixed(1) + "px";
       var dotStep = Math.max(12, Math.min(36, 22 * cam.k));
       viewport.style.backgroundSize = dotStep.toFixed(1) + "px " + dotStep.toFixed(1) + "px";
-      if (cam.k < 0.52) viewport.setAttribute("data-zoom", "far");
-      else viewport.removeAttribute("data-zoom");
+      viewport.style.setProperty("--rg-text", Math.min(19,Math.max(14,12/cam.k)) + "px");
+      viewport.style.setProperty("--rg-pill", Math.min(15,Math.max(12,10/cam.k)) + "px");
+      minimapEl.hidden = !userMovedCam;
+
       var zLbl = hudBar.querySelector("[data-rg-zoom-lbl]");
       if (zLbl) zLbl.textContent = Math.round(cam.k * 100) + "%";
       renderMinimap();
     }
 
     function fitGraphToViewport() {
-      var vw = viewport.clientWidth || (embedded ? 560 : Math.max(720, window.innerWidth - 40));
-      var vh = viewport.clientHeight || (embedded ? 400 : Math.max(460, window.innerHeight - 130));
-      // Reserve right margin when floating inspector/alert drawer is open so NO card sits hidden behind it!
-      var drawerReserve = (showDrawer && vw > 640) ? 352 : 0;
-      var availW = Math.max(260, vw - drawerReserve);
+      var availW = viewport.clientWidth, vh = viewport.clientHeight;
+      if (!availW || !vh) return;
       var b = lay.bounds;
       var bw = Math.max(240, b.maxX - b.minX);
       var bh = Math.max(180, b.maxY - b.minY);
-      var pad = 28;
-      var k = Math.min(1.0, Math.min((availW - pad * 2) / bw, (vh - pad * 2) / bh));
-      k = Math.max(0.36, Math.min(1.0, k));
+      var pad = 12;
+      var k = Math.max(0.35, Math.min(1.1,(availW - pad * 2) / bw, (vh - 48) / bh));
       cam.k = k;
       cam.x = Math.round((availW - bw * k) / 2 - b.minX * k);
-      cam.y = Math.round((vh - bh * k) / 2 - b.minY * k);
+      cam.y = Math.round((vh - 32 - bh * k) / 2 - b.minY * k);
       updateCameraDom();
     }
 
@@ -1074,7 +1004,7 @@
       var rects = lay.order.map(function (fid) {
         var p = lay.pos[fid];
         if (!p) return "";
-        var fill = flipFigSet[fid] ? colFlip : (staleFigSet[fid] ? colBridge : (sel && sel.kind === "node" && sel.figId === fid ? colAccent : colDomain));
+        var fill = isSelected(fid) ? colAccent : colDomain;
         return '<rect x="' + p.x + '" y="' + p.y + '" width="' + p.w + '" height="' + p.h + '" rx="12" fill="' + fill + '" opacity="0.65" />';
       }).join("");
       minimapEl.innerHTML =
@@ -1084,8 +1014,25 @@
         "</svg>";
     }
 
-    function rerenderSelf() {
-      renderSemanticGraphPrimitive(hostEl, opts);
+    function isSelected(fid) {
+      return sel && (sel.figId === fid || sel.edge?.source === fid || sel.edge?.target === fid);
+    }
+    function colorWire(w, hover) {
+      var active = sel?.kind === "edge" && w.e.subEdges.some(function (sub) { return sub.id === sel.id; });
+      var near = sel?.kind === "node" && (sel.figId === w.e.source || sel.figId === w.e.target);
+      var dimmed = sel && !active && !near;
+      var hot = active || hover;
+      w.path.setAttribute("stroke", hot && w.e.rel !== "sign_flip" ? colAccent : w.color);
+      w.path.setAttribute("stroke-width", hot ? "2.8" : "1.75");
+      w.path.setAttribute("opacity", !hover && dimmed ? "0.2" : "0.83");
+      if (w.directed) {
+        var marker = hot ? "accent" : w.e.rel === "expands_to" ? "expand" : "lineage";
+        w.path.setAttribute("marker-end","url(#rg-arr-" + marker + ")");
+      }
+      w.pill.classList.toggle("active",!!active);
+      w.pill.style.opacity = !hover && dimmed ? "0.48" : "1";
+      w.pill.setAttribute("aria-pressed", String(!!active));
+      w.row.setAttribute("aria-pressed", String(!!active));
     }
 
     function renderGraphEdgesAndPills() {
@@ -1093,82 +1040,65 @@
       board.querySelectorAll(".fgraph-edge-pill").forEach(function (el) { el.remove(); });
       var routed = GlossGraphLayout.routeEdges(displayEdges, lay.pos, {});
 
-      routed.forEach(function (rt) {
+      wires = [];
+      routed.forEach(function (rt,i) {
         var e = rt.edge;
-        var isSelEdge = sel && sel.kind === "edge" && (sel.id === e.id || (e.subEdges || []).some(function (se) { return se.id === sel.id; }));
-        var isHov = hoveredEdgeId === e.id;
-        var isNodeTouch = sel && sel.kind === "node" && (e.source === sel.figId || e.target === sel.figId);
-        var isSearchHit = searchHitFigs ? (searchHitFigs[e.source] && searchHitFigs[e.target]) : true;
-        var dimmed = (sel && !isSelEdge && !isNodeTouch) || (searchHitFigs && !isSearchHit);
-
+        function pick(ev) {
+          ev.stopPropagation();
+          opts.select({kind:"edge", id:e.id, edge:e});
+        }
         var baseCol = e.rel === "derived_from"
           ? colLineage
           : (e.rel === "expands_to"
             ? colExpand
             : (e.rel === "sign_flip" ? colFlip : (e.rel === "variable_bridge" ? colBridge : colDomain)));
-        var strokeCol = (isSelEdge || isHov) ? (e.rel === "sign_flip" ? colFlip : colAccent) : baseCol;
-        var sw = (isSelEdge || isHov)
-          ? 2.8
-          : (e.rel === "sign_flip" ? 2.2 : (e.rel === "derived_from" ? 2.0 : (e.rel === "expands_to" ? 1.85 : 1.45)));
-
         var hitPath = document.createElementNS(ns, "path");
         hitPath.setAttribute("data-fg-hit", e.id);
         hitPath.setAttribute("class", "rg-edge-hit");
         hitPath.setAttribute("d", rt.d);
-        hitPath.addEventListener("click", function (ev) {
-          ev.stopPropagation();
-          state.graphSelected = { kind: "edge", id: e.id, edge: e };
-          rerenderSelf();
-        });
+        hitPath.addEventListener("click",pick);
         edgeSvg.appendChild(hitPath);
 
         var path = document.createElementNS(ns, "path");
         path.setAttribute("data-fg-path", e.id);
         path.setAttribute("class", "rg-edge-path");
         path.setAttribute("d", rt.d);
-        path.setAttribute("stroke", strokeCol);
-        path.setAttribute("stroke-width", sw.toFixed(1));
-        path.setAttribute("opacity", dimmed ? "0.14" : (isSelEdge || isHov ? "0.98" : (e.rel === "shares_domain" ? "0.62" : "0.86")));
         if (e.category === "bridge") path.setAttribute("stroke-dasharray", e.rel === "sign_flip" ? "6,3.5" : "5,3.5");
-        if (rt.directed) {
-          if (isSelEdge || isHov) path.setAttribute("marker-end", "url(#rg-arr-accent)");
-          else if (e.rel === "derived_from") path.setAttribute("marker-end", "url(#rg-arr-lineage)");
-          else if (e.rel === "expands_to") path.setAttribute("marker-end", "url(#rg-arr-expand)");
-        }
         edgeSvg.appendChild(path);
 
         var pill = document.createElement("button");
         pill.type = "button";
-        pill.className = "fgraph-edge-pill rg-edge-pill " + e.rel + (isSelEdge ? " active" : "");
+        pill.className = "fgraph-edge-pill rg-edge-pill " + e.rel;
         pill.style.left = rt.labelX.toFixed(1) + "px";
         pill.style.top = rt.labelY.toFixed(1) + "px";
-        pill.style.opacity = dimmed ? "0.18" : "1";
         pill.setAttribute("data-fg-edge", e.id);
-        pill.title = e.explanation;
-        pill.textContent = e.label;
-        pill.addEventListener("mouseenter", function () {
-          hoveredEdgeId = e.id;
-          path.setAttribute("stroke", e.rel === "sign_flip" ? colFlip : colAccent);
-          path.setAttribute("stroke-width", "2.8");
-          path.setAttribute("opacity", "1");
+        var pair = "图 " + (state.figureOrder.indexOf(e.source)+1) + " 与图 " + (state.figureOrder.indexOf(e.target)+1);
+        pill.title = pair + " · " + e.label;
+        pill.setAttribute("aria-label",pill.title);
+        pill.textContent = e.rel === "sign_flip" && e.bridge?.n_sign_flips ?
+          e.bridge.n_sign_flips + " 处反转" : e.label.replace("派生版本","派生").replace(" 实体","");
+        var row = list.querySelector('[data-rl-edge="' + i + '"]');
+        if (!row) {
+          row = document.createElement("button");
+          row.type = "button";
+          row.dataset.rlEdge = i;
+          row.innerHTML = '<span>' + pair + '</span><b>' + escHtml(pill.textContent) + '</b>' + ico("arrow","sm");
+          row.onclick = pick;
+          list.appendChild(row);
+        }
+        var wire = {e:e, directed:rt.directed, pill:pill, path:path, row:row, color:baseCol};
+        wires.push(wire);
+        [pill,hitPath].forEach(function (elem) {
+          elem.addEventListener("mouseenter",function () { colorWire(wire,true); });
+          elem.addEventListener("mouseleave",function () { colorWire(wire,false); });
         });
-        pill.addEventListener("mouseleave", function () {
-          hoveredEdgeId = null;
-          path.setAttribute("stroke", strokeCol);
-          path.setAttribute("stroke-width", sw.toFixed(1));
-          path.setAttribute("opacity", dimmed ? "0.14" : (isSelEdge ? "0.98" : (e.rel === "shares_domain" ? "0.62" : "0.86")));
-        });
-        pill.addEventListener("click", function (ev) {
-          ev.stopPropagation();
-          state.graphSelected = { kind: "edge", id: e.id, edge: e };
-          rerenderSelf();
-        });
+        pill.addEventListener("click",pick);
+        colorWire(wire,false);
         board.appendChild(pill);
       });
     }
 
     board.appendChild(edgeSvg);
-    renderGraphEdgesAndPills();
 
     // 3. Calm Figure Node Cards with explicit connector ports & zoom-aware drag-lift
     lay.order.forEach(function (fid, idx) {
@@ -1176,64 +1106,30 @@
       var p = lay.pos[fid];
       if (!c || !p) return;
 
-      var isSelNode = sel && sel.kind === "node" && sel.figId === fid;
-      var isEdgeEnd = sel && sel.kind === "edge" && (sel.edge.source === fid || sel.edge.target === fid);
-      var isNeighbor = sel && sel.kind === "node" && visEdges.some(function (e) {
-        return (e.source === sel.figId && e.target === fid) || (e.target === sel.figId && e.source === fid);
-      });
-      var searchHits = searchHitFigs ? (searchHitFigs[fid] || 0) : 0;
-      var dimmed = (sel && !isSelNode && !isEdgeEnd && !isNeighbor) || (searchHitFigs && !searchHits);
-
       var card = document.createElement("div");
-      card.className = "fgraph-node rg-node" +
-        (isSelNode || isEdgeEnd ? " active" : "") +
-        (dimmed ? " dimmed" : "") +
-        (flipFigSet[fid] ? " is-alert-flip" : (staleFigSet[fid] ? " is-alert-stale" : ""));
+      card.className = "fgraph-node rg-node";
       card.style.left = p.x + "px";
       card.style.top = p.y + "px";
       card.style.width = lay.nodeW + "px";
       card.setAttribute("data-fg-node", fid);
 
-      var statusCls = flipFigSet[fid] ? "bad" : (staleFigSet[fid] ? "warn" : (derivedFigSet[fid] ? "derived" : "ok"));
-      var nEnts = Object.keys(c.entityToMarks || {}).length;
-      var primTbl = c.primaryTableId && c.tables && c.tables[c.primaryTableId];
-      var nRows = primTbl && primTbl.rows ? primTbl.rows.length : 0;
-
-      var badges = [];
-      if (derivedFigSet[fid]) badges.push('<span class="chip" style="font-size:9.5px;padding:0 5px;color:#43519e;border-color:#b7c0eb;">v2演化</span>');
-      if (staleFigSet[fid]) badges.push('<span class="chip warn" style="font-size:9.5px;padding:0 5px;">待复核</span>');
-      if (flipFigSet[fid]) badges.push('<span class="chip bad" style="font-size:9.5px;padding:0 5px;">符号反转</span>');
-      if (searchHits > 0) badges.push('<span class="chip active" style="font-size:9.5px;padding:0 5px;">命中 ' + searchHits + "</span>");
-
-      var hasIn = displayEdges.some(function (e) {
-        var fl = GlossGraphLayout.edgeVisualFlow(e);
-        return fl.to === fid || (!fl.directed && (fl.from === fid || fl.to === fid));
-      });
-      var hasOut = displayEdges.some(function (e) {
-        var fl = GlossGraphLayout.edgeVisualFlow(e);
-        return fl.from === fid || (!fl.directed && (fl.from === fid || fl.to === fid));
-      });
-
-      var engLbl = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeEngine(c.engine) : (c.engine || "图表");
+      card.style.height = lay.nodeH + "px";
+      var i = state.figureOrder.indexOf(fid);
+      var label = "图 " + (i+1) + " · " + GlossBench.caption(c);
+      var open = opts.embedded ? "在分屏打开" : "打开原图";
       card.innerHTML =
-        (hasIn ? '<span class="rg-port in" aria-hidden="true"></span>' : "") +
-        (hasOut ? '<span class="rg-port out" aria-hidden="true"></span>' : "") +
         '<div class="rg-node-inner">' +
-          '<div class="rg-node-hdr">' +
-            '<span class="rg-node-idx"><span class="rg-status-dot ' + statusCls + '"></span>图 ' + (idx + 1) + "</span>" +
-            '<span style="color:var(--text-muted);font-size:10px;">' + escHtml(engLbl) + "</span>" +
-          "</div>" +
+          '<div class="rg-node-hdr"><b>' + escHtml(label) + '</b>' +
+            '<button type="button" data-rg-card-open title="' + open + '" aria-label="' + open + ' · ' + escHtml(label) + '">' + ico("arrow","sm") + '</button></div>' +
           '<div class="rg-node-thumb"></div>' +
-          '<div class="rg-node-ftr">' +
-            '<div class="rg-node-title" title="' + escHtml(getLiveDisplayName(c) + (state.showTechFields ? (" (" + fid + ")") : "")) + '">' + escHtml(getLiveDisplayName(c)) + "</div>" +
-            '<div class="rg-node-meta"><span class="mono">' + (nRows ? (nRows + " 条数据") : "矢量图表") + " · " + nEnts + " 实体</span></div>" +
-            (badges.length ? '<div class="fgraph-node-badges">' + badges.join("") + "</div>" : "") +
-            '<div class="rg-node-actions">' +
-              '<button class="rg-node-act-btn" data-rg-card-detail="1" type="button" title="查看演化与关联详情">查看详情</button>' +
-              '<button class="rg-node-act-btn primary" data-rg-card-open="1" type="button" title="在交互视图中打开此图">打开大图</button>' +
-            "</div>" +
-          "</div>" +
-        "</div>";
+          '<div class="rg-node-actions"><button type="button" data-rg-card-detail="1" data-rl-fig="' + i + '"></button></div>' +
+        '</div>';
+      var row = document.createElement("button");
+      row.type = "button";
+      row.dataset.rlNode = i;
+      row.innerHTML = '<b>' + escHtml(label) + '</b><span></span>' + ico("arrow","sm");
+      list.appendChild(row);
+      cards.set(fid,{card:card, row:row, detail:card.querySelector("[data-rg-card-detail]")});
 
       var thumb = card.querySelector(".rg-node-thumb");
       if (thumb && !compactCards) {
@@ -1254,7 +1150,7 @@
       var _didDrag = false;
       card.addEventListener("pointerdown", function (ev) {
         if (ev.button !== 0) return;
-        if (ev.target && ev.target.closest && ev.target.closest(".rg-node-actions")) return;
+        if (ev.target && ev.target.closest && ev.target.closest("button")) return;
         ev.stopPropagation();
         ev.preventDefault();
         var startX = ev.clientX, startY = ev.clientY;
@@ -1315,38 +1211,82 @@
         window.addEventListener("pointerup", onUp);
       });
 
-      card.addEventListener("click", function (ev) {
+      function inspect(ev) {
         ev.stopPropagation();
         if (_didDrag) { _didDrag = false; return; }
-        state.graphSelected = { kind: "node", figId: fid };
-        rerenderSelf();
-      });
-      card.addEventListener("dblclick", function (ev) {
+        opts.select({kind:"node",figId:fid});
+      }
+      row.onclick = card.onclick = inspect;
+      card.querySelector("[data-rg-card-open]").onclick = function (ev) {
         ev.stopPropagation();
-        onOpenFigure(fid);
-      });
-      var btnDet = card.querySelector("[data-rg-card-detail]");
-      if (btnDet) btnDet.addEventListener("click", function (ev) {
+        opts.open(c);
+      };
+      card.ondblclick = function (ev) {
         ev.stopPropagation();
-        state.graphSelected = { kind: "node", figId: fid };
-        rerenderSelf();
-      });
-      var btnOpn = card.querySelector("[data-rg-card-open]");
-      if (btnOpn) btnOpn.addEventListener("click", function (ev) {
-        ev.stopPropagation();
-        onOpenFigure(fid);
-      });
+        if (!ev.target.closest("button")) opts.open(c);
+      };
       board.appendChild(card);
     });
 
+    if (displayEdges.length) list.insertAdjacentHTML("beforeend","<h3>图表之间的连线</h3>");
+    renderGraphEdgesAndPills();
     world.appendChild(board);
-    viewport.appendChild(world);
+    viewport.append(world,list);
+
+    // Mark only exact, mounted elements. Don't guess the location of an
+    // off-scale point or one flattened into a raster thumbnail.
+    function thumbnailFocus(item, marks) {
+      if (item.focus === marks) return;
+      item.focus = marks;
+      var svg = item.card.querySelector(".rg-node-thumb svg");
+      if (!svg) return;
+      svg.querySelectorAll("[data-rl-match]").forEach(function (el) { el.removeAttribute("data-rl-match"); });
+      svg.querySelectorAll(".rl-ring").forEach(function (el) { el.remove(); });
+      if (!marks?.length) return;
+      if (!item.elements) {
+        item.elements = new Map();
+        svg.querySelectorAll("[data-gloss-el]").forEach(function (el) { item.elements.set(el.dataset.glossEl,el); });
+      }
+      marks.forEach(function (m) {
+        var el = item.elements.get(m.element_id);
+        if (!el) return;
+        el.setAttribute("data-rl-match","1");
+        if (el.localName !== "circle") return;
+        var ring = document.createElementNS(ns,"circle");
+        ring.setAttribute("class","rl-ring");
+        ["cx","cy","transform"].forEach(function (a) {
+          if (el.hasAttribute(a)) ring.setAttribute(a,el.getAttribute(a));
+        });
+        ring.setAttribute("r",Math.max(Number(el.getAttribute("r")) || 0,svg.viewBox.baseVal.width * 0.022));
+        el.parentNode.appendChild(ring);
+      });
+    }
+    // Update the mounted graph in place so pan, zoom and dragged positions survive.
+    function update(focus, reports) {
+      sel = focus;
+      cards.forEach(function (item,fid) {
+        var r = reports.get(fid), active = !!isSelected(fid);
+        var content = '<span>' + escHtml(r.caption) +
+          (r.warning ? ' <em>' + escHtml(r.warning) + '</em>' : '') + '</span>';
+        item.card.classList.toggle("active",active);
+        item.card.classList.toggle("rl-found",!!r.found);
+        item.card.classList.toggle("rl-source",!!r.source);
+        thumbnailFocus(item,r.marks);
+        item.card.title = getLiveDisplayName(state.crystals[fid],true);
+        item.detail.innerHTML = content + ico("arrow","sm");
+        item.detail.setAttribute("aria-pressed",String(active));
+        item.row.setAttribute("aria-pressed",String(active));
+        item.row.classList.toggle("rl-found",!!r.found);
+        item.row.querySelector("span").innerHTML = item.detail.firstElementChild.innerHTML;
+      });
+      wires.forEach(function (w) { colorWire(w,false); });
+    }
 
     // Canvas pan, pointer-anchored wheel zoom, and background deselect
     var _panMoved = false;
     viewport.addEventListener("pointerdown", function (ev) {
       if (ev.button !== 0) return;
-      if (ev.target.closest(".fgraph-node, .fgraph-edge-pill, .rg-hud-bar, .rg-minimap, .rg-legend-pop, .rg-inspector-drawer")) return;
+      if (ev.target.closest(".rl-index, .rg-edge-hit, .fgraph-node, .fgraph-edge-pill, .rg-hud-bar, .rg-minimap, .rg-legend-pop")) return;
       var sx = ev.clientX, sy = ev.clientY, ox = cam.x, oy = cam.y, camRaf = 0;
       _panMoved = false;
       viewport.classList.add("is-panning");
@@ -1367,16 +1307,14 @@
         if (camRaf && typeof cancelAnimationFrame === "function") { cancelAnimationFrame(camRaf); camRaf = 0; updateCameraDom(); }
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
-        if (!_panMoved && state.graphSelected) {
-          state.graphSelected = null;
-          rerenderSelf();
-        }
+        if (!_panMoved) opts.select(null);
       }
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
     });
 
     viewport.addEventListener("wheel", function (ev) {
+      if (ev.target.closest(".rl-index")) return;
       ev.preventDefault();
       var rect = viewport.getBoundingClientRect();
       var px = ev.clientX - rect.left;
@@ -1402,7 +1340,7 @@
     }, { passive: false });
 
     viewport.addEventListener("dblclick", function (ev) {
-      if (ev.target.closest(".fgraph-node, .fgraph-edge-pill, .rg-hud-bar, .rg-minimap, .rg-inspector-drawer")) return;
+      if (ev.target.closest(".rl-index, .rg-edge-hit, .fgraph-node, .fgraph-edge-pill, .rg-hud-bar, .rg-minimap")) return;
       userMovedCam = false;
       fitGraphToViewport();
     });
@@ -1431,7 +1369,7 @@
       '<span class="fgraph-leg-sw"><span class="fgraph-leg-line" style="background:' + colDomain + ';"></span>共享实体' + (showTech ? " (shares_domain)" : "") + "</span>" +
       '<span class="fgraph-leg-sw"><span class="fgraph-leg-line" style="background:' + colBridge + ';border-top:2px dashed ' + colBridge + ';height:0;"></span>变量关联 (Spearman ρ)</span>' +
       '<span class="fgraph-leg-sw"><span class="fgraph-leg-line" style="background:' + colFlip + ';border-top:2px dashed ' + colFlip + ';height:0;"></span>符号反转告警</span>' +
-      '<div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">拖背景平移 · ⌘/Ctrl+滚轮缩放 · 点卡片「打开大图」进入分析</div>';
+      '<div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">拖背景平移 · ⌘/Ctrl+滚轮缩放 · 点图查对象 · 点线查共同对象</div>';
     viewport.appendChild(legendPop);
 
     hudBar.querySelectorAll("[data-rg-act]").forEach(function (b) {
@@ -1453,11 +1391,13 @@
           fitGraphToViewport();
         } else if (act === "tidy") {
           state.graphNodeOffsets = {};
-          rerenderSelf();
+          userMovedCam = cam.manual = false;
+          opts.rebuild();
           showToast("已恢复拓扑自动排布");
         } else if (act === "compact") {
           state.graphCompactCards = !state.graphCompactCards;
-          rerenderSelf();
+          userMovedCam = cam.manual = false;
+          opts.rebuild();
         } else if (act === "legend") {
           state.graphLegendOpen = !state.graphLegendOpen;
           legendPop.style.display = state.graphLegendOpen ? "flex" : "none";
@@ -1483,188 +1423,17 @@
     });
     viewport.appendChild(minimapEl);
 
-    // 6. On-Demand Floating Contextual Inspector (ONLY shown when node/edge selected OR integrity alerts active!)
-    if (showDrawer) {
-      var drawer = document.createElement("aside");
-      drawer.className = "rg-inspector-drawer" + (!sel ? " is-compact" : "");
-      var dScroll = document.createElement("div");
-      dScroll.className = "rg-inspector-scroll";
-
-      if (sel && sel.kind === "edge" && sel.edge) {
-        var ed = sel.edge;
-        var cA = state.crystals[ed.source], cB = state.crystals[ed.target];
-        var eCard = document.createElement("div");
-        eCard.className = "gk-card";
-        eCard.innerHTML =
-          '<div class="gk-card-hdr"><span class="gk-card-title"><span class="gk-tier-dot contrast"></span>关系详情 · ' + escHtml(ed.label) + '</span><button class="btn sm" id="btn-fg-back" type="button">关闭</button></div>' +
-          '<div class="gk-card-body">' +
-            '<div style="font-size:12px;font-weight:600;color:var(--text);">' + escHtml(getShortObjectLabel(cA)) + " ↔ " + escHtml(getShortObjectLabel(cB)) + "</div>" +
-            '<div style="color:var(--text-sec);line-height:1.5;">' + escHtml(ed.explanation) + "</div>" +
-            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-              '<button class="btn sm accent" id="btn-fg-pair" type="button">双图并排核验</button>' +
-              (!embedded ? '<button class="btn sm" id="btn-fg-pair-ws" type="button">在自由画布分屏对比</button>' : "") +
-            "</div>" +
-            (ed.sampleEntities && ed.sampleEntities.length
-              ? '<div><div style="font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:4px;">代表性共享实体（点击双图聚光）</div><div class="chip-row">' +
-                  ed.sampleEntities.slice(0, 12).map(function (ent) {
-                    return '<button class="chip" data-fg-jump-ent="' + escHtml(ent) + '" type="button">' + escHtml(ent) + "</button>";
-                  }).join("") +
-                "</div></div>"
-              : "") +
-            (ed.bridge && ed.bridge.sign_flips && ed.bridge.sign_flips.length
-              ? '<div><div style="font-size:11px;font-weight:600;color:var(--rose);margin-bottom:4px;">数值符号反转明细 (' + ed.bridge.n_sign_flips + " 处)</div>" +
-                  ed.bridge.sign_flips.slice(0, 8).map(function (sf) {
-                    var ent0 = String(sf.entity_key || "").split("@")[0].trim();
-                    return '<div class="fgraph-flip-row" data-fg-jump-ent="' + escHtml(ent0) + '">' +
-                      '<div style="display:flex;justify-content:space-between;"><strong>' + escHtml(sf.entity_key || "") + '</strong><span class="mono" style="color:var(--rose);font-size:10.5px;">严重度 ' + escHtml(gkFmtNum(sf.severity)) + "</span></div>" +
-                      '<div class="mono" style="font-size:10.5px;color:var(--text-sec);">' + escHtml(gkFmtNum(sf.value_a)) + " → " + escHtml(gkFmtNum(sf.value_b)) + "</div>" +
-                    "</div>";
-                  }).join("") +
-                "</div>"
-              : "") +
-          "</div>";
-        dScroll.appendChild(eCard);
-        eCard.querySelector("#btn-fg-back").addEventListener("click", function () { state.graphSelected = null; rerenderSelf(); });
-        eCard.querySelector("#btn-fg-pair").addEventListener("click", function () { onComparePair(ed.source, ed.target, ed.sampleEntities.slice(0, 3)); });
-        var bPairWs = eCard.querySelector("#btn-fg-pair-ws");
-        if (bPairWs && typeof workspaceOpenCompare === "function") {
-          bPairWs.addEventListener("click", function () { workspaceOpenCompare(ed.source, ed.target, ed.sampleEntities.slice(0, 3)); });
-        }
-        eCard.querySelectorAll("[data-fg-jump-ent]").forEach(function (b) {
-          b.addEventListener("click", function () { onComparePair(ed.source, ed.target, [b.getAttribute("data-fg-jump-ent")]); });
-        });
-      } else if (sel && sel.kind === "node" && state.crystals[sel.figId]) {
-        var nf = state.crystals[sel.figId];
-        var relEdges = allEdges.filter(function (e) { return e.source === sel.figId || e.target === sel.figId; });
-        var figClaims = claims.filter(function (cl) { return cl.figure_id === sel.figId || cl.changed_by_figure === sel.figId; });
-
-        var nCard = document.createElement("div");
-        nCard.className = "gk-card";
-        var nfEng = (typeof GlossHumanizer !== "undefined") ? GlossHumanizer.humanizeEngine(nf.engine) : (nf.engine || "图表");
-        nCard.innerHTML =
-          '<div class="gk-card-hdr"><span class="gk-card-title"><span class="gk-tier-dot truth"></span>图表详情</span><button class="btn sm" id="btn-fg-back" type="button">关闭</button></div>' +
-          '<div class="gk-card-body">' +
-            '<div style="font-weight:700;font-size:13px;">' + escHtml(getLiveDisplayName(nf)) + "</div>" +
-            '<div style="font-size:11px;color:var(--text-muted);">' + escHtml(state.showTechFields ? (nf.figure_id + " · " + (nf.engine || "gloss")) : nfEng) + "</div>" +
-            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-              '<button class="btn sm accent" id="btn-fg-open-node" type="button">' + (embedded ? "在右侧分屏打开" : "在工作台打开") + "</button>" +
-              (!embedded ? '<button class="btn sm" id="btn-fg-open-ws" type="button">在自由画布打开</button>' : "") +
-            "</div>" +
-            (figClaims.length
-              ? '<div><div style="font-size:11px;font-weight:600;color:var(--text-sec);margin-bottom:4px;">绑定假说与双哈希状态</div>' +
-                  figClaims.map(function (cl) {
-                    var chgLbl = typeof GlossHumanizer !== "undefined" ? GlossHumanizer.humanizeFigureRef(cl.changed_by_figure || "新版") : (cl.changed_by_figure || "新版");
-                    return '<div style="font-size:11px;padding:5px 7px;border-radius:6px;background:var(--bg-subtle);margin-bottom:4px;">' +
-                      "<strong>" + escHtml(cl.hypothesis_id) + "</strong> " +
-                      (cl.is_stale ? '<span class="chip warn" style="font-size:9.5px;">因 ' + escHtml(chgLbl) + " 待复核</span>" : '<span class="chip ok" style="font-size:9.5px;">哈希一致</span>') +
-                    "</div>";
-                  }).join("") +
-                "</div>"
-              : "") +
-            '<div><div style="font-size:11px;font-weight:600;color:var(--text-sec);margin-bottom:4px;">关联连线 (' + relEdges.length + ")</div>" +
-              relEdges.slice(0, 10).map(function (re) {
-                var peer = re.source === sel.figId ? re.target : re.source;
-                var pc = state.crystals[peer];
-                return '<div class="fgraph-flip-row" data-fg-pick-edge="' + escHtml(re.id) + '" style="margin-bottom:5px;">' +
-                  '<div style="display:flex;justify-content:space-between;gap:6px;"><strong>' + escHtml(getShortObjectLabel(pc)) + '</strong><span class="chip" style="font-size:9.5px;">' + escHtml(re.label) + "</span></div>" +
-                  '<div style="font-size:10.5px;color:var(--text-muted);">' + escHtml(re.explanation) + "</div>" +
-                "</div>";
-              }).join("") +
-            "</div>" +
-          "</div>";
-        dScroll.appendChild(nCard);
-        nCard.querySelector("#btn-fg-back").addEventListener("click", function () { state.graphSelected = null; rerenderSelf(); });
-        nCard.querySelector("#btn-fg-open-node").addEventListener("click", function () { onOpenFigure(sel.figId); });
-        var bOpenWs = nCard.querySelector("#btn-fg-open-ws");
-        if (bOpenWs && typeof workspaceSplitOpenFigure === "function") {
-          bOpenWs.addEventListener("click", function () {
-            state.activeFigId = sel.figId;
-            setActiveSurface("workspace");
-            workspaceSplitOpenFigure(null, sel.figId, "right");
-          });
-        }
-        nCard.querySelectorAll("[data-fg-pick-edge]").forEach(function (el) {
-          el.addEventListener("click", function () {
-            var found = allEdges.find(function (x) { return x.id === el.getAttribute("data-fg-pick-edge"); });
-            if (found) { state.graphSelected = { kind: "edge", id: found.id, edge: found }; rerenderSelf(); }
-          });
-        });
-      } else {
-        // Floating Integrity Alerts ONLY when sign flips or stale claims exist
-        if (staleClaims.length) {
-          var stCard = document.createElement("div");
-          stCard.className = "gk-card";
-          stCard.setAttribute("data-fg-stale-card", "1");
-          stCard.innerHTML =
-            '<div class="gk-card-hdr"><span class="gk-card-title"><span class="gk-tier-dot discourse"></span>跨版本假说过时预警 (' + staleClaims.length + ')</span><button class="btn sm" data-rg-dismiss-alerts="1" type="button" title="收起告警卡片">收起</button></div>' +
-            '<div class="gk-card-body">' +
-              staleClaims.map(function (cl) {
-                var fromLbl = typeof GlossHumanizer !== "undefined" ? GlossHumanizer.humanizeFigureRef(cl.figure_id) : cl.figure_id;
-                var toLbl = typeof GlossHumanizer !== "undefined" ? GlossHumanizer.humanizeFigureRef(cl.changed_by_figure || "新版") : (cl.changed_by_figure || "v2");
-                return '<div class="fgraph-flip-row" data-fg-stale-pair="' + escHtml(cl.figure_id + "||" + (cl.changed_by_figure || "")) + '">' +
-                  '<div style="display:flex;justify-content:space-between;align-items:center;"><strong>' + escHtml(cl.hypothesis_id) + '</strong><span class="chip warn" style="font-size:9.5px;">待复核</span></div>' +
-                  '<div style="font-size:10.8px;color:var(--text-sec);">原绑定 ' + escHtml(fromLbl) + " → 新版 " + escHtml(toLbl) + " · 点击并排核验</div>" +
-                "</div>";
-              }).join("") +
-            "</div>";
-          dScroll.appendChild(stCard);
-          stCard.querySelectorAll("[data-fg-stale-pair]").forEach(function (el) {
-            el.addEventListener("click", function () {
-              var parts = el.getAttribute("data-fg-stale-pair").split("||");
-              onComparePair(parts[0], parts[1], []);
-            });
-          });
-        }
-        if (flips.length) {
-          var flCard = document.createElement("div");
-          flCard.className = "gk-card";
-          flCard.setAttribute("data-fg-flips-card", "1");
-          flCard.innerHTML =
-            '<div class="gk-card-hdr"><span class="gk-card-title"><span class="gk-tier-dot contrast"></span>跨图符号反转告警 (' + flips.length + ')</span>' +
-              (!staleClaims.length ? '<button class="btn sm" data-rg-dismiss-alerts="1" type="button" title="收起告警卡片">收起</button>' : '<span class="gk-scope-pill">点击核验</span>') +
-            "</div>" +
-            '<div class="gk-card-body">' +
-              flips.slice(0, 6).map(function (sf, i) {
-                var figALbl = typeof GlossHumanizer !== "undefined" ? GlossHumanizer.humanizeFigureRef(sf.fig_a) : sf.fig_a;
-                var figBLbl = typeof GlossHumanizer !== "undefined" ? GlossHumanizer.humanizeFigureRef(sf.fig_b) : sf.fig_b;
-                return '<div class="fgraph-flip-row" data-fg-flip-idx="' + i + '">' +
-                  '<div style="display:flex;justify-content:space-between;align-items:center;"><strong>' + escHtml(sf.entity_key || sf.entity || "") + '</strong><span class="mono" style="color:var(--rose);font-size:10.5px;">' + escHtml(gkFmtNum(sf.value_a)) + " → " + escHtml(gkFmtNum(sf.value_b)) + "</span></div>" +
-                  '<div style="font-size:10.5px;color:var(--text-muted);">' + escHtml(figALbl) + " 对比 " + escHtml(figBLbl) + "</div>" +
-                "</div>";
-              }).join("") +
-            "</div>";
-          dScroll.appendChild(flCard);
-          flCard.querySelectorAll("[data-fg-flip-idx]").forEach(function (el) {
-            el.addEventListener("click", function () {
-              var sf = flips[Number(el.getAttribute("data-fg-flip-idx"))];
-              if (!sf) return;
-              var ents = [sf.entity].filter(Boolean);
-              if (sf.entity_key && sf.entity_key.indexOf("@") >= 0) ents.push(sf.entity_key.split("@")[1].trim());
-              onComparePair(sf.fig_a, sf.fig_b, ents);
-            });
-          });
-        }
-        dScroll.querySelectorAll("[data-rg-dismiss-alerts]").forEach(function (b) {
-          b.addEventListener("click", function () { state.graphAlertsDismissed = true; state.graphForceAlertsOpen = false; rerenderSelf(); });
-        });
-      }
-
-      drawer.appendChild(dScroll);
-      viewport.appendChild(drawer);
-    }
-
     canvasShell.appendChild(viewport);
-    if (!embedded && typeof GlossOnboarding !== "undefined") {
-      GlossOnboarding.renderCanvasHintBar(canvasShell, getActiveCrystal(), { prepend: true, compact: true, surface: "figure-graph" });
-    }
     wrap.appendChild(canvasShell);
-    hostEl.appendChild(wrap);
+    hostEl.replaceChildren(wrap);
 
     // Initial auto-fit after DOM layout + rAF-throttled ResizeObserver for smooth adaptive refit
-    requestAnimationFrame(function () { fitGraphToViewport(); });
+    if (userMovedCam) updateCameraDom();
+    else fitGraphToViewport();
     if (typeof ResizeObserver !== "undefined") {
       var fgRaf = 0, lastFgW = 0, lastFgH = 0;
       var fgRo = new ResizeObserver(function () {
+        if (!viewport.isConnected) { fgRo.disconnect(); return; }
         if (fgRaf) return;
         fgRaf = requestAnimationFrame(function () {
           fgRaf = 0;
@@ -1678,29 +1447,10 @@
         });
       });
       fgRo.observe(viewport);
-      if (typeof _wsResizeObservers !== "undefined") _wsResizeObservers.push(fgRo);
+      if (opts.embedded && typeof _wsResizeObservers !== "undefined") _wsResizeObservers.push(fgRo);
     }
 
-    // Wire toolbar controls
-    toolbar.querySelectorAll("[data-gf]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        state.graphFilter = btn.getAttribute("data-gf");
-        rerenderSelf();
-      });
-    });
-    var clrSel = toolbar.querySelector("#btn-fgraph-clr");
-    if (clrSel) clrSel.addEventListener("click", function () { state.graphSelected = null; rerenderSelf(); });
-    var bStale = toolbar.querySelector("#btn-rg-alerts-stale");
-    if (bStale) bStale.addEventListener("click", function () { state.graphSelected = null; state.graphAlertsDismissed = false; state.graphForceAlertsOpen = true; rerenderSelf(); });
-    var bFlip = toolbar.querySelector("#btn-rg-alerts-flip");
-    if (bFlip) bFlip.addEventListener("click", function () { state.graphSelected = null; state.graphAlertsDismissed = false; state.graphForceAlertsOpen = true; rerenderSelf(); });
-    var inp = toolbar.querySelector("#inp-fgraph-ent");
-    if (inp) {
-      inp.addEventListener("keydown", function (ev) {
-        if (ev.key === "Enter") { state.graphSearchEntity = inp.value; rerenderSelf(); }
-      });
-      inp.addEventListener("change", function () { state.graphSearchEntity = inp.value; rerenderSelf(); });
-    }
+    return update;
   }
 
   GlossPluginHost.registerSurface("figure-graph", {

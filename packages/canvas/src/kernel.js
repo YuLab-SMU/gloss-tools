@@ -1,5 +1,9 @@
   /* ===== CORE OBJECT SPACE STATE & GENERIC .GLOSS KERNEL ===== */
 
+  // Optional reader/inspector projection. The ultra-lite viewer uses the
+  // same entity index without constructing the full members panel.
+  var GlossMembers;
+
   function defaultEditDoc() {
     return {
       activeViewId: "__original__",
@@ -137,6 +141,9 @@
     // Slots & Dock state (Primitives 4 & 5)
     uiMode: "review",       // "review" (clean advisor/reviewer view) | "edit" (author vector layout polish)
     _uiModeUserSet: false,
+    reading: false,
+    workbenchRequested: null,
+    returnToReading: false,
     focusFullscreen: false,
     curtainCompare: false,
     curtainPct: 50,
@@ -172,13 +179,11 @@
     hoveredClade: null,           // { figId, treeId, nodeId, nodeKey, members, nMembers, tableId, treeKind, cx, cy }
     matrixHoverPt: null,          // { figId, x, y }
     grammarCutoffValues: {},      // { selId: numericValue }
-    graphFilter: "all",           // "all" | "lineage" | "domain" | "bridge"
-    graphSearchEntity: "",
-    graphSelected: null,          // { kind: "node"|"edge"|"flip", ... }
+    graphForceAlertsOpen: false,
+    returnGraph: null,
     graphNodeOffsets: {},         // { figId: { x, y } } persisted dragged layout in figure-graph
     graphCompactCards: false,
     graphLegendOpen: false,
-    graphAlertsDismissed: false,
 
     // Adaptive Viewport Container state
     chromeMode: "auto",           // "auto" | "full" | "compact" | "minimal" | "none"
@@ -296,6 +301,34 @@
     return { cols: cols, rows: out };
   }
 
+  // Numeric helpers shared by row binding, filters and optional analysis cards.
+  function gkParseNum(v) {
+    if (v === null || v === undefined || v === "") return null;
+    if (typeof v === "number") return isFinite(v) ? v : null;
+    var s = String(v).trim();
+    if (!s || s === "NA" || s === "NaN" || s === "null" || s === "Inf" || s === "-Inf") return null;
+    var n = Number(s);
+    return isFinite(n) ? n : null;
+  }
+
+  function gkSortedNums(rows, col) {
+    var out = [];
+    (rows || []).forEach(function (r) {
+      var n = gkParseNum(r && r[col]);
+      if (n !== null) out.push(n);
+    });
+    out.sort(function (a, b) { return a - b; });
+    return out;
+  }
+
+  function gkQuantile(sorted, p) {
+    if (!sorted || !sorted.length) return null;
+    if (sorted.length === 1) return sorted[0];
+    var h = (sorted.length - 1) * p;
+    var lo = Math.floor(h), hi = Math.min(sorted.length - 1, lo + 1);
+    return sorted[lo] + (h - lo) * (sorted[hi] - sorted[lo]);
+  }
+
   function cleanToken(raw) {
     if (raw === null || raw === undefined) return "";
     var s = String(raw).trim();
@@ -321,6 +354,7 @@
     var chosen = (best && best.text) || String(rawTitle || "").trim() || figId;
     var first = chosen.split("\n")[0].trim();
     return {
+      fullTitle: chosen,
       displayName: first.length > 46 ? first.slice(0, 44) + "…" : first,
       titleElementId: (best && best.elementId) || null,
     };
@@ -467,16 +501,16 @@
     return results.slice(0, 4);
   }
 
-  function getLiveDisplayName(crys) {
+  function getLiveDisplayName(crys, full) {
     if (!crys) return "未载入图表";
     if (crys.titleElementId && crys.editDoc && crys.editDoc.textOverrides && crys.editDoc.textOverrides[crys.titleElementId] !== undefined) {
       var rawOv = String(crys.editDoc.textOverrides[crys.titleElementId] || "").split("\n")[0].trim();
       var ov = (typeof GlossEditorStudio !== "undefined" && GlossEditorStudio.stripRichMarkup)
         ? GlossEditorStudio.stripRichMarkup(rawOv).trim()
         : rawOv.replace(/\*\*([^*]+)\*\*|\*([^*]+)\*|\^([^^]+)\^|_([^_]+)_/g, "$1$2$3$4").trim();
-      if (ov) return ov.length > 46 ? ov.slice(0, 44) + "…" : ov;
+      if (ov) return !full && ov.length > 46 ? ov.slice(0, 44) + "…" : ov;
     }
-    return crys.displayName || crys.figure_id;
+    return (full && crys.fullTitle) || crys.displayName || crys.figure_id;
   }
 
   function extractArtifactsList(artBundle, scope, figId) {
@@ -1019,6 +1053,48 @@
     return out;
   }
 
+  // Some point layers number a filtered subset from one, even in _raw_row_id.
+  // Use the original numeric bindings only for identity projections. Never
+  // infer a row from distance to the (movable) label or mutate the source CSV.
+  function filteredPointRows(ir, tables, tableRowMap) {
+    var bindings = new Map();
+    if ((ir.panels || []).some(function (p) {
+      return (p.x_trans && p.x_trans !== "identity") || (p.y_trans && p.y_trans !== "identity");
+    })) return bindings;
+    function xy(x, y) {
+      var a = gkParseNum(x), b = gkParseNum(y);
+      return a === null || b === null ? null : a + "," + b;
+    }
+    (ir.layers || []).forEach(function (layer) {
+      var acc = layer.row_accounting || {}, aes = layer.aes || {};
+      if (!(acc.n_filtered_subset > 0) || !/^(new)?geompoint$/i.test(layer.geom) ||
+          !/^(new)?statidentity$/i.test(layer.stat) || layer.position !== "PositionIdentity") return;
+      var raw = tables[layer.raw_table], built = tables[layer.built_table];
+      if (!raw || !built || raw === built || !raw.cols.includes(aes.x) || !raw.cols.includes(aes.y) ||
+          !built.cols.includes("x") || !built.cols.includes("y") || !built.cols.includes("_raw_row_id")) return;
+      var byXY, byId = tableRowMap[layer.raw_table];
+      var complete = !raw._lazy && !raw.remoteStream && (!acc.n_raw || raw.rows.length === Number(acc.n_raw));
+      built.rows.forEach(function (r) {
+        var key = xy(r.x,r.y);
+        if (key === null || !/^\d+$/.test(r._raw_row_id)) return;
+        var source = byId[r._raw_row_id];
+        // A categorical scale may encode non-numeric source values as numbers.
+        var original = source && xy(source[aes.x],source[aes.y]);
+        if (original === null || original === key) return;
+        if (!byXY && complete) {
+          byXY = new Map();
+          raw.rows.forEach(function (row) {
+            var pair = xy(row[aes.x],row[aes.y]);
+            if (pair !== null) byXY.set(pair, byXY.has(pair) ? null : row);
+          });
+        }
+        // Do not fall back to a contradictory ordinal for ambiguous points.
+        bindings.set(r, (byXY && byXY.get(key)) || null);
+      });
+    });
+    return bindings;
+  }
+
   function hydrateCrystal(rawEntry) {
     var bf = rawEntry.bundle_files || {};
     var am = readBundleJson(bf, "asset-map.json", {});
@@ -1100,6 +1176,14 @@
     var matrixCols = matrixTid ? (matrixColsByTid[matrixTid] || []) : [];
 
     var irLayers = ir.layers || [];
+    var pointRows = filteredPointRows(ir, tables, tableRowMap);
+    var pointNotice = null;
+    if (pointRows.size) {
+      var resolved = 0;
+      pointRows.forEach(function (row) { if (row) resolved++; });
+      pointNotice = {code:"POINT_ROW_BINDING_MISMATCH", severity:"WARN", n_resolved:resolved,
+        n_unresolved:pointRows.size - resolved, remediation:"重新生成图表时，请保留筛选前的原始行号。"};
+    }
     var layerById = {};
     irLayers.forEach(function (lyr) {
       if (lyr.layer_id !== undefined && lyr.layer_id !== null) {
@@ -1156,53 +1240,39 @@
       }
     });
 
-    function isCompoundMemberList(colName, rawStr) {
-      var sv = String(rawStr || "").trim();
-      if (sv.indexOf("/") < 0 || sv.length <= 8) return false;
-      var colLow = String(colName || "").trim().toLowerCase();
-      if (/^(geneid|gene_id|genes|core_enrichment|leading_edge|members|pathway_genes|items)$/.test(colLow)) {
-        return true;
-      }
-      // Guard against WHO influenza / coronavirus / pathogen strain names (e.g. A/human/TX/18/2024, hCoV-19/Wuhan/...)
-      if (/^([ABCD]|hCoV|SARS|RSV|DENV|ZIKV|EBOV)\//i.test(sv)) return false;
-      var parts = sv.split("/").map(function (p) { return p.trim(); }).filter(Boolean);
-      if (parts.length < 3) return false;
-      // Year or pure numeric serial segments strongly indicate strain/date identifiers rather than gene/feature lists
-      for (var pi = 0; pi < parts.length; pi++) {
-        if (/^(19|20)\d{2}$/.test(parts[pi]) || /^\d{1,4}$/.test(parts[pi])) return false;
-        if (!/^[A-Za-z][A-Za-z0-9._-]{1,30}$/.test(parts[pi])) return false;
-      }
-      return true;
-    }
-
-    // Declared entity columns directly from protocol asset-map.json (zero domain hardcoding!)
-    var declaredEntityCols = {};
-    (am.entities || []).forEach(function (ent) {
-      (ent.bindings || []).forEach(function (b) {
-        if (b.column) declaredEntityCols[b.column] = ent.entity_role || ent.name || "entity";
+    // Delimiters belong to a particular table binding. Use the actual
+    // resolved row (also for filtered layers), never a term-level union.
+    var declaredEntityCols = Object.create(null), listFields = new WeakMap();
+    Object.keys(tables).forEach(function (tid) {
+      var table = tables[tid], fields = Object.create(null);
+      (am.entities || []).forEach(function (ent) {
+        (ent.bindings || []).forEach(function (b) {
+          if (!b.column) return;
+          declaredEntityCols[b.column] = ent.entity_role || ent.name || "entity";
+          if ((!b.table_id || tid === b.table_id) && b.axis !== "col" && typeof b.delimiter === "string" && b.delimiter)
+            fields[b.column] = b.delimiter;
+        });
       });
+      // Older captures have no delimiter. Restrict this fallback to
+      // conventional membership fields, not arbitrary prose, ratios or IDs.
+      table.cols.forEach(function (k) {
+        if (!fields[k] && /^(gene_?id|gene_ids|genes|gene_list|core_enrichment|leading_edge|members|member_ids|pathway_genes|items)$/i.test(k) &&
+            table.rows.some(function (row) { return /[\/,;]/.test(row[k]); }))
+          fields[k] = /[\/,;]/;
+      });
+      if (Object.keys(fields).length) table.rows.forEach(function (row) { listFields.set(row, fields); });
     });
 
     var roleContracts = (am.scene && am.scene.role_contracts) || {};
     var elMeta = {};
-    var entityToMarks = {};
-    var entityToLabels = {};
-    var _entityMarksSeen = {};
-    var _entityLabelsSeen = {};
+    var entityToMarks = Object.create(null);
+    var entityToLabels = Object.create(null);
 
-    /* O(1) deduplicated token-to-element index (eliminates O(N^2) indexOf scans on 10k-50k cell UMAP clusters!) */
-    function addToIndex(map, seenMap, tok, eid) {
-      if (!tok) return;
-      var bucket = seenMap[tok];
-      if (!bucket) {
-        bucket = {};
-        seenMap[tok] = bucket;
-        map[tok] = [];
-      }
-      if (!bucket[eid]) {
-        bucket[eid] = 1;
-        map[tok].push(eid);
-      }
+    // All fields of one element are indexed together. A token present
+    // both directly and in several lists still points to that element once.
+    function addToIndex(map, tok, eid) {
+      var ids = map[tok] || (map[tok] = []);
+      if (ids[ids.length - 1] !== eid) ids.push(eid);
     }
 
     // Parse U6 `scene/polygons/<leaf_id>.json` sidecars for geometry-verified spatial polygon row binding
@@ -1332,7 +1402,7 @@
 
       var rowData = null, rowLabel = null, colLabel = null, cellVal = null;
       var tokens = [];
-      var memberTokens = []; // slash-delimited member lists (e.g. geneID: VEGFA/ADM/...) indexed for cross-figure highlighting without shadowing primary_token
+      var sets = [];
       var specificTokens = []; // non-grouping declared entity tokens (prefer over cohort/treatment)
       var GROUP_ROLES = { treatment: true, group: true, cluster: true, program: true, cohort: true, condition: true };
 
@@ -1391,7 +1461,9 @@
           var rTid = (matchedLyr && matchedLyr.raw_table) || primaryRawTid;
           var builtRow = bTid && tableRowMap[bTid] ? tableRowMap[bTid][brid] : null;
           var explicitRawRid = builtRow && (builtRow._raw_row_id || builtRow.raw_row_id);
-          if (explicitRawRid && rTid && tableRowMap[rTid] && tableRowMap[rTid][String(explicitRawRid)]) {
+          if (pointRows.has(builtRow)) {
+            rowData = pointRows.get(builtRow);
+          } else if (explicitRawRid && rTid && tableRowMap[rTid] && tableRowMap[rTid][String(explicitRawRid)]) {
             rowData = tableRowMap[rTid][String(explicitRawRid)];
           } else if (builtRow && builtRow.node !== undefined && builtRow.node !== "" && rTid && rawByNodeKey[rTid] && rawByNodeKey[rTid][String(builtRow.node).trim()]) {
             // Structural node-key join for phylogenetic/graph crystals lacking _raw_row_id
@@ -1411,30 +1483,25 @@
       }
 
       if (rowData) {
+        var fields = listFields.get(rowData);
         Object.keys(rowData).forEach(function (k) {
           if (k === "_row_id" || k === "_raw_row_id" || k === "geometry") return;
           var val = rowData[k];
           if (!val || val === "NA" || isWktGeometryValue(val)) return;
           var sv = String(val);
+          var delim = fields?.[k];
+          if (delim) {
+            var values = Array.from(new Set(sv.split(delim).map(cleanToken).filter(Boolean)));
+            if (values.length) sets.push({ field:k, values:values });
+            return;
+          }
           if (declaredEntityCols[k]) {
             var dRole = String(declaredEntityCols[k] || "").toLowerCase();
-            if (isCompoundMemberList(k, sv)) {
-              sv.split("/").forEach(function (part) {
-                var ct = cleanToken(part);
-                if (ct && ct.length <= 80) memberTokens.push(ct);
-              });
-            }
             var tok = cleanToken(sv.replace(/\s*\(\d+\)\s*$/, ""));
-            if (tok && tok.length <= 80) {
+            if (tok && tok.length <= (k === "label" ? 512 : 80)) {
               tokens.push(tok);
               if (!GROUP_ROLES[dRole]) specificTokens.push(tok);
             }
-          } else if (isCompoundMemberList(k, sv)) {
-            // Generic slash-delimited member list (e.g. clusterProfiler geneID / core_enrichment)
-            sv.trim().split("/").forEach(function (part) {
-              var ct = cleanToken(part);
-              if (ct && ct.length >= 2 && ct.length <= 48) memberTokens.push(ct);
-            });
           } else if (Object.keys(declaredEntityCols).length === 0) {
             // Fallback when bundle declares no explicit entity columns: index first short string columns
             var st = cleanToken(val);
@@ -1457,11 +1524,7 @@
         if (line0) tokens.push(line0);
       }
 
-      var uniqTokens = [];
-      var seen = {};
-      tokens.forEach(function (t) {
-        if (t && !seen[t]) { seen[t] = true; uniqTokens.push(t); }
-      });
+      var uniqTokens = Array.from(new Set(tokens.filter(Boolean)));
 
       elMeta[eid] = {
         element_id: eid,
@@ -1490,19 +1553,29 @@
         specific_tokens: specificTokens,
         primary_token: rowLabel || specificTokens[0] || uniqTokens[0] || null,
       };
+      if (!rowData && pointRows.has(builtRow)) elMeta[eid].unresolvedPoint = true;
 
       if (role === "data_mark") {
-        uniqTokens.forEach(function (t) { addToIndex(entityToMarks, _entityMarksSeen, t, eid); });
-        memberTokens.forEach(function (t) { addToIndex(entityToMarks, _entityMarksSeen, t, eid); });
+        uniqTokens.forEach(function (t) { addToIndex(entityToMarks, t, eid); });
+        if (sets.length) elMeta[eid].memberSets = sets;
+        sets.forEach(function (set) {
+          set.values.forEach(function (t) { addToIndex(entityToMarks, t, eid); });
+        });
       } else if (el.tag === "text") {
-        uniqTokens.forEach(function (t) { addToIndex(entityToLabels, _entityLabelsSeen, t, eid); });
+        uniqTokens.forEach(function (t) { addToIndex(entityToLabels, t, eid); });
       }
     });
 
-    // Refine primary_token specificity: avoid picking a broad cohort/treatment token when a specific item label exists
+    // When an enumerated row name and a declared symbol are equally
+    // specific, show the symbol. Both stay in the index for saved anchors.
+    var symbolCol = Object.keys(declaredEntityCols).find(function (k) { return declaredEntityCols[k] === "gene_symbol"; });
     Object.keys(elMeta).forEach(function (eid) {
       var em = elMeta[eid];
       if (em.semantic_role !== "data_mark" || em.row_label) return;
+      if (em.memberSets && cleanToken(em.row.Description)) {
+        em.primary_token = cleanToken(em.row.Description);
+        return;
+      }
       var pool = (em.specific_tokens && em.specific_tokens.length) ? em.specific_tokens : em.tokens;
       if (!pool || !pool.length) return;
       // Prefer readable non-code tokens with smallest hit count (most specific item label)
@@ -1512,7 +1585,8 @@
         var freq = (entityToMarks[tok] || []).length || 999;
         var penalty = (/^[A-Z]+:\d+$/.test(tok) ? 0.5 : 0); // slight preference for human Description over GO:000xxxx when tied
         var sc = freq + penalty;
-        if (sc < bestScore) { bestScore = sc; best = tok; }
+        if (sc < bestScore || (sc === bestScore && symbolCol && em.row && em.row[symbolCol] === tok &&
+            em.row.row_name === best && /^\d+$/.test(best))) { bestScore = sc; best = tok; }
       });
       em.primary_token = best;
     });
@@ -1590,6 +1664,7 @@
       example: Boolean(rawEntry.example),
       editedOffline: Boolean(ws && ws.edited_offline),
       displayName: titleMeta.displayName,
+      fullTitle: titleMeta.fullTitle,
       titleElementId: titleMeta.titleElementId,
       capture_id: rawEntry.capture_id || am.capture_id || "",
       parent_capture_id: rawEntry.parent_capture_id || am.parent_capture_id || null,
@@ -1601,6 +1676,8 @@
       assetMap: am,
       manifest: manifest,
       tables: tables,
+      pointRows: pointRows,
+      pointNotice: pointNotice,
       primaryTableId: primaryRawTid,
       sources: sources,
       rasters: rasters,
@@ -1673,10 +1750,10 @@
     state.derivedManifest = env.derived_manifest || null;
     state.deliveryReceipt = env.delivery_receipt || null;
     if (!state._uiModeUserSet) {
-      state.uiMode = (state.liveServer && !state.derivedPackage) ? "edit" : "review";
+      state.uiMode = (state.liveServer && !state.derivedPackage && typeof GlossReader === "undefined") ? "edit" : "review";
     }
+    if (!state._dockTabInitialized && typeof GlossReader !== "undefined") state.dockOpen = false;
     if (!state._dockTabInitialized && !state.liveServer) {
-      // T09 Figure-first progressive disclosure: offline readers see the full figure first; clicking a mark opens evidence!
       state.dockOpen = false;
     }
     state.activeProjectId = env.active_project_id || null;
@@ -2134,6 +2211,10 @@
     return { marks: markSet, labels: labelSet, count: Object.keys(markSet).length };
   }
 
+  function stageHits(c, names) {
+    return GlossMembers ? GlossMembers.hits(c,names) : findEntityHitsInCrystal(c,names);
+  }
+
   function getActiveReceiptDelta(crys) {
     if (!crys || crys.editedOffline) return null;
     var vid = crys.editDoc.activeViewId;
@@ -2151,7 +2232,7 @@
     var crossFigs = [];
     state.figureOrder.forEach(function (fid) {
       var c = state.crystals[fid];
-      var h = findEntityHitsInCrystal(c, ents);
+      var h = stageHits(c,state.selectedEntities);
       if (h.count > 0) crossFigs.push({ figure_id: fid, hit_marks: h.count });
     });
     return {

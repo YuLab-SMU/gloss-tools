@@ -242,6 +242,11 @@ describe("M1/M2/M4 Modular Web App, GlossDataAdapter & GlossBrowserFS", () => {
       },
       "fig1.gloss.work": {
         "comments.json": JSON.stringify({ comments: [{ comment_id: "CM1", body: "Check outlier" }] }),
+        "workspace.json": JSON.stringify({ source_capture_id: "c1" }),
+        "agent_inbox.json": JSON.stringify({ requests: [{ request_id: "REQ1", entities: ["A"] }] }),
+        "evidence.json": JSON.stringify({ items: [{ evidence_id: "EV1", anchors: { focus_id: "F1" } }] }),
+        "focus.json": JSON.stringify({ probes: [{ focus_id: "F1", entities: { gene: { values: ["A"] } } }] }),
+        "canvas_edits.json": JSON.stringify({ edit_doc: { activeViewId: "nature_cb" } }),
       },
       "fig2.gloss": {
         "asset-map.json": JSON.stringify({ capture_id: "c2", page: { engine: "ComplexHeatmap" } }),
@@ -256,6 +261,10 @@ describe("M1/M2/M4 Modular Web App, GlossDataAdapter & GlossBrowserFS", () => {
     expect(Object.keys(env.project_crystals).sort()).toEqual(["fig1", "fig2"]);
     expect(env.views.nature_cb.svg).toContain("data-view='cb'");
     expect(env.workspace.comments.length).toBe(1);
+    expect(env.workspace.workspace.source_capture_id).toBe("c1");
+    expect(env.workspace.agent_inbox[0].entities).toEqual(["A"]);
+    expect(env.workspace.evidence[0].anchors.focus_id).toBe(env.workspace.focus[0].focus_id);
+    expect(env.workspace.canvas_edits.activeViewId).toBe("nature_cb");
 
     // Zero-copy binary Range read on sparse_expr.bin
     const slicedAb = await GlossBrowserFS.readBinaryRange("fig1", "tables/sparse_expr.bin", 2, 5);

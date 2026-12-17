@@ -490,7 +490,9 @@
 
         var eid = "R_" + rmeta.leaf_id + "_" + (i + 1);
         var rawRow = row;
-        if (rawById && (row._raw_row_id || row.raw_row_id)) {
+        if (crys.pointRows && crys.pointRows.has(row)) {
+          rawRow = crys.pointRows.get(row);
+        } else if (rawById && (row._raw_row_id || row.raw_row_id)) {
           rawRow = rawById[String(row._raw_row_id || row.raw_row_id)] || row;
         } else if (rawById && rawTbl && rawTbl.rows.length === rows.length && rawById[String(i + 1)]) {
           rawRow = rawById[String(i + 1)];
@@ -520,10 +522,10 @@
         if (!crys.elMeta[eid]) {
           var toks = [];
           var pTok = null;
-          Object.keys(rawRow).forEach(function (k) {
+          Object.keys(rawRow || {}).forEach(function (k) {
             if (k === "_row_id" || k === "_raw_row_id") return;
             var sv = String(rawRow[k] || "").trim();
-            if (!sv || sv === "NA" || sv.length > 64) return;
+            if (!sv || sv === "NA" || sv.length > (k === "label" ? 512 : 64)) return;
             if (isNaN(Number(sv))) {
               if (!pTok) pTok = sv;
               if (toks.indexOf(sv) < 0) toks.push(sv);
@@ -543,7 +545,8 @@
             row: rawRow,
             tokens: toks,
             specific_tokens: pTok ? [pTok] : [],
-            primary_token: pTok || ("Row #" + (i + 1)),
+            primary_token: rawRow ? pTok || ("Row #" + (i + 1)) : null,
+            unresolvedPoint: !rawRow,
             _syntheticRaster: true,
           };
           if (crys.entityToMarks) {

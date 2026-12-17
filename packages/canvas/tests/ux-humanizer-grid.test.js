@@ -217,6 +217,8 @@ describe("Human-First Semantic Layer, Adaptive Data Grid & Onboarding", () => {
     // P-value formatting & significance detection
     expect(GlossHumanizer.isPValueColumn("spatial_perm_p")).toBe(true);
     expect(GlossHumanizer.isPValueColumn("p_val_adj")).toBe(true);
+    expect(GlossHumanizer.isPValueColumn("neg_log10_padj")).toBe(false);
+    expect(GlossHumanizer.formatCellValue(0, "neg_log10_padj")).toBe("0");
     expect(GlossHumanizer.isSignificantPValue(0.00498)).toBe(true);
     expect(GlossHumanizer.isSignificantPValue(0.24)).toBe(false);
     expect(GlossHumanizer.formatCellValue(0.000042, "p_val")).toBe("4.20e-5");
@@ -233,6 +235,11 @@ describe("Human-First Semantic Layer, Adaptive Data Grid & Onboarding", () => {
     expect(ranked.orderedCols[0]).toBe("cell_id");
     expect(ranked.orderedCols[1]).toBe("spatial_domain");
     expect(ranked.orderedCols.indexOf("spatial_perm_p")).toBeLessThan(ranked.orderedCols.indexOf("tissue_x_um"));
+    const mixed = Array.from({length: 150}, (_, i) => ({ row_name: String(i), gene: "G" + i }));
+    mixed.push({ row_name: "TAP1", gene: "TAP1" });
+    const genes = GlossHumanizer.rankTableColumns(["row_name","gene"], mixed, crys);
+    expect(genes.primaryCol).toBe("gene");
+    expect(genes.numericRanges.row_name).toBeUndefined();
 
     // Developer mode toggle returns raw code identifiers cleanly
     state.showTechFields = true;

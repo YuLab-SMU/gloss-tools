@@ -8,6 +8,8 @@ import shutil
 
 import pytest
 
+from gloss_tools.living_grammar import detect_figure_capabilities
+from gloss_tools.living_unit import select_canvas_template_profile
 from gloss_tools.semantic_graph import (
     build_graph_digest,
     build_semantic_graph,
@@ -195,3 +197,48 @@ def test_disposable_sqlite_wal_cache_and_bilingual_bm25(tmp_path: Path):
 
     compact = export_compact_canvas_graph(g3)
     assert len(json.dumps(compact, ensure_ascii=False).encode("utf-8")) < 150_000
+
+
+def test_membership_is_scoped_to_set_row_and_literal_binding(tmp_path: Path):
+    bundle = tmp_path / "sets.gloss"
+    (bundle / "tables").mkdir(parents=True)
+    (bundle / "scene").mkdir()
+    (bundle / "scene/scene.svg").write_text('<svg width="100pt" height="100pt"></svg>')
+    (bundle / "tables/raw.csv").write_text(
+        "_row_id,Cluster,Description,geneID,proteins,gene_id,p.adjust\n"
+        "6,X,Term,A/B/A/NA,P+Q,101,0.05\n"
+        "11,Y,Term,B/C,R+S,102,0.03\n"
+        "20,Y,Term,B/C,P+Q,103,0.01\n"
+    )
+    (bundle / "tables/second.csv").write_text("_row_id,Description,items2\n6,Term,Z|Y\n")
+    fields = [("raw", "geneID", "/"), ("raw", "proteins", "+"), ("second", "items2", "|")]
+    (bundle / "asset-map.json").write_text(json.dumps({
+        "schema_version": "1.3.0", "capture_id": "sha256:demo",
+        "page": {"engine": "ggplot", "width_pt": 100, "height_pt": 100},
+        "entities": [
+            {"entity_role": "feature", "name": col,
+             "bindings": [{"table_id": tid, "column": col, "axis": "row", "delimiter": delim}]}
+            for tid, col, delim in fields
+        ],
+    }))
+    graph = build_semantic_graph(tmp_path, write_cache=False)
+    compact = export_compact_canvas_graph(graph)
+    sets = compact["sets_by_id"]
+    assert len(sets) == 7
+    assert not any(item["column"] == "gene_id" for item in sets.values())
+    by_row = {(s["table_id"], s["column"], s["row_id"]): s["members"] for s in sets.values()}
+    assert by_row["raw", "geneID", "6"] == ["A", "B"]
+    assert by_row["raw", "geneID", "11"] == ["B", "C"]
+    assert by_row["raw", "proteins", "6"] == ["P", "Q"]
+    assert by_row["second", "items2", "6"] == ["Z", "Y"]
+    origins = [sets[x["set_id"]] for x in compact["member_to_sets"]["B"]]
+    assert [(s["condition"], s["row_id"]) for s in origins] == [("X", "6"), ("Y", "11"), ("Y", "20")]
+    assert "ent:feature:P+Q" not in graph["nodes"]
+    assert "p_adjust" not in graph["nodes"]["ent:feature:B"]
+    caps = detect_figure_capabilities(bundle, include_entity_tokens=True)
+    assert caps["has_member_sets"]
+    assert {"A", "B", "C", "P", "Q", "Z", "Y"} <= caps["_entity_tokens"]
+    assert "A/B/A/NA" not in caps["_entity_tokens"]
+    assert select_canvas_template_profile({"capabilities": {"has_member_sets": True}}) == "lite-accel"
+    for key in ("evidence", "hypotheses"):
+        assert select_canvas_template_profile({"workspace": {key: [{"title": "one"}]}}) == "lite-accel"
