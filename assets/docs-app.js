@@ -65,18 +65,11 @@
 
     nav.innerHTML = groups.map(function (gName) {
       var btns = byGroup[gName].map(function (d) {
-        var cls = d.slug === state.activeSlug ? " active" : "";
-        return '<button class="docs-nav-item' + cls + '" data-doc-slug="' + esc(d.slug) + '" type="button">' + esc(t(d.title_zh, d.title_en)) + '</button>';
+        var current = d.slug === state.activeSlug ? ' aria-current="page"' : "";
+        return '<a class="docs-nav-item" href="#doc=' + esc(d.slug) + '"' + current + '>' + esc(t(d.title_zh, d.title_en)) + '</a>';
       }).join("");
       return '<div class="docs-group"><div class="docs-group-title">' + esc(gName) + '</div>' + btns + '</div>';
     }).join("");
-
-    nav.querySelectorAll("[data-doc-slug]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var slug = btn.getAttribute("data-doc-slug");
-        if (slug) selectDoc(slug, true);
-      });
-    });
   }
 
   function maybeRenderMermaid(container) {
@@ -106,99 +99,206 @@
     document.head.appendChild(s);
   }
 
-  function selectDoc(slug, updateHash) {
-    state.activeSlug = slug;
-    if (updateHash) {
-      try { window.location.hash = "doc=" + slug; } catch (e) {}
+  const content = document.getElementById("docs-content");
+  const toc = document.getElementById("docs-toc-list");
+  const toggle = document.getElementById("toggle-docs");
+  const viewer = document.getElementById("doc-image");
+  let current, request;
+
+  function renderHeader(doc) {
+    document.title = t(doc.title_zh, doc.title_en) + " — gloss-tools";
+    const guides = state.docs.filter(item => item.group_zh === "用户教程");
+    const index = guides.findIndex(item => item.slug === doc.slug);
+    const count = index < 0 ? "" : " · " + (index + 1) + " / " + guides.length;
+    document.getElementById("docs-meta").innerHTML =
+      '<span>' + esc(t(doc.group_zh, doc.group_en)) + count + '</span>' +
+      (doc.version ? '<span>v' + esc(doc.version) + '</span>' : "");
+    function chapter(item, label) {
+      if (!item) return "";
+      return '<a href="#doc=' + esc(item.slug) + '"><small>' + label + '</small>' +
+        esc(t(item.title_zh, item.title_en)) + '</a>';
     }
-    renderSidebar();
+    document.getElementById("docs-pager").innerHTML = index < 0 ? "" :
+      chapter(guides[index - 1], t("← 上一篇", "← Previous")) +
+      chapter(guides[index + 1], t("下一篇 →", "Next →"));
+    document.getElementById("docs-source").innerHTML =
+      '<a href="' + esc(doc.raw_url) + '" target="_blank" rel="noopener noreferrer">Markdown ↗</a>' +
+      '<a href="' + esc(doc.github_url) + '" target="_blank" rel="noopener noreferrer">GitHub ↗</a>';
+  }
 
-    var content = document.getElementById("docs-content");
-    var meta = document.getElementById("docs-meta");
-    var tocEl = document.getElementById("docs-toc-list");
-    if (content) content.innerHTML = '<p style="color:var(--text-muted);">Loading...</p>';
+  async function copyText(node) {
+    try {
+      await navigator.clipboard.writeText(node.textContent);
+      showToast(t("已复制", "Copied"));
+    } catch {
+      getSelection().selectAllChildren(node);
+      showToast(t("已选中文字，请手动复制", "Text selected. Copy it manually."));
+    }
+  }
 
-    fetch("./docs-data/" + encodeURIComponent(slug) + ".json")
-      .then(function (r) {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      })
-      .then(function (doc) {
-        document.title = t(doc.title_zh, doc.title_en) + " — gloss-tools Docs";
-        if (meta) {
-          meta.innerHTML =
-            '<span>' + esc(doc.path) + '</span>' +
-            '<div style="display:flex;gap:10px;align-items:center;">' +
-              '<a href="' + esc(doc.raw_url) + '" target="_blank" rel="noopener noreferrer">Raw Markdown</a>' +
-              '<a href="' + esc(doc.github_url) + '" target="_blank" rel="noopener noreferrer">View on GitHub ↗</a>' +
-            '</div>';
+  function disclosure(heading) {
+    const details = document.createElement("details");
+    const title = document.createElement("summary");
+    details.className = "guide-more";
+    heading.before(details);
+    title.append(heading);
+    details.append(title);
+    return details;
+  }
+
+  function enhanceGuide(doc) {
+    const firstLink = content.querySelector('p > a[href^="./examples.html#"]:only-child');
+    if (firstLink && firstLink.parentElement.textContent === firstLink.textContent) {
+      firstLink.classList.add("btn", "accent", "try-example");
+      firstLink.append(" →");
+    }
+    content.querySelectorAll(".doc-figure img").forEach(img => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "zoom-shot";
+      button.setAttribute("aria-haspopup", "dialog");
+      button.setAttribute("aria-label", "放大截图 / Zoom — " + img.alt);
+      img.before(button);
+      button.append(img);
+      button.onclick = () => {
+        const enlarged = viewer.querySelector("img");
+        enlarged.src = img.src;
+        enlarged.alt = img.alt;
+        viewer.showModal();
+        enlarged.parentElement.scrollTo(0, 0);
+      };
+    });
+
+    // Keep ordinary Markdown tables on GitHub. On Pages offer one language
+    // at a time, with a copy action that excludes headings and button labels.
+    if (doc.slug === "guide-faq-prompts") {
+      content.querySelectorAll("h3 + .doc-table-wrap").forEach(table => {
+        const details = disclosure(table.previousElementSibling);
+        for (const row of table.querySelectorAll("tbody tr")) {
+          const [task, zh, en] = row.cells;
+          const entry = document.createElement("div");
+          entry.className = "prompt-line";
+          const text = document.createElement("div");
+          for (const [lang, cell] of [["zh", zh], ["en", en]]) {
+            const span = document.createElement("span");
+            span.className = "i18n-" + lang;
+            span.innerHTML = cell.innerHTML;
+            text.append(span);
+          }
+          const copy = document.createElement("button");
+          copy.type = "button";
+          copy.className = "btn sm";
+          copy.title = task.textContent;
+          copy.innerHTML = '<span class="i18n-zh">复制</span><span class="i18n-en">Copy</span>';
+          copy.onclick = () => copyText(text.querySelector(".i18n-" + state.lang));
+          entry.append(text, copy);
+          details.append(entry);
         }
-        if (content) {
-          content.innerHTML = doc.html;
-          content.querySelectorAll("[data-copy-code]").forEach(function (btn) {
-            btn.addEventListener("click", function () {
-              var wrap = btn.closest(".doc-code-wrap");
-              var code = wrap ? wrap.querySelector("code") : null;
-              if (!code) return;
-              if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(code.textContent || "").then(function () {
-                  showToast(t("已复制代码", "Code copied"));
-                });
-              }
-            });
-          });
-          maybeRenderMermaid(content);
-        }
-        if (tocEl) {
-          var toc = doc.toc || [];
-          tocEl.innerHTML = toc.map(function (h) {
-            return '<a class="lvl-' + h.level + '" href="#' + esc(h.id) + '" data-toc-id="' + esc(h.id) + '">' + esc(h.text) + '</a>';
-          }).join("");
-          tocEl.querySelectorAll("[data-toc-id]").forEach(function (a) {
-            a.addEventListener("click", function (ev) {
-              ev.preventDefault();
-              var target = document.getElementById(a.getAttribute("data-toc-id"));
-              if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
-            });
-          });
-        }
-        window.scrollTo({ top: 0, behavior: "instant" });
-      })
-      .catch(function () {
-        if (content) content.innerHTML = '<p style="color:var(--rose);">Failed to load document: ' + esc(slug) + '</p>';
+        table.remove();
       });
+    }
+    content.querySelectorAll("h2").forEach(heading => {
+      if (!heading.textContent.startsWith("进阶 ·")) return;
+      const details = disclosure(heading);
+      while (details.nextElementSibling && details.nextElementSibling.tagName !== "H2") {
+        details.append(details.nextElementSibling);
+      }
+    });
+  }
+
+  function loadFailed(retry) {
+    content.innerHTML = '<p>' + t("未能加载这篇文档。", "Unable to load this document.") +
+      '</p><button class="btn" type="button">' + t("重试", "Retry") + '</button>';
+    content.querySelector("button").onclick = retry;
+  }
+
+  async function getJSON(path) {
+    const response = await fetch("./docs-data/" + path + ".json");
+    if (!response.ok) throw new Error(response.status);
+    return response.json();
+  }
+
+  async function selectDoc(slug) {
+    const token = request = {};
+    state.activeSlug = slug;
+    current = null;
+    toggle.setAttribute("aria-expanded", "false");
+    if (viewer.open) viewer.close();
+    renderSidebar();
+    toc.replaceChildren();
+    for (const id of ["docs-meta", "docs-pager", "docs-source"]) document.getElementById(id).replaceChildren();
+    content.textContent = t("正在载入…", "Loading…");
+    let doc;
+    try {
+      doc = await getJSON(encodeURIComponent(slug));
+    } catch {
+      if (token === request) loadFailed(() => selectDoc(slug));
+      return;
+    }
+    if (token !== request) return;
+    current = doc;
+    renderHeader(doc);
+    content.innerHTML = doc.html;
+    if (doc.group_zh === "用户教程") enhanceGuide(doc);
+    content.querySelectorAll("[data-copy-code]").forEach(button => {
+      button.innerHTML = '<span class="i18n-zh">复制</span><span class="i18n-en">Copy</span>';
+      button.onclick = () => copyText(button.closest(".doc-code-wrap").querySelector("code"));
+    });
+    maybeRenderMermaid(content);
+    for (const h of doc.toc || []) {
+      const link = document.createElement("a");
+      link.className = "lvl-" + h.level;
+      link.href = "#" + h.id;
+      link.textContent = h.text;
+      link.onclick = event => {
+        event.preventDefault();
+        const target = document.getElementById(h.id);
+        if (!target) return;
+        const details = target.closest("details");
+        if (details) details.open = true;
+        target.scrollIntoView({block:"start"});
+      };
+      toc.append(link);
+    }
+    const title = content.querySelector("h1");
+    if (title && document.activeElement === document.body) {
+      title.tabIndex = -1;
+      title.focus({preventScroll:true});
+    }
+    window.scrollTo({top:0, behavior:"instant"});
   }
 
   function init() {
-    document.addEventListener("portal-language", function () {
+    document.addEventListener("portal-language", () => {
       state.lang = document.documentElement.dataset.lang;
       renderSidebar();
-      var doc = state.docs.find(function (d) { return d.slug === state.activeSlug; });
-      if (doc) document.title = t(doc.title_zh, doc.title_en) + " — gloss-tools Docs";
+      if (current) renderHeader(current);
     });
-
-    var searchEl = document.getElementById("docs-search");
-    if (searchEl) {
-      searchEl.addEventListener("input", function () {
-        state.search = searchEl.value || "";
-        renderSidebar();
-      });
-    }
-
-    window.addEventListener("hashchange", function () {
-      var slug = parseSlugFromHash() || "guide-what-is-gloss";
-      if (slug !== state.activeSlug) selectDoc(slug, false);
+    const search = document.getElementById("docs-search");
+    toggle.onclick = () => {
+      const open = toggle.getAttribute("aria-expanded") !== "true";
+      toggle.setAttribute("aria-expanded", String(open));
+      if (open) search.focus();
+    };
+    document.getElementById("docs-nav").onclick = event => {
+      if (event.target.closest("a")) toggle.setAttribute("aria-expanded", "false");
+    };
+    viewer.onclick = event => {
+      if (event.target === viewer || event.target.tagName === "IMG") viewer.close();
+    };
+    search.oninput = () => {
+      state.search = search.value;
+      renderSidebar();
+    };
+    window.addEventListener("hashchange", () => {
+      const slug = parseSlugFromHash() || "guide-what-is-gloss";
+      if (state.docs.length && slug !== state.activeSlug) selectDoc(slug);
     });
-
-    fetch("./docs-data/index.json")
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        state.docs = data.docs || [];
-        var wanted = parseSlugFromHash() || state.activeSlug;
-        var exists = state.docs.some(function (d) { return d.slug === wanted; });
-        var initial = exists ? wanted : (state.docs[0] ? state.docs[0].slug : "agent-setup");
-        selectDoc(initial, false);
-      });
+    getJSON("index").then(data => {
+      state.docs = data.docs;
+      const wanted = parseSlugFromHash() || state.activeSlug;
+      selectDoc(state.docs.some(d => d.slug === wanted) ? wanted : state.docs[0].slug);
+    }).catch(() => loadFailed(() => location.reload()));
   }
 
   init();

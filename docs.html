@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>文档 · gloss-tools</title>
-  <meta name="description" content="阅读和搜索 gloss-tools 技术文档与操作手册。">
+  <title>用户教程与文档 · gloss-tools</title>
+  <meta name="description" content="跟着交互图表读懂一个基因、查找缺失点、核对跨图证据，学习如何排版、审阅和分享。">
   <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./assets/style.css">
 </head>
@@ -12,16 +12,21 @@
   <header class="navbar"><script src="./assets/portal.js"></script></header>
 
   <main class="docs-shell">
-    <aside class="docs-sidebar" aria-label="Documentation Navigation">
-      <input class="docs-search-box" id="docs-search" type="search" placeholder="搜索文档 / Search docs..." />
+    <button type="button" class="btn" id="toggle-docs" aria-controls="docs-sidebar" aria-expanded="false">
+      <span class="i18n-zh">目录与搜索</span><span class="i18n-en">Browse and search</span>
+    </button>
+    <aside class="docs-sidebar" id="docs-sidebar" aria-label="文档目录 / Documentation">
+      <input class="docs-search-box" id="docs-search" type="search" placeholder="搜索教程与文档 / Search" aria-label="搜索文档 / Search docs" />
       <div id="docs-nav"></div>
     </aside>
 
     <article class="docs-article-wrap">
       <div class="docs-article-meta" id="docs-meta">
-        <span>Loading specification...</span>
+        <span>正在载入…</span>
       </div>
       <div class="prose" id="docs-content"></div>
+      <nav id="docs-pager" aria-label="相邻教程 / Adjacent lessons"></nav>
+      <footer id="docs-source"></footer>
     </article>
 
     <aside class="docs-toc" aria-label="On This Page">
@@ -30,6 +35,10 @@
     </aside>
   </main>
 
+  <dialog id="doc-image" aria-label="放大截图 / Enlarged screenshot">
+    <form method="dialog"><button type="submit" class="btn" autofocus><span class="i18n-zh">关闭</span><span class="i18n-en">Close</span> ×</button></form>
+    <div><img alt=""></div>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="./assets/docs-app.js"></script>
 </body>

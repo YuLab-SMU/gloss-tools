@@ -16,7 +16,7 @@
     ["examples", "./examples.html", "交互示例", "Examples"],
     ["setup", "./setup.html", "Agent 接入", "Agent setup"],
     ["reference", "./reference.html", "技术参考", "Technical reference"],
-    ["docs", "./docs.html", "文档", "Docs"]
+    ["docs", "./docs.html", "教程与文档", "Guides & docs"]
   ];
   header.innerHTML = `
     <div class="container nav-inner">

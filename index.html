@@ -34,29 +34,28 @@
       <div class="container intro-grid">
         <div class="intro-copy">
           <h1>
-            <span class="i18n-zh">让 AI 画出的科研图<br><em>可点、不丢点、能指着聊</em></span>
-            <span class="i18n-en">Figures your AI draws,<br><em>grounded to every row</em></span>
+            <span class="i18n-zh">点开科研图表<br><em>看见每个点的来历</em></span>
+            <span class="i18n-en">Explore a figure.<br><em>Trace a data point.</em></span>
           </h1>
           <p>
-            <span class="i18n-zh">一句话接入你的 AI Agent（Claude Code / Cursor / Antigravity）。以后照常说人话让它画图、查离群点、改期刊排版或核对图注——它在后台自动拦截静默丢点、弹出可点击查数的活图，并直接读懂你在图上圈出的位置。</span>
-            <span class="i18n-en">Connect once to Claude Code, Cursor, or Antigravity. Keep asking in plain language to plot, style, or audit figures — your Agent captures every row behind the scenes, flags silent drops, and reads whatever points you select on the canvas.</span>
+            <span class="i18n-zh">一个基因在哪组表达更高？原表有记录，图上为什么找不到？用浏览器打开示例，点一下就能查数、核对依据，或把问题留在图上。</span>
+            <span class="i18n-en">Which group shows higher expression? Why is a row missing from the plot? Try a guided example to inspect the values, check evidence and leave a note.</span>
           </p>
           <div class="intro-actions">
-            <a class="btn accent" href="./setup.html">
-              <span class="i18n-zh">一句话接入 AI Agent</span><span class="i18n-en">Connect to your Agent</span>
+            <a class="btn accent" href="./examples.html#cellgemma-perturbation">
+              <span class="i18n-zh">试读一张火山图</span><span class="i18n-en">Try a volcano plot</span>
               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
             </a>
-            <a class="btn" href="#demos">
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5a1 1 0 0 1 1.5-.85l12 7.5a1 1 0 0 1 0 1.7l-12 7.5A1 1 0 0 1 7 19.5Z"/></svg>
-              <span class="i18n-zh">浏览交互示例</span><span class="i18n-en">See examples</span>
+            <a class="btn" href="./docs.html#doc=guide-what-is-gloss">
+              <span class="i18n-zh">用户教程</span><span class="i18n-en">User guide</span>
             </a>
             <a class="btn" href="./canvas/">
-              <span class="i18n-zh">打开本地画布</span><span class="i18n-en">Open local canvas</span>
+              <span class="i18n-zh">打开自己的图</span><span class="i18n-en">Open a figure</span>
             </a>
           </div>
           <div class="local-note">
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3 8.5 8 11 5-2.5 8-6 8-11V5Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
-            <span class="i18n-zh">零云端上传，数据留在本地 · 导师/审稿人双击 .gloss.html 即可免装审阅</span><span class="i18n-en">Local-first with zero cloud upload · Reviewers double-click .gloss.html with zero setup.</span>
+            <span class="i18n-zh">示例免安装 · 有自己的数据？<a href="./setup.html">接入 AI Agent</a></span><span class="i18n-en">No setup needed · <a href="./setup.html">Connect an AI agent</a> to work with your data.</span>
           </div>
         </div>
 
@@ -90,39 +89,29 @@
       <div class="gallery-head">
         <h2 id="gallery-title"><span class="i18n-zh">交互示例</span><span class="i18n-en">Interactive examples</span></h2>
         <a href="./examples.html">
-          <span class="i18n-zh">查看示例导览</span><span class="i18n-en">Example guide</span>
+          <span class="i18n-zh">全部 9 个练习</span><span class="i18n-en">All 9 exercises</span>
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
         </a>
       </div>
       <div class="example-grid">
-        <a class="example" href="./examples.html#ibd-multiomics">
-          <div class="example-thumb">
-            <img src="./assets/previews/ibd-multiomics.svg" data-fallback="./assets/perturbation.svg" alt="" width="480" height="240" loading="lazy">
-          </div>
-          <div class="example-body">
-            <span class="example-tag"><span class="i18n-zh">多组学活图组版 · 7 图联动</span><span class="i18n-en">Multi-Omics Living Plate · 7 Figures</span></span>
-            <h3><span class="i18n-zh">IBD 抗 TNF 耐药多组学活图</span><span class="i18n-en">IBD Anti-TNF Multi-Omics Atlas</span></h3>
-            <p><span class="i18n-zh">多轨临床热图、GSEA 曲线、梭菌进化树与 52 周生存曲线同屏联动，支持组图版、叙事版与出版拼版器。</span><span class="i18n-en">Multi-track heatmap, GSEA curve, Clostridiales phylogeny, and survival curves fused into a 2×2 living plate.</span></p>
-          </div>
-        </a>
-        <a class="example" href="./examples.html#h5n1-phylogeny">
-          <div class="example-thumb">
-            <img src="./assets/previews/h5n1-phylogeny.svg" data-fallback="./assets/myeloid.svg" alt="" width="480" height="240" loading="lazy">
-          </div>
-          <div class="example-body">
-            <span class="example-tag"><span class="i18n-zh">极坐标多环进化树 · 5 图联动</span><span class="i18n-en">Polar Multi-Ring Phylogeny · 5 Figures</span></span>
-            <h3><span class="i18n-zh">H5N1 跨物种进化树与耐药破案</span><span class="i18n-en">H5N1 Spillover Phylogeny &amp; IC50</span></h3>
-            <p><span class="i18n-zh">极坐标三环树与对齐 IC50 条形图联动：直点分支整支聚光、拖动耐药阈值标尺并证伪实验室批次假说。</span><span class="i18n-en">Click any clade on the polar multi-ring phylogeny, slide the live IC50 cutoff, and inspect refuted batch artifacts.</span></p>
-          </div>
-        </a>
         <a class="example" href="./examples.html#cellgemma-perturbation">
           <div class="example-thumb">
             <img src="./assets/previews/cellgemma-perturbation.svg" data-fallback="./assets/coffee.svg" alt="" width="480" height="240" loading="lazy">
           </div>
           <div class="example-body">
-            <span class="example-tag"><span class="i18n-zh">越界点透视 + Agent 微件 · 4 图</span><span class="i18n-en">OOB X-Ray + AI Widget · 4 Figures</span></span>
-            <h3><span class="i18n-zh">CellGemma 耐药肿瘤虚拟药筛</span><span class="i18n-en">CellGemma Virtual Perturbation Studio</span></h3>
-            <p><span class="i18n-zh">389 基因火山图一键透视被 ylim 裁切的 HLA-A / CXCL8，并在内置 Perturbation Studio 微件中切换药筛联动主图。</span><span class="i18n-en">Reveal silently clipped HLA-A &amp; CXCL8 via OOB X-Ray and drive the SVG volcano from an embedded AI perturbation widget.</span></p>
+            <span class="example-tag"><span class="i18n-zh">火山图 · 6 个练习</span><span class="i18n-en">Volcano plot · 6 exercises</span></span>
+            <h3><span class="i18n-zh">DUSP6 在哪组表达更高？</span><span class="i18n-en">Which group has more DUSP6?</span></h3>
+            <p><span class="i18n-zh">点选一个基因，核对原始读数，再从气泡里的基因名单追到热图。</span><span class="i18n-en">Read a gene’s values, then follow a bubble member into the heatmap.</span></p>
+          </div>
+        </a>
+        <a class="example" href="./examples.html#ibd-multiomics">
+          <div class="example-thumb">
+            <img src="./assets/previews/ibd-multiomics.svg" data-fallback="./assets/perturbation.svg" alt="" width="480" height="240" loading="lazy">
+          </div>
+          <div class="example-body">
+            <span class="example-tag"><span class="i18n-zh">多组学 · 7 张图</span><span class="i18n-en">Multi-omics · 7 figures</span></span>
+            <h3><span class="i18n-zh">图注中的 UC_019 在哪里？</span><span class="i18n-en">Where is UC_019 in the plate?</span></h3>
+            <p><span class="i18n-zh">从图注选中一个样本，查看哪些面板随之高亮，再到工作台查原表。</span><span class="i18n-en">Select a sample in the legend and check the linked panels and source table.</span></p>
           </div>
         </a>
         <a class="example" href="./examples.html#hcc-oncoprint">
@@ -130,9 +119,19 @@
             <img src="./assets/previews/hcc-oncoprint.svg" data-fallback="./assets/perturbation.svg" alt="" width="480" height="240" loading="lazy">
           </div>
           <div class="example-body">
-            <span class="example-tag"><span class="i18n-zh">OncoPrint + CellChat 弦图 · 8 图</span><span class="i18n-en">OncoPrint + CellChat Chord · 8 Figures</span></span>
-            <h3><span class="i18n-zh">肝癌抗 PD-1 免疫耐药修回全景</span><span class="i18n-en">HCC Anti-PD-1 Resistance Revision</span></h3>
-            <p><span class="i18n-zh">48 例 OncoPrint 突变全景、CellChat 通讯弦图与断轴 AFP 散点跨图追溯高 TMB 异常病例 HCC_P19。</span><span class="i18n-en">Trace high-TMB non-responder HCC_P19 across OncoPrint, CellChat chord diagram, broken-axis AFP, and KM survival.</span></p>
+            <span class="example-tag"><span class="i18n-zh">肿瘤组图 · 8 张图</span><span class="i18n-en">Oncology · 8 figures</span></span>
+            <h3><span class="i18n-zh">哪些面板指向同一样本？</span><span class="i18n-en">Which panels share a sample?</span></h3>
+            <p><span class="i18n-zh">在组图中找 HCC_P19，对照样本标识、数值和分组。</span><span class="i18n-en">Locate HCC_P19 and compare the sample ID, values and group.</span></p>
+          </div>
+        </a>
+        <a class="example" href="./examples.html#h5n1-phylogeny">
+          <div class="example-thumb">
+            <img src="./assets/previews/h5n1-phylogeny.svg" data-fallback="./assets/myeloid.svg" alt="" width="480" height="240" loading="lazy">
+          </div>
+          <div class="example-body">
+            <span class="example-tag"><span class="i18n-zh">进化树 · 5 张图</span><span class="i18n-en">Phylogeny · 5 figures</span></span>
+            <h3><span class="i18n-zh">怎么读一个末端标签？</span><span class="i18n-en">How do you read a tip label?</span></h3>
+            <p><span class="i18n-zh">点选树的一个末端，对照高亮位置和名称，再返回全图。</span><span class="i18n-en">Select a tip, check the highlighted label and return to the full tree.</span></p>
           </div>
         </a>
       </div>
