@@ -115,8 +115,10 @@
         panel.replaceChildren();
         owner = state;
       }
+      // Frames default to compact chrome. A tutorial can explicitly request
+      // the same controls as the standalone figure with ?chrome=full.
       var eligible = !!c && state.activeSurface === "workbench" && state.uiMode === "review" &&
-        !state.isEmbedded && !state.focusFullscreen && resolveEffectiveChromeMode() === "full";
+        !state.focusFullscreen && resolveEffectiveChromeMode() === "full";
       if (state.workbenchRequested == null) state.workbenchRequested = state._urlRequestedSurface === "workbench";
       state.reading = eligible && !state.workbenchRequested && state.stageFigIds.length === 1 && !state.dockOpen;
       document.body.toggleAttribute("data-reading", state.reading);

@@ -42,72 +42,72 @@ DOC_CATALOG: list[dict[str, str]] = [
         "path": "docs/guide/01-what-is-gloss.md",
         "group_zh": "用户教程",
         "group_en": "User Guide",
-        "title_zh": "01 · 3 分钟认识 Gloss",
-        "title_en": "01 · What is Gloss (3-Min Intro)",
+        "title_zh": "01 · 读懂火山图上的一个点",
+        "title_en": "01 · Read a volcano plot",
     },
     {
         "slug": "guide-quickstart",
         "path": "docs/guide/02-quickstart-5min.md",
         "group_zh": "用户教程",
         "group_en": "User Guide",
-        "title_zh": "02 · 5 分钟上手：一句话接入 AI",
-        "title_en": "02 · 5-Minute Quickstart",
+        "title_zh": "02 · 打开文件与首次出图",
+        "title_en": "02 · Open or create a figure",
     },
     {
         "slug": "guide-plotting-audit",
         "path": "docs/guide/03-plotting-and-auditing.md",
         "group_zh": "用户教程",
         "group_en": "User Guide",
-        "title_zh": "03 · 日常画图与自动排雷",
-        "title_en": "03 · Everyday Plotting & Silent-Drop Audit",
+        "title_zh": "03 · 查找未画出的点",
+        "title_en": "03 · Find missing points",
     },
     {
         "slug": "guide-point-investigate",
         "path": "docs/guide/04-point-and-investigate.md",
         "group_zh": "用户教程",
         "group_en": "User Guide",
-        "title_zh": "04 · 圈选破案与交互探索",
-        "title_en": "04 · Point-to-Ask Investigation",
+        "title_zh": "04 · 查原始行、假说与证据",
+        "title_en": "04 · Check data and evidence",
     },
     {
         "slug": "guide-publication-revision",
         "path": "docs/guide/05-publication-and-revision.md",
         "group_zh": "用户教程",
         "group_en": "User Guide",
-        "title_zh": "05 · 投稿改版与审稿修回",
-        "title_en": "05 · Publication Styling & Revision Diff",
+        "title_zh": "05 · 对比图表与修订",
+        "title_en": "05 · Compare and revise figures",
     },
     {
         "slug": "guide-reviewer-sharing",
         "path": "docs/guide/06-reviewer-and-sharing.md",
         "group_zh": "用户教程",
         "group_en": "User Guide",
-        "title_zh": "06 · 导师/审稿人免装指南与安全分享",
-        "title_en": "06 · Reviewer Guide & Safe Sharing",
+        "title_zh": "06 · 分享与收回批注",
+        "title_en": "06 · Share and return comments",
     },
     {
         "slug": "guide-faq-prompts",
         "path": "docs/guide/07-faq-and-prompts.md",
         "group_zh": "用户教程",
         "group_en": "User Guide",
-        "title_zh": "07 · 常见问题与人话指令速查",
-        "title_en": "07 · FAQ & Everyday Prompt Cheat Sheet",
+        "title_zh": "07 · 常见问题与提问示例",
+        "title_en": "07 · FAQ and prompts",
     },
     {
         "slug": "guide-publication-studio",
         "path": "docs/guide/08-publication-studio-editing.md",
         "group_zh": "用户教程",
         "group_en": "User Guide",
-        "title_zh": "08 · 告别 Illustrator：出版级画布精修与多图拼版",
-        "title_en": "08 · Publication Studio & Multi-Panel Plate Composer",
+        "title_zh": "08 · 编辑引线与多图拼版",
+        "title_en": "08 · Edit labels and compose panels",
     },
     {
         "slug": "guide-canvas-reading",
         "path": "docs/canvas-reading.md",
         "group_zh": "用户教程",
         "group_en": "User Guide",
-        "title_zh": "09 · 读图、集合成员与跨图追踪",
-        "title_en": "09 · Reading Figures and Tracing Members Across Charts",
+        "title_zh": "09 · 从气泡追踪到热图",
+        "title_en": "09 · Trace a gene across figures",
     },
     {
         "slug": "agent-setup",
@@ -271,23 +271,15 @@ DEMO_SPECS: list[dict[str, Any]] = [
         "preview_svg": "showcase/output_ibd_story/ibd4_cohort_multiomics_heatmap.gloss/scene/scene.svg",
         "out_file": "demos/ibd-multiomics.gloss.html",
         "surface": "manuscript-plate",
-        "badge_zh": "多组学活图组版 · 7 图联动",
-        "badge_en": "Multi-Omics Living Plate · 7 Figures",
-        "title_zh": "溃疡性结肠炎抗 TNF 耐药多组学活图",
-        "title_en": "IBD Anti-TNF Resistance Multi-Omics Atlas",
+        "badge_zh": "多组学 · 7 张图",
+        "badge_en": "Multi-omics · 7 figures",
+        "title_zh": "图注中的 UC_019 在哪里？",
+        "title_en": "Where is UC_019 in the plate?",
         "engines": ["ComplexHeatmap", "clusterProfiler", "ggtree", "survminer", "Plate Composer"],
-        "summary_zh": "一套覆盖 7 张异构 R 科研图的活体多组学案例：多轨临床热图、GSEA 紧连接前导基因曲线、28 株梭菌进化树、枢纽网络与 52 周生存曲线同屏联动；支持点击活体图注 @entity(UC_019) 跨图聚光、拖动阈值标尺、证伪冬季批次假说，并一键进入 v0.5 出版精修与多图拼版。",
-        "summary_en": "Seven heterogeneous R figures fused into one living multi-omics plate: multi-track clinical heatmap, GSEA leading-edge curve, 28-strain Clostridiales phylogeny, hub network, and 52-week survival. Click live legend pills, drag cutoff sliders, inspect refuted batch hypotheses, and open Publication Studio & Plate Composer.",
-        "highlights_zh": [
-            "开箱体验 2×2 交互组图版（组图版 / 叙事版 / 工作台 / 自由画布 / 关系图）",
-            "点选活体图注 @entity(UC_019) 瞬间跨 7 图穿透患者、基因与菌株",
-            "内含 v0.5 编辑排版工坊、多图拼版器与 36→46 例无损视图重放",
-        ],
-        "highlights_en": [
-            "Opens into a live 2×2 Manuscript Plate with all 5 v0.5 surfaces",
-            "Click @entity(UC_019) pills to spotlight patients, genes, and strains across 7 figures",
-            "Includes Publication Studio, Plate Composer, and zero-distortion 36→46 cohort replay",
-        ],
+        "summary_zh": "从图注选中一个样本，查看哪些面板随之高亮，再到工作台查原表。",
+        "summary_en": "Select a sample in the legend and check the linked panels and source table.",
+        "highlights_zh": ["选择 UC_019", "在工作台查看原表"],
+        "highlights_en": ["Select UC_019", "Open the source table"],
     },
     {
         "id": "h5n1-phylogeny",
@@ -296,23 +288,15 @@ DEMO_SPECS: list[dict[str, Any]] = [
         "preview_svg": "showcase/output_h5n1_story/h3_polar_multiring.gloss/scene/scene.svg",
         "out_file": "demos/h5n1-phylogeny.gloss.html",
         "surface": "workbench",
-        "badge_zh": "进化树与多环注释 · 5 图联动",
-        "badge_en": "Polar Multi-Ring Phylogeny · 5 Figures",
-        "title_zh": "H5N1 跨物种进化树与奥司他韦耐药破案",
-        "title_en": "H5N1 Cross-Species Phylogeny & IC50 Atlas",
+        "badge_zh": "进化树 · 5 张图",
+        "badge_en": "Phylogeny · 5 figures",
+        "title_zh": "怎么读一个末端标签？",
+        "title_en": "How do you read a tip label?",
         "engines": ["ggtree", "ggtreeExtra", "aplot", "ggplot2", "Publication Studio"],
-        "summary_zh": "围绕 24→28 株 H5N1 进化树构建的流行病学交互案例：在极坐标三环图与对齐 IC50 条形图间直接点击任意分支节点聚光哺乳动物跨宿主簇，拖动奥司他韦 IC50 阈值标尺，回炉证伪实验室批次假说（REFUTES），并体验 v0.5 矢量排版精修。",
-        "summary_en": "Interactive genomic epidemiology across 5 phylogenetic crystals: click internal clades on the polar multi-ring tree or aligned aplot IC50 bars to spotlight the mammalian spillover cluster, drag the live IC50 cutoff slider, refute lab batch artifacts, and refine typography in Publication Studio.",
-        "highlights_zh": [
-            "极坐标三环进化树（宿主 × PB2-627 × IC50 × 测序深度）直点分支整支聚光",
-            "回炉证伪实验室批次伪影（REFUTES）并实锤 PB2-E627K 哺乳动物适应支",
-            "支持 v1→v2 新增 2025 毒株后的 MRCA 视图无损重放与出版精修",
-        ],
-        "highlights_en": [
-            "Click any clade on the polar multi-ring phylogeny (Host × PB2-627 × IC50 × Depth)",
-            "Deterministically refutes lab batch artifact & supports PB2-E627K mammalian clade",
-            "Zero-distortion MRCA view replay onto 2025 surveillance expansion + Publication Studio",
-        ],
+        "summary_zh": "点选树的一个末端，对照高亮位置和名称，再返回全图。",
+        "summary_en": "Select a tip, check the highlighted label and return to the full tree.",
+        "highlights_zh": ["选择一个末端", "返回全图"],
+        "highlights_en": ["Choose a tip", "Return to the tree"],
     },
     {
         "id": "cellgemma-perturbation",
@@ -321,23 +305,15 @@ DEMO_SPECS: list[dict[str, Any]] = [
         "preview_svg": "showcase/output_cellgemma/cg1_resistant_volcano.gloss/scene/scene.svg",
         "out_file": "demos/cellgemma-perturbation.gloss.html",
         "surface": "workbench",
-        "badge_zh": "越界点透视 + Agent 定制微件 · 4 图",
-        "badge_en": "OOB X-Ray + AI Custom Widget · 4 Figures",
-        "title_zh": "CellGemma 耐药肿瘤虚拟药筛与越界点透视",
-        "title_en": "CellGemma Virtual Perturbation Studio & OOB X-Ray",
+        "badge_zh": "火山图 · 6 个练习",
+        "badge_en": "Volcano plot · 6 exercises",
+        "title_zh": "DUSP6 在哪组表达更高？",
+        "title_en": "Which group has more DUSP6?",
         "engines": ["ggplot2", "clusterProfiler 4.21", "ComplexHeatmap", "window.gloss SDK"],
-        "summary_zh": "389 基因耐药甲状腺癌火山图 + 嵌入式 Agent 微件实战：点击底部「越界点」一键透视被 ylim(0,12) 静默裁切的 HLA-A 与 CXCL8，在内置 Perturbation Studio 微件中切换药物双向联动主图与逆转热图，自动证伪地塞米松伪命中并实锤曲美替尼重开 MHC-I 通路。",
-        "summary_en": "A 389-gene resistant thyroid carcinoma volcano paired with an embedded Agent-authored Perturbation Studio widget: click OOB X-Ray to reveal silently clipped HLA-A and CXCL8, switch virtual perturbations live via window.gloss SDK, refute the Dexamethasone trap, and confirm Trametinib MHC-I rescue.",
-        "highlights_zh": [
-            "点击「越界点」OOB X-Ray 透视被 ylim 静默裁切的极值基因 HLA-A / CXCL8",
-            "内置 Agent 生成的 Perturbation Studio 沙箱微件与主图双向实时高亮",
-            "四源对撞证伪地塞米松伪命中（REFUTES）vs 实锤曲美替尼 + CRISPR MAP2K1",
-        ],
-        "highlights_en": [
-            "OOB X-Ray uncovers silently clipped extreme genes HLA-A & CXCL8 above ylim(0,12)",
-            "Embedded Agent-authored Perturbation Studio widget drives the SVG canvas bidirectionally",
-            "Refutes Dexamethasone trap vs confirms Trametinib + CRISPR MAP2K1 + wet-lab MEK KD",
-        ],
+        "summary_zh": "点选一个基因，核对原始读数，再从气泡里的基因名单追到热图。",
+        "summary_en": "Read a gene’s values, then follow a bubble member into the heatmap.",
+        "highlights_zh": ["读一个点", "查越界", "跟踪集合成员", "核对假说", "编辑引线", "检查分享范围"],
+        "highlights_en": ["Read a point", "Check clipping", "Trace a member", "Check evidence", "Edit a leader line", "Review sharing scope"],
     },
     {
         "id": "hcc-oncoprint",
@@ -346,23 +322,15 @@ DEMO_SPECS: list[dict[str, Any]] = [
         "preview_svg": "showcase/output_hcc_story/c1_oncoprint_landscape.gloss/scene/scene.svg",
         "out_file": "demos/hcc-oncoprint.gloss.html",
         "surface": "manuscript-plate",
-        "badge_zh": "期刊修回全景 · OncoPrint + 弦图 · 8 图",
-        "badge_en": "Oncology Revision · OncoPrint + Chord · 8 Figures",
-        "title_zh": "肝癌抗 PD-1 免疫耐药修回多组学全景",
-        "title_en": "HCC Anti-PD-1 Resistance OncoPrint & CellChat Atlas",
+        "badge_zh": "肿瘤组图 · 8 张图",
+        "badge_en": "Oncology · 8 figures",
+        "title_zh": "哪些面板指向同一样本？",
+        "title_en": "Which panels share a sample?",
         "engines": ["ComplexHeatmap", "circlize", "ggbreak", "survminer", "Plate Composer"],
-        "summary_zh": "完整再现 Cancer Cell 十四天修回战：整合 48 例 OncoPrint 突变全景、单细胞 CellChat 环形通讯弦图、240 基因光栅热图、AFP 断轴散点与生存曲线；追踪高 TMB 耐药异常病例 HCC_P19，证伪 FFPE 批次降解并锁定 Macro_SPP1→CD8_Tex 免疫排斥轴。",
-        "summary_en": "A complete Cancer Cell revision workspace uniting a 48-patient OncoPrint, CellChat circular ligand-receptor chord diagram, 240-gene raster heatmap, broken-axis AFP scatter, and Kaplan-Meier survival. Traces high-TMB non-responder HCC_P19 to the Macro_SPP1→CD8_Tex exclusion axis.",
-        "highlights_zh": [
-            "OncoPrint 突变全景 + CellChat 环形弦图 + 堆叠热图 + 生存曲线 2×2 活体组图",
-            "断轴 ggbreak 审计精准捕获落入截断区间的患者 HCC_P37",
-            "完整保留 FFPE 批次证伪链与 n=48→56 扩展队列无损视图重放",
-        ],
-        "highlights_en": [
-            "2×2 living plate uniting OncoPrint, CellChat chord diagram, dual heatmap, and KM curve",
-            "Broken-axis ggbreak audit catches hidden patient HCC_P37 inside the cut gap",
-            "Preserves refuted FFPE batch hypothesis and zero-distortion n=48→56 cohort replay",
-        ],
+        "summary_zh": "在组图中找 HCC_P19，对照样本标识、数值和分组。",
+        "summary_en": "Locate HCC_P19 and compare the sample ID, values and group.",
+        "highlights_zh": ["核对 HCC_P19", "清除选区"],
+        "highlights_en": ["Check HCC_P19", "Clear the selection"],
     },
 ]
 
@@ -392,6 +360,10 @@ LINK_LOOKUP = _build_link_lookup()
 def _resolve_md_href(href: str, source_path: str) -> tuple[str, bool]:
     """Rewrite internal docs `.md` links to `docs.html#doc=<slug>` and repo files to GitHub URLs."""
     h = href.strip()
+    # Keep links usable in GitHub Markdown and on local or forked Pages builds.
+    portal = "https://yulab-smu.top/gloss-tools/"
+    if h.startswith(portal):
+        return "./" + h[len(portal):], False
     if not h or h.startswith(("http://", "https://", "mailto:", "#")):
         return h, h.startswith(("http://", "https://"))
 
@@ -1033,6 +1005,7 @@ def build_pages(
     docs_out = out_dir / "docs-data"
     docs_out.mkdir(parents=True, exist_ok=True)
     doc_index: list[dict[str, Any]] = []
+    version = _read_project_version()
     for item in DOC_CATALOG:
         src = REPO_ROOT / item["path"]
         if not src.is_file():
@@ -1041,6 +1014,7 @@ def build_pages(
         rendered_html, toc, plain = render_markdown(raw_md, item["path"])
         doc_payload = {
             **item,
+            "version": version,
             "github_url": f"{REPO_GITHUB_URL}/blob/main/{item['path']}",
             "raw_url": f"https://cdn.jsdelivr.net/gh/YuLab-SMU/gloss-tools@main/{item['path']}",
             "toc": toc,

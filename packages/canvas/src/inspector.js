@@ -4,7 +4,7 @@
     var esc = escHtml, data = GlossReadingData;
     function active() {
       return !!state.activeFigId && state.activeSurface === "workbench" && state.uiMode === "review" &&
-        !state.reading && !state.isEmbedded && !state.focusFullscreen && resolveEffectiveChromeMode() === "full";
+        !state.reading && !state.focusFullscreen && resolveEffectiveChromeMode() === "full";
     }
     function canInspect() {
       return active() && state.inspectSubTab === "selection" && !state.selectedTextEl && !state.selectedCalloutId &&

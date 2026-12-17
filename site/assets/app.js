@@ -4,13 +4,10 @@
   var state = {
     lang: document.documentElement.getAttribute("data-lang") || "zh",
     spaceTab: "crystal",
-    demoId: "ibd-multiomics",
-    embedActive: false,
     promptMode: document.documentElement.lang === "en" ? "en-remote" : "zh-remote",
     clientTab: "claude-code",
     ecoTab: "tools",
     ecoQuery: "",
-    demos: [],
     ecosystem: null,
     scorecard: null
   };
@@ -156,135 +153,6 @@
         '<span>' + esc(t(bp.footZh, bp.footEn)) + '</span>' +
         '<a href="./examples.html" style="font-weight:600;white-space:nowrap;">' + esc(t("在线体验 →", "Try live →")) + '</a>' +
       '</div>';
-  }
-
-  /* ---------- Interactive Live Demos ---------- */
-  function fmtSize(bytes) {
-    if (!bytes) return "—";
-    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-    return Math.round(bytes / 1024) + " KB";
-  }
-
-  function renderDemos() {
-    var sel = document.getElementById("demo-selector");
-    if (!sel || !state.demos.length) return;
-
-    sel.innerHTML = state.demos.map(function (d) {
-      var active = d.id === state.demoId ? " active" : "";
-      var engines = (d.engines || []).map(function (e) {
-        return '<span class="eng-tag">' + esc(e) + '</span>';
-      }).join("");
-      return (
-        '<button class="demo-sel-btn' + active + '" data-demo-id="' + esc(d.id) + '" type="button" role="tab" aria-selected="' + (active ? "true" : "false") + '">' +
-          '<span class="demo-sel-badge">' + esc(t(d.badge_zh, d.badge_en)) + '</span>' +
-          '<div class="demo-sel-title">' + esc(t(d.title_zh, d.title_en)) + '</div>' +
-          '<div class="demo-sel-engines">' + engines + '</div>' +
-        '</button>'
-      );
-    }).join("");
-
-    sel.querySelectorAll("[data-demo-id]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        window.location.hash = btn.dataset.demoId;
-      });
-    });
-
-    var cur = state.demos.find(function (d) { return d.id === state.demoId; }) || state.demos[0];
-    if (!cur) return;
-
-    var barMeta = document.getElementById("demo-bar-meta");
-    if (barMeta) {
-      var st = cur.stats || {};
-      barMeta.innerHTML =
-        '<span class="pill accent">' + esc(cur.id + ".gloss.html") + '</span>' +
-        (cur.canvas_version ? '<span class="pill violet">v' + esc(cur.canvas_version) + ' Canvas</span>' : '') +
-        (st.sha256_verified ? '<span class="pill green">SHA-256 PASS</span>' : '') +
-        (st.figures ? '<span class="pill">' + st.figures + ' ' + esc(t("张联动图", "figures")) + '</span>' : '') +
-        (st.bytes ? '<span class="pill">' + esc(fmtSize(st.bytes)) + '</span>' : '');
-    }
-
-    var fullLink = document.getElementById("btn-demo-fullscreen");
-    var embedBtn = document.getElementById("btn-demo-embed");
-    var centerBtn = document.getElementById("btn-demo-embed-center");
-    var hasUrl = Boolean(cur.url);
-    if (fullLink) {
-      fullLink.href = hasUrl ? ("./" + cur.url) : "./canvas/";
-      fullLink.style.display = hasUrl ? "inline-flex" : "none";
-    }
-    if (embedBtn) embedBtn.style.display = (hasUrl && !state.embedActive) ? "inline-flex" : "none";
-    if (centerBtn) centerBtn.style.display = hasUrl ? "inline-flex" : "none";
-
-    var svgFrame = document.getElementById("demo-svg-frame");
-    if (svgFrame) {
-      var preview = cur.preview_svg || {
-        "ibd-multiomics": "assets/perturbation.svg",
-        "h5n1-phylogeny": "assets/myeloid.svg",
-        "cellgemma-perturbation": "assets/coffee.svg",
-        "hcc-oncoprint": "assets/perturbation.svg"
-      }[cur.id];
-      svgFrame.innerHTML = preview
-        ? '<img src="./' + esc(preview) + '" alt="' + esc(t(cur.title_zh, cur.title_en)) + '">'
-        : "";
-      if (!hasUrl) {
-        barMeta.textContent = t("当前构建仅包含预览", "Preview only in this build");
-      }
-    }
-
-    var infoPane = document.getElementById("demo-info-pane");
-    if (infoPane) {
-      var highlights = (state.lang === "en" ? cur.highlights_en : cur.highlights_zh) || [];
-      var listHtml = highlights.map(function (h) {
-        return '<li><svg class="ico sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg><span>' + esc(h) + '</span></li>';
-      }).join("");
-
-      var stats = cur.stats || {};
-      var statsHtml = stats.figures ? (
-        '<div class="demo-stat-grid">' +
-          '<div class="demo-stat"><strong>' + stats.figures + '</strong><span>' + esc(t("联动源图", "Crystals")) + '</span></div>' +
-          '<div class="demo-stat"><strong>' + (stats.hypotheses || 0) + ' / ' + (stats.evidence || 0) + '</strong><span>' + esc(t("假说 / 证据", "Hyp. / Evid.")) + '</span></div>' +
-          '<div class="demo-stat"><strong>' + (stats.views || 0) + ' / ' + (stats.artifacts || 0) + '</strong><span>' + esc(t("视图 / 微件", "Views / Widgets")) + '</span></div>' +
-        '</div>'
-      ) : "";
-
-      infoPane.innerHTML =
-        '<div>' +
-          '<span class="pill accent" style="margin-bottom:10px;">' + esc(t(cur.badge_zh, cur.badge_en)) + '</span>' +
-          '<h3>' + esc(t(cur.title_zh, cur.title_en)) + '</h3>' +
-          '<p>' + esc(t(cur.summary_zh, cur.summary_en)) + '</p>' +
-          '<ul class="check-list">' + listHtml + '</ul>' +
-        '</div>' +
-        statsHtml;
-    }
-  }
-
-  function openDemoEmbed() {
-    var cur = state.demos.find(function (d) { return d.id === state.demoId; });
-    if (!cur || !cur.url) return;
-    state.embedActive = true;
-    var preview = document.getElementById("demo-preview-grid");
-    var wrap = document.getElementById("demo-iframe-wrap");
-    var iframe = document.getElementById("demo-iframe");
-    var btnEmbed = document.getElementById("btn-demo-embed");
-    var btnClose = document.getElementById("btn-demo-close-embed");
-    if (preview) preview.style.display = "none";
-    if (wrap) wrap.classList.add("active");
-    if (iframe) iframe.src = "./" + cur.url;
-    if (btnEmbed) btnEmbed.style.display = "none";
-    if (btnClose) btnClose.style.display = "inline-flex";
-  }
-
-  function closeDemoEmbed() {
-    state.embedActive = false;
-    var preview = document.getElementById("demo-preview-grid");
-    var wrap = document.getElementById("demo-iframe-wrap");
-    var iframe = document.getElementById("demo-iframe");
-    var btnEmbed = document.getElementById("btn-demo-embed");
-    var btnClose = document.getElementById("btn-demo-close-embed");
-    if (preview) preview.style.display = "grid";
-    if (wrap) wrap.classList.remove("active");
-    if (iframe) iframe.src = "about:blank";
-    if (btnEmbed) btnEmbed.style.display = "inline-flex";
-    if (btnClose) btnClose.style.display = "none";
   }
 
   /* ---------- Agent Setup Prompts & Client Configurator ---------- */
@@ -526,7 +394,6 @@
   }
 
   function renderPage() {
-    if (document.body.dataset.page === "examples") renderDemos();
     if (document.body.dataset.page === "setup") {
       renderPromptAndClient();
       renderEcosystem();
@@ -557,13 +424,6 @@
         renderSpaceBlueprint();
       });
     });
-
-    var btnEmbed = document.getElementById("btn-demo-embed");
-    var btnEmbedCenter = document.getElementById("btn-demo-embed-center");
-    var btnCloseEmbed = document.getElementById("btn-demo-close-embed");
-    if (btnEmbed) btnEmbed.addEventListener("click", openDemoEmbed);
-    if (btnEmbedCenter) btnEmbedCenter.addEventListener("click", openDemoEmbed);
-    if (btnCloseEmbed) btnCloseEmbed.addEventListener("click", closeDemoEmbed);
 
     document.querySelectorAll("[data-prompt-mode]").forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -614,32 +474,13 @@
     }
   }
 
-  var DEMO_ALIASES = {
-    "coffee-promo": "cellgemma-perturbation",
-    "natmed-myeloid": "ibd-multiomics"
-  };
-
-  function selectDemo() {
-    var rawId = window.location.hash.slice(1);
-    var id = DEMO_ALIASES[rawId] || rawId;
-    var current = state.demos.find(function (d) { return d.id === id; }) || state.demos[0];
-    if (current.id !== state.demoId) closeDemoEmbed();
-    state.demoId = current.id;
-    renderDemos();
-  }
-
   async function loadPageData() {
     var page = document.body.dataset.page;
-    var file = { examples: "demos", setup: "ecosystem", reference: "scorecard" }[page];
+    var file = { setup: "ecosystem", reference: "scorecard" }[page];
     var response = await fetch("./data/" + file + ".json");
     if (!response.ok) throw new Error("HTTP " + response.status);
     var data = await response.json();
-    if (page === "examples") {
-      state.demos = data.demos;
-      if (!state.demos.length) throw new Error("No examples");
-      selectDemo();
-      window.addEventListener("hashchange", selectDemo);
-    } else if (page === "setup") {
+    if (page === "setup") {
       state.ecosystem = data;
       ["tools", "skills", "prompts"].forEach(function (key) {
         document.getElementById("cnt-" + key).textContent = data[key + "_count"];
@@ -658,7 +499,7 @@
   bindEvents();
   renderPage();
   loadPageData().catch(function (error) {
-    var panel = document.querySelector("#demo-selector, #eco-grid, #bench-grid");
+    var panel = document.querySelector("#eco-grid, #bench-grid");
     panel.textContent = t("无法加载数据，请刷新重试。", "Unable to load data. Please refresh to retry.");
     console.error(error);
   });

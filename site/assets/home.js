@@ -15,7 +15,6 @@
       for (const link of document.querySelectorAll(".example")) {
         const id = link.hash.slice(1);
         const demo = demos.find(item => item.id === id);
-        if (demo && demo.url) link.href = "./" + demo.url;
         const img = link.querySelector("img");
         if (demo && demo.preview_svg && img) img.src = "./" + demo.preview_svg;
       }

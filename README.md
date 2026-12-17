@@ -2,7 +2,9 @@
 
 **让你的 AI Agent 天生会画“可点击、不丢点、改不歪、能指着聊”的科研图表**
 
-> **在线门户与交互活图演示（GitHub Pages）**：https://yulab-smu.top/gloss-tools/ （含三大 `.gloss.html` 离线活图实时体验、交互画布与全文检索文档中心）
+**[用户教程](https://yulab-smu.top/gloss-tools/docs.html) · [在线交互练习](https://yulab-smu.top/gloss-tools/examples.html) · [打开自己的图](https://yulab-smu.top/gloss-tools/canvas/)**
+
+第一次使用可以先[点开火山图查 DUSP6](https://yulab-smu.top/gloss-tools/examples.html#cellgemma-perturbation)。四个案例都可以直接在浏览器中操作，无需安装。
 
 > **你不需要手写 R，也不需要背任何 `.gloss` 命令。**  
 > 装好后，照常对你的 AI Agent（Claude Code / Cursor / Codex / Antigravity）说最朴素的科研人话——它调 R 画图时会自动走 `gloss`，帮你拦截被静默裁切的数据点、打开可点图查数的活图表，并直接读懂你在图上圈出的离群点与批注。
@@ -40,24 +42,23 @@
 | **“我更新数据重跑了图 2，帮我核对正文和图注哪些数字过期了”** | 肉眼读图凑数字，极易漏改样本量或误差棒口径 | 自动对比新旧两版底层数据账本（`gloss_diff`），逐句标出 `manuscript.md` 里必须修改的数字与结论 |
 | **“把这组图打包发给导师审阅”** | 发几十兆 PDF / 文件夹，导师看不见原始数也没法锚点批注 | 导出单文件离线 `.gloss.html`，导师双击浏览器即可点图查数、卷帘对比版本并插钉导回审改意见 |
 
-![实机演示：透视被 R 静默裁切的越界样本、查看核验边界并点图读取原始数据](docs/guide/assets/01-silent-drop-xray.gif)
+## 用户教程
 
-![实机演示：在活图上框选离群点并一键「问 AI」，告别截图画红圈](docs/guide/assets/02-point-and-ask-ai.gif)
+[在线阅读](https://yulab-smu.top/gloss-tools/docs.html) · [从气泡图追踪 B2M 到热图](https://yulab-smu.top/gloss-tools/examples.html#members)
 
----
+[![在关系图里选中 B2M，查看它在火山图、网络图和热图中的位置](docs/guide/assets/trace-b2m.png)](https://yulab-smu.top/gloss-tools/examples.html#members)
 
-## 新手用户教程（认识 → 5 分钟上手 → 日常使用）
-
-不知道从哪里开始？按顺序看这 8 篇零黑话短指南（每篇 3–5 分钟）：
-
-1. **[01 · 3 分钟认识 Gloss](docs/guide/01-what-is-gloss.md)** — 为什么 AI 画的图不能只是 PNG？（装前 vs 装后 4 组对照）
-2. **[02 · 5 分钟上手](docs/guide/02-quickstart-5min.md)** — 一句话接入 AI Agent，画出第一张会主动抓丢点的活图
-3. **[03 · 日常画图与自动排雷](docs/guide/03-plotting-and-auditing.md)** — 从零出图、接管存量 `.R` 脚本与越界点透视
-4. **[04 · 圈选破案与交互探索](docs/guide/04-point-and-investigate.md)** — 框选点「问 AI」、插图钉批注与 5 种自适应视图
-5. **[05 · 投稿改版与审稿修回](docs/guide/05-publication-and-revision.md)** — 零失真换期刊风格、卷帘对比与逐句核对过期论文原句
-6. **[06 · 导师与审稿人免装指南 & 安全分享](docs/guide/06-reviewer-and-sharing.md)** — 可直接转发给导师的 1 分钟免装看图指南（单文件 `.gloss.html` + 零上传在线 PWA）
-7. **[07 · 常见问题与人话指令速查卡](docs/guide/07-faq-and-prompts.md)** — `.gloss*` 目录分工、本地工作台与 Rust/WASM 内核排障及 20 句科研人话配方
-8. **[08 · 告别 Illustrator：出版级画布精修与多图拼版完全指南](docs/guide/08-publication-studio-editing.md)** — 单图出版级精修（期刊 mm 版心、色板联动、科研富文本、显著性括号、实时矢量放大镜）、多图 A–D 拼版、`glt view promote` 固化重放与 SVG / 600 DPI / 矢量 PDF 交付
+| 用户教程 | 动手练习 |
+| --- | --- |
+| [01 · 读懂火山图上的一个点](docs/guide/01-what-is-gloss.md) | [读 DUSP6](https://yulab-smu.top/gloss-tools/examples.html#cellgemma-perturbation) |
+| [02 · 打开文件与首次出图](docs/guide/02-quickstart-5min.md) | [打开自己的图](https://yulab-smu.top/gloss-tools/canvas/) |
+| [03 · 查找未画出的点](docs/guide/03-plotting-and-auditing.md) | [找 HLA-A](https://yulab-smu.top/gloss-tools/examples.html#limits) |
+| [04 · 查原始行、假说与证据](docs/guide/04-point-and-investigate.md) | [核对假说](https://yulab-smu.top/gloss-tools/examples.html#evidence) |
+| [05 · 对比图表与修订](docs/guide/05-publication-and-revision.md) | [核对 HCC_P19](https://yulab-smu.top/gloss-tools/examples.html#hcc-oncoprint) |
+| [06 · 分享与收回批注](docs/guide/06-reviewer-and-sharing.md) | [预览分享范围](https://yulab-smu.top/gloss-tools/examples.html#review) |
+| [07 · 常见问题与提问示例](docs/guide/07-faq-and-prompts.md) | 20 条中英提问示例 |
+| [08 · 编辑引线与多图拼版](docs/guide/08-publication-studio-editing.md) | [选中引线](https://yulab-smu.top/gloss-tools/examples.html#leader) |
+| [09 · 从气泡追踪到热图](docs/canvas-reading.md) | [追踪 B2M](https://yulab-smu.top/gloss-tools/examples.html#members) |
 
 ---
 
@@ -126,7 +127,7 @@ gloss-tools/
 ├── AGENTS.md                          # 工程协作红线与目录所有权
 ├── pyproject.toml                     # 根仓库一键安装配置（glt + gloss-tools + gloss-mcp）
 ├── docs/
-│   ├── guide/                         # 面向科研作者与导师的 7 篇零黑话用户教程（01..07）
+│   ├── guide/                         # 面向科研作者与导师的 用户教程 01–08，第 09 篇见 canvas-reading.md
 │   ├── agent-setup.md                 # 面向 Agent 的全自动安装、R 捕获配置与上手手册
 │   ├── README.md                      # 文档全景导航与核心术语表
 │   ├── product-vision.md              # 顶层愿景：语义锚点、智能呈现与离线交互图

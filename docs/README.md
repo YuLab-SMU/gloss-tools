@@ -25,15 +25,21 @@ flowchart TD
 
 ## 二、 分层阅读指南
 
-### 0. 用户教程（推荐首选 · 零门槛认识、上手与日常使用）
-- **[01 · 3 分钟认识 Gloss](guide/01-what-is-gloss.md)**：为什么 AI 画的图不能只是 PNG？4 组直观对照与角色分流。
-- **[02 · 5 分钟上手](guide/02-quickstart-5min.md)**：一句话接入 AI Agent，用科研人话画出第一张活图并体验圈选提问。
-- **[03 · 日常画图与自动排雷](guide/03-plotting-and-auditing.md)**：从零画图、零入侵接管旧 `.R` 脚本，以及看懂画布排雷信号。
-- **[04 · 圈选破案与交互探索](guide/04-point-and-investigate.md)**：点图查原数、框选点「问 AI」、插图钉批注与 5 种自适应视图形态。
-- **[05 · 投稿改版与审稿修回](guide/05-publication-and-revision.md)**：不重跑 R 零失真换期刊配色、卷帘对比、Figure Diff 逐句核稿与跨版本排版/批注迁移。
-- **[06 · 导师与审稿人免装指南 & 安全分享](guide/06-reviewer-and-sharing.md)**：可直接转发给导师的 1 分钟免装看图说明（单文件 `.gloss.html` + 零上传在线 PWA）与 `review`/`archive`/`public` 分享边界。
-- **[07 · 常见问题与“人话指令”速查卡](guide/07-faq-and-prompts.md)**：目录分工、本地工作台/Rust-WASM/画布精修与 PDF 导出排障，以及 20 句拿来即用的中英科研人话配方。
-- **[08 · 告别 Illustrator：出版级画布精修与多图拼版完全指南](guide/08-publication-studio-editing.md)**：单图出版级「编辑排版」工作台（期刊 mm 版心、色板联动、科研富文本、显著性括号、高亮图形、实时矢量放大镜）、多图「组图版」A–D 拼版与跨图统一字号、数据轨道零失真红线、`glt view promote` 固化重放及 SVG / 600 DPI PNG / 矢量 PDF 交付全手册。
+### 0. 用户教程
+
+从[在线练习](https://yulab-smu.top/gloss-tools/examples.html)开始，按手里的问题选择一篇。每个练习都可以直接在浏览器操作。
+
+| 用户教程 | 动手练习 |
+| --- | --- |
+| [01 · 读懂火山图上的一个点](guide/01-what-is-gloss.md) | [读 DUSP6](https://yulab-smu.top/gloss-tools/examples.html#cellgemma-perturbation) |
+| [02 · 打开文件与首次出图](guide/02-quickstart-5min.md) | [打开自己的图](https://yulab-smu.top/gloss-tools/canvas/) |
+| [03 · 查找未画出的点](guide/03-plotting-and-auditing.md) | [找 HLA-A](https://yulab-smu.top/gloss-tools/examples.html#limits) |
+| [04 · 查原始行、假说与证据](guide/04-point-and-investigate.md) | [核对假说](https://yulab-smu.top/gloss-tools/examples.html#evidence) |
+| [05 · 对比图表与修订](guide/05-publication-and-revision.md) | [核对 HCC_P19](https://yulab-smu.top/gloss-tools/examples.html#hcc-oncoprint) |
+| [06 · 分享与收回批注](guide/06-reviewer-and-sharing.md) | [预览分享范围](https://yulab-smu.top/gloss-tools/examples.html#review) |
+| [07 · 常见问题与提问示例](guide/07-faq-and-prompts.md) | 20 条中英提问示例 |
+| [08 · 编辑引线与多图拼版](guide/08-publication-studio-editing.md) | [选中引线](https://yulab-smu.top/gloss-tools/examples.html#leader) |
+| [09 · 从气泡追踪到热图](canvas-reading.md) | [追踪 B2M](https://yulab-smu.top/gloss-tools/examples.html#members) |
 
 ### 1. 顶层战略、接入指南与总体架构
 - **[Agent 一键接入与自动化配置手册 (`agent-setup.md`)](agent-setup.md)**  
