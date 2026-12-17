@@ -33,7 +33,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 1,
-        "bytes": 3404459,
+        "bytes": 3404526,
         "sha256_verified": true
       }
     },
@@ -70,7 +70,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 3435060,
+        "bytes": 3435127,
         "sha256_verified": true
       }
     },
@@ -114,7 +114,7 @@
         "evidence": 6,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 3231339,
+        "bytes": 3231406,
         "sha256_verified": true
       }
     },
@@ -151,7 +151,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 4764291,
+        "bytes": 4764358,
         "sha256_verified": true
       }
     },
@@ -186,7 +186,7 @@
         "evidence": 0,
         "hypotheses": 0,
         "artifacts": 0,
-        "bytes": 2734512,
+        "bytes": 2734579,
         "sha256_verified": true
       }
     }
