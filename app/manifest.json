@@ -1,15 +1,15 @@
 {
   "format": "gloss-webapp-manifest",
-  "version": "06c776a24f",
-  "initial_bytes": 1004698,
+  "version": "1cb47a3126",
+  "initial_bytes": 1050682,
   "files": {
     "assets/app.js": {
-      "bytes": 790859,
-      "sha8": "a9c0fd6a2a"
+      "bytes": 814997,
+      "sha8": "0bbdf8776e"
     },
     "assets/chunks/dense-scatter.js": {
-      "bytes": 20956,
-      "sha8": "4708071336"
+      "bytes": 21046,
+      "sha8": "fa085dc7bd"
     },
     "assets/chunks/driver.css": {
       "bytes": 7994,
@@ -28,8 +28,8 @@
       "sha8": "da9e0a2c21"
     },
     "assets/core.css": {
-      "bytes": 171291,
-      "sha8": "25e7f7b1ee"
+      "bytes": 193104,
+      "sha8": "008759dbfb"
     },
     "assets/vendor-core.js": {
       "bytes": 27760,
@@ -37,15 +37,15 @@
     },
     "assets/wasm/gloss_core.wasm": {
       "bytes": 582399,
-      "sha8": "51b6cb3040"
+      "sha8": "955d628ddb"
     },
     "assets/worker-compute.js": {
       "bytes": 5109,
       "sha8": "6b072823b0"
     },
     "index.html": {
-      "bytes": 14788,
-      "sha8": "f93abaff34"
+      "bytes": 14821,
+      "sha8": "e6e86920f3"
     },
     "manifest.webmanifest": {
       "bytes": 327,
@@ -65,7 +65,7 @@
       "css": "assets/chunks/driver.css?v=0dbdbd7446"
     },
     "dense-scatter": {
-      "js": "assets/chunks/dense-scatter.js?v=4708071336"
+      "js": "assets/chunks/dense-scatter.js?v=fa085dc7bd"
     },
     "layout-engine": {
       "js": "assets/chunks/layout-engine.js?v=1e79b63ebe"

@@ -5,7 +5,7 @@
       "url": "demos/ibd-multiomics.gloss.html",
       "preview_svg": "assets/previews/ibd-multiomics.svg",
       "surface": "manuscript-plate",
-      "canvas_version": "0.7.0",
+      "canvas_version": "0.8.0",
       "badge_zh": "多组学 · 7 张图",
       "badge_en": "Multi-omics · 7 figures",
       "title_zh": "图注中的 UC_019 在哪里？",
@@ -33,7 +33,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 1,
-        "bytes": 3441632,
+        "bytes": 3475875,
         "sha256_verified": true
       }
     },
@@ -42,7 +42,7 @@
       "url": "demos/h5n1-phylogeny.gloss.html",
       "preview_svg": "assets/previews/h5n1-phylogeny.svg",
       "surface": "workbench",
-      "canvas_version": "0.7.0",
+      "canvas_version": "0.8.0",
       "badge_zh": "进化树 · 5 张图",
       "badge_en": "Phylogeny · 5 figures",
       "title_zh": "怎么读一个末端标签？",
@@ -70,7 +70,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 3472233,
+        "bytes": 3506476,
         "sha256_verified": true
       }
     },
@@ -79,7 +79,7 @@
       "url": "demos/cellgemma-perturbation.gloss.html",
       "preview_svg": "assets/previews/cellgemma-perturbation.svg",
       "surface": "workbench",
-      "canvas_version": "0.7.0",
+      "canvas_version": "0.8.0",
       "badge_zh": "火山图 · 6 个练习",
       "badge_en": "Volcano plot · 6 exercises",
       "title_zh": "DUSP6 在哪组表达更高？",
@@ -114,7 +114,7 @@
         "evidence": 6,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 3268512,
+        "bytes": 3302755,
         "sha256_verified": true
       }
     },
@@ -123,7 +123,7 @@
       "url": "demos/hcc-oncoprint.gloss.html",
       "preview_svg": "assets/previews/hcc-oncoprint.svg",
       "surface": "manuscript-plate",
-      "canvas_version": "0.7.0",
+      "canvas_version": "0.8.0",
       "badge_zh": "肿瘤组图 · 8 张图",
       "badge_en": "Oncology · 8 figures",
       "title_zh": "哪些面板指向同一样本？",
@@ -151,7 +151,7 @@
         "evidence": 2,
         "hypotheses": 3,
         "artifacts": 3,
-        "bytes": 4801464,
+        "bytes": 4835707,
         "sha256_verified": true
       }
     },
@@ -160,7 +160,7 @@
       "url": "demos/tree-notes.gloss.html",
       "preview_svg": "assets/previews/tree-notes.svg",
       "surface": "workbench",
-      "canvas_version": "0.7.0",
+      "canvas_version": "0.8.0",
       "badge_zh": "树图标注 · 12 个样本",
       "badge_en": "Tree annotation · 12 samples",
       "title_zh": "怎样给整支上色、起名？",
@@ -186,7 +186,7 @@
         "evidence": 0,
         "hypotheses": 0,
         "artifacts": 0,
-        "bytes": 2771685,
+        "bytes": 2805948,
         "sha256_verified": true
       }
     },
@@ -195,7 +195,7 @@
       "url": "demos/ring-notes.gloss.html",
       "preview_svg": "assets/previews/ring-notes.svg",
       "surface": "workbench",
-      "canvas_version": "0.7.0",
+      "canvas_version": "0.8.0",
       "badge_zh": "多圈树 · 16 个样本",
       "badge_en": "Circular tree · 16 samples",
       "title_zh": "怎样在多圈树上标出一支？",
@@ -222,7 +222,7 @@
         "evidence": 0,
         "hypotheses": 0,
         "artifacts": 0,
-        "bytes": 2983797,
+        "bytes": 3018032,
         "sha256_verified": true
       }
     }

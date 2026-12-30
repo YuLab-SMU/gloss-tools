@@ -1,15 +1,21 @@
 {
-  "generated_at": "2026-12-17T03:22:18Z",
-  "version": "0.7.0",
+  "generated_at": "2026-12-30T23:30:23Z",
+  "version": "0.8.0",
   "schema_version": "1.3.0",
   "python_requires": ">=3.11",
   "external_python_deps": 0,
-  "canvas_bytes": 2667630,
-  "tools_count": 20,
+  "canvas_bytes": 2701873,
+  "tools_count": 21,
   "prompts_count": 5,
   "resources_count": 3,
   "skills_count": 9,
   "tools": [
+    {
+      "name": "gloss_research_unit",
+      "description": "Read a saved research unit and its evidence in text and as an MCP App. Review by default. Use archive only in the project owner's context. For a follow-up, read the current plan, resolve a new context and append via gloss_artifact(action='save_unit', unit_revision=revision).",
+      "read_only": true,
+      "idempotent": true
+    },
     {
       "name": "gloss_capture",
       "description": "Default tool for creating or updating ANY scientific figure in R (ggplot2, patchwork, ComplexHeatmap, ggtree, base R). Executes an R plotting script or inline R code, compiles an immutable .gloss/ source object via R `gloss::gloss()`, runs automatic 4-Gate silent-drop/NA/OOB audit, optionally exports `.gloss.html`, and returns a compact summary.",
@@ -30,7 +36,7 @@
     },
     {
       "name": "gloss_artifact",
-      "description": "First-class Agentic persistence layer for a figure (.gloss) or project Gloss Object Space. Use `action='space'` for a compact overview (crystal + views + work + artifacts + capabilities); `action='compose'` to inspect capabilities and auto-compose a baseline `gloss-living/v1` UI spec; `put` to save or iterate persisted artifacts — when `kind='living_spec'` (preferred Grammar-First UI authoring), automatically runs all 6 anti-abuse grammar gates (scale validity, no mark deletion, epistemic balance, living legend citation check, layout budgets) before persisting; `list` / `get` / `delete` to inspect or maintain artifacts.",
+      "description": "First-class Agentic persistence layer for a figure (.gloss) or project Gloss Object Space. For a research question, use read-only context(question, focus) then preview(plan). Select blocks from available_blocks, refresh on new evidence and keep the snapshot. Use value alone for a single number. For an open local Canvas, use project target_path, publish the plan, then read live for browser receipts. Revise or close using task_id, base_revision and base_snapshot from live. No saved layout changes. Use save_unit with unit_id and a live task base or validated plan to save a question. Append by unit_revision. Use open_unit for local Canvas, export_unit for a scoped interactive HTML, gloss_research_unit for reading. Use `action='space'` for a compact overview (crystal + views + work + artifacts + capabilities); `action='compose'` to inspect capabilities and auto-compose a baseline `gloss-living/v1` UI spec; `put` to save or iterate persisted artifacts — when `kind='living_spec'` (preferred Grammar-First UI authoring), automatically runs all 6 anti-abuse grammar gates (scale validity, no mark deletion, epistemic balance, living legend citation check, layout budgets) before persisting; `list` / `get` / `delete` to inspect or maintain artifacts.",
       "read_only": false,
       "idempotent": true
     },
