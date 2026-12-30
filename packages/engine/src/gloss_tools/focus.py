@@ -274,8 +274,13 @@ def _scan_covariate_clues(b: GlossBundle, raw_rows_by_tid: dict[str, set[int]]) 
         cols, rows = loaded
         if len(rows) <= len(rset):
             continue
-        sel_rows = [r for r in rows if r.get("_row_id", "").isdigit() and int(r["_row_id"]) in rset]
-        rest_rows = [r for r in rows if not (r.get("_row_id", "").isdigit() and int(r["_row_id"]) in rset)]
+        sel_rows, rest_rows = [], []
+        for row in rows:
+            rid = row.get("_row_id") or ""
+            if rid.isdigit() and int(rid) in rset:
+                sel_rows.append(row)
+            else:
+                rest_rows.append(row)
         if not sel_rows or not rest_rows:
             continue
 
@@ -311,11 +316,22 @@ def _scan_covariate_clues(b: GlossBundle, raw_rows_by_tid: dict[str, set[int]]) 
                             )
             else:
                 s_vals = [(r.get(col) or "").strip() for r in sel_rows if (r.get(col) or "").strip() not in ("", "NA")]
-                all_vals = [(r.get(col) or "").strip() for r in rows if (r.get(col) or "").strip() not in ("", "NA")]
-                if s_vals and 1 < len(set(all_vals)) <= 12:
+                if not s_vals:
+                    continue
+                # The enrichment rule excludes high-cardinality fields. Stop at
+                # the thirteenth distinct value instead of copying every barcode.
+                counts: Counter[str] = Counter()
+                for row in rows:
+                    value = (row.get(col) or "").strip()
+                    if value and value != "NA":
+                        counts[value] += 1
+                        if len(counts) > 12:
+                            break
+                if 1 < len(counts) <= 12:
+                    total = sum(counts.values())
                     cnt = Counter(s_vals)
                     top_val, top_n = cnt.most_common(1)[0]
-                    bg_rate = all_vals.count(top_val) / len(all_vals)
+                    bg_rate = counts[top_val] / total
                     sel_rate = top_n / len(s_vals)
                     if len(s_vals) >= 2 and sel_rate >= 0.75 and sel_rate - bg_rate >= 0.25:
                         clues.append(
@@ -325,7 +341,7 @@ def _scan_covariate_clues(b: GlossBundle, raw_rows_by_tid: dict[str, set[int]]) 
                                 "kind": "category_enrichment",
                                 "dominant_value": top_val,
                                 "selected_fraction": f"{top_n}/{len(s_vals)}",
-                                "overall_fraction": f"{all_vals.count(top_val)}/{len(all_vals)}",
+                                "overall_fraction": f"{counts[top_val]}/{total}",
                             }
                         )
     return clues[:10]
@@ -744,7 +760,9 @@ def focus_decode(
         loaded_b = b.load_table(btid)
         if not loaded_b:
             continue
-        _, full_rows = loaded_b
+        columns, full_rows = loaded_b
+        if "x" not in columns and "y" not in columns:
+            continue
         sel_rows = [r for r in full_rows if r.get("_row_id", "").isdigit() and int(r["_row_id"]) in b_rids]
         if not sel_rows:
             continue

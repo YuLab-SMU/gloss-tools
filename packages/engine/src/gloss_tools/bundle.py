@@ -214,6 +214,7 @@ class GlossBundle:
         self._sparse_vec_cache: dict[tuple[str, str], tuple[list[int], list[float]]] = {}
         self._polygon_cache: dict[str, dict[str, Any]] = {}
         self._point_row_cache: dict[str, dict[str, str]] = {}
+        self._sequential_row_ids: dict[str, bool] = {}
 
     @staticmethod
     def _detect_archive_prefix(names: list[str]) -> str:
@@ -759,6 +760,7 @@ class GlossBundle:
         """Map matched 1-based row IDs (and optional 1-based matrix column indices) to declared entities."""
         col_map = col_indices_by_table or {}
         hit: dict[str, dict[str, Any]] = {}
+        positions: dict[tuple[str, int], list[int]] = {}
 
         for ent in self.asset_map.get("entities") or []:
             vals: set[str] = set()
@@ -777,12 +779,29 @@ class GlossBundle:
                         continue
                     id_arr = cdata.get("_row_id")
                     val_arr = cdata[col]
-                    for idx in range(len(val_arr)):
-                        rid = int(id_arr[idx]) if (id_arr and idx < len(id_arr) and str(id_arr[idx]).isdigit()) else (idx + 1)
-                        if rid in rset:
-                            v = str(val_arr[idx] or "").strip()
-                            if v and v != "NA":
-                                vals.add(v)
+                    # Validate the immutable ID column once. An ordinal lookup is safe only
+                    # for a proven 1..N sequence (or a table without an ID column).
+                    key = (tid, len(val_arr))
+                    if key not in positions:
+                        if tid not in self._sequential_row_ids:
+                            self._sequential_row_ids[tid] = not id_arr or all(
+                                item == str(i) for i, item in enumerate(id_arr, start=1)
+                            )
+                        if self._sequential_row_ids[tid]:
+                            positions[key] = [rid - 1 for rid in rset if 1 <= rid <= len(val_arr)]
+                        else:
+                            # Keep every occurrence, including out-of-order IDs and the
+                            # legacy ordinal fallback for missing or nonnumeric cells.
+                            positions[key] = []
+                            for idx in range(len(val_arr)):
+                                item = id_arr[idx] if id_arr and idx < len(id_arr) else ""
+                                rid = int(item) if str(item).isdigit() else idx + 1
+                                if rid in rset:
+                                    positions[key].append(idx)
+                    for idx in positions[key]:
+                        v = str(val_arr[idx] or "").strip()
+                        if v and v != "NA":
+                            vals.add(v)
                 elif axis == "col" and tid in col_map:
                     cset = col_map[tid]
                     mcols = self.matrix_colnames(tid)
