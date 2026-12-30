@@ -47,3 +47,39 @@ body:is([data-transport="app"],[data-transport="canvas"]) .gu-root { height:100%
   .gu-root header b { font-size:14px }
   .gu-root header span { font-size:12px; padding:3px 5px }
 }
+
+/* The same reading surface appears in an iframe, a standalone file and a local preview. */
+.gu-root header b { margin-right:auto }
+.gu-root .gu-actions:empty { display:none }
+.gu-root .gu-filter { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:2px 0 22px }
+.gu-root .gu-filter input { flex:1 1 180px; min-width:0; max-width:420px; padding:9px 12px; border:1px solid #799694; border-radius:7px; background:white; color:var(--ink); font:inherit; line-height:1.4 }
+.gu-root .gu-filter input::placeholder { color:var(--muted) }
+.gu-root .gu-filter button { min-height:40px }
+.gu-root .gu-filter button:disabled { color:var(--muted); background:#f3f6f6; cursor:default }
+.gu-root .gu-filter [role=status] { margin-left:auto; font-variant-numeric:tabular-nums }
+.gu-root .gu-empty [role=status] { flex-basis:100%; padding:24px 12px; text-align:center; background:#f4f8f8; border-radius:6px; color:var(--ink) }
+.gu-root :focus-visible { outline:3px solid #1764ae; outline-offset:3px }
+.gu-root .gu-data + .gu-data { margin-top:24px }
+.gu-root .gu-data h3 { font:600 14px/1.45 ui-monospace,monospace; color:var(--muted) }
+.gu-root .gu-data .ga-scroll { margin-top:8px; border-radius:7px }
+.gu-root .gu-data table { font:14px/1.5 system-ui,sans-serif; font-variant-numeric:tabular-nums }
+.gu-root .gu-data td,.gu-root .gu-data th { min-width:106px; padding:12px 15px; overflow-wrap:normal }
+.gu-root .gu-data thead th { white-space:nowrap; background:#e8f2ef; color:#315654 }
+.gu-root .gu-data tbody th { position:sticky; left:0; color:#124c49; border-right:1px solid var(--edge) }
+.gu-root .gu-data tbody tr:hover > * { background:#f3faf7 }
+.gu-root .gu-data span { display:block; min-width:0; max-width:42ch }
+.gu-root .gu-data .gu-field { display:none }
+@media(max-width:680px) {
+  .gu-root .gu-filter { gap:8px; margin-bottom:12px }
+  .gu-root .gu-filter input { font-size:16px; max-width:none }
+  .gu-root .gu-filter [role=status] { margin-left:0; flex-basis:100% }
+  .gu-root .gu-data .ga-scroll { border:0; overflow:visible }
+  .gu-root .gu-data table,.gu-root .gu-data tbody,.gu-root .gu-data tr { display:block }
+  .gu-root .gu-data thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .gu-root .gu-data tbody tr { border:1px solid var(--edge); border-radius:8px; overflow:hidden; margin-bottom:12px }
+  .gu-root .gu-data tbody td,.gu-root .gu-data tbody th { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); align-items:baseline; gap:10px; border:0; padding:6px 12px; text-align:right }
+  .gu-root .gu-data tbody th { background:#e8f2ef; border-bottom:1px solid var(--edge); position:static; padding-block:9px }
+  .gu-root .gu-data tbody td:last-child { padding-bottom:10px }
+  .gu-root .gu-data span { max-width:none; overflow-wrap:anywhere }
+  .gu-root .gu-data .gu-field { display:block; text-align:left; font:13px/1.5 ui-monospace,monospace; color:#365957 }
+}

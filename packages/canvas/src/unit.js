@@ -26,31 +26,111 @@
   function rpc(message) {
     parent.postMessage({jsonrpc:"2.0", ...message}, origin && origin !== "null" ? origin : "*");
   }
-  function shared(block) {
+  // Search only the cells already in this projection. A reviewer never asks the
+  // project for a row, an identity or even a row count outside the grant.
+  function records(block, filters, index) {
     const section = document.createElement("section");
-    if (block.type === "references") {
-      for (const item of block.sources) {
-        const line = el(section,"div",null,"gu-reference");
-        const link = el(line,"a",item.title);
-        if (/^https:\/\//i.test(item.uri)) {
-          link.href = item.uri;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-        }
-        el(line,"div",item.uri,"gu-muted");
-      }
-    } else {
-      for (const row of block.rows) {
-        el(section,"h3",row.table);
-        const table = el(el(section,"div",null,"ga-scroll"),"table");
-        for (const [k,v] of Object.entries(row.cells)) {
-          const tr = el(table,"tr");
-          el(tr,"th",k);
-          el(tr,"td",v);
-        }
-      }
-    }
     section.dataset.answerBlock = block.type;
+    const internal = block.type === "rows";
+    const groups = new Map();
+    for (const row of block.rows) {
+      const key = internal ? row.figure + "/" + row.table : row.table;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    }
+    const toolbar = el(section,"div",null,"gu-filter");
+    const input = el(toolbar,"input");
+    input.type = "search";
+    input.placeholder = "筛选表名、字段或数值";
+    input.setAttribute("aria-label",input.placeholder);
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    const reset = () => {
+      input.value = "";
+      filter();
+      input.focus();
+    };
+    const clear = action(toolbar,"清除筛选",reset);
+    const status = el(toolbar,"span",null,"gu-muted");
+    status.setAttribute("role","status");
+    const sections = [];
+    for (const [name,rows] of groups) {
+      const panel = el(section,"div",null,"gu-data");
+      const caption = el(panel,"h3",name);
+      const fields = Array.from(new Set(rows.flatMap(row => Object.keys(row.cells))));
+      const wrap = el(panel,"div",null,"ga-scroll");
+      wrap.tabIndex = 0;
+      wrap.setAttribute("role","region");
+      wrap.setAttribute("aria-label",name + " 数据表");
+      const table = el(wrap,"table");
+      table.setAttribute("aria-label",name);
+      const header = el(el(table,"thead"),"tr");
+      const labels = internal ? ["原表行",...fields] : fields;
+      labels.forEach(field => el(header,"th",field).scope = "col");
+      const body = el(table,"tbody");
+      const entries = rows.map(row => {
+        const tr = el(body,"tr");
+        const values = fields.map(key => row.cells[key]);
+        if (internal) values.unshift("#" + row.row + " " + row.entities.join(" / "));
+        values.forEach((value,i) => {
+          const td = el(tr, i === 0 ? "th" : "td");
+          if (i === 0) td.scope = "row";
+          const label = el(td,"span",labels[i],"gu-field");
+          label.setAttribute("aria-hidden","true");
+          const blank = value == null || value === "";
+          const cell = el(td,"span",blank ? (value === "" ? "空字符串" : "—") : String(value));
+          if (blank) cell.className = "gu-muted";
+        });
+        return {tr, text:[name,...Object.keys(row.cells),...values].join("\n").toLowerCase()};
+      });
+      if (rows.some(r => r.columns_omitted)) {
+        el(panel,"p","部分字段已省略，请回到原图查阅完整表格。","gu-muted");
+      }
+      sections.push({panel,caption,name,entries});
+    }
+    function filter() {
+      const query = input.value.trim().toLowerCase();
+      filters.set(index,input.value);
+      clear.disabled = !input.value;
+      let count = 0;
+      for (const {panel,caption,name,entries} of sections) {
+        let matches = 0;
+        for (const {tr,text} of entries) {
+          tr.hidden = !text.includes(query);
+          if (!tr.hidden) matches++;
+        }
+        panel.hidden = !matches;
+        caption.textContent = name + (sections.length > 1 ? " · " + matches + " 条" : "");
+        count += matches;
+      }
+      status.textContent = !count ? "没有匹配的记录，请更换关键词或清除筛选。" :
+        query ? "匹配 " + count + " / " + block.rows.length + " 条" : "共 " + count + " 条记录";
+      toolbar.classList.toggle("gu-empty", !count);
+    }
+    input.value = filters.get(index) || "";
+    input.addEventListener("input",filter);
+    input.addEventListener("keydown",ev => {
+      if (ev.key === "Escape" && input.value) {
+        ev.preventDefault();
+        reset();
+      }
+    });
+    filter();
+    return section;
+  }
+  function references(block) {
+    const section = document.createElement("section");
+    section.dataset.answerBlock = block.type;
+    for (const item of block.sources) {
+      const line = el(section,"div",null,"gu-reference");
+      const link = el(line,"a",item.title);
+      if (/^https:\/\//i.test(item.uri)) {
+        link.href = item.uri;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+      }
+      el(line,"div",item.uri,"gu-muted");
+    }
     return section;
   }
   function follow(main, view, index) {
@@ -90,7 +170,9 @@
     submit.className = "gu-primary";
     const stateLine = el(box,"span");
     stateLine.setAttribute("role","status");
-    if (live) text.addEventListener("input",()=>{
+    text.addEventListener("input",()=>{
+      output.textContent = "";
+      output.hidden = true;
       if (!submit.disabled) stateLine.textContent = "";
     });
     const output = el(box,"pre");
@@ -173,9 +255,11 @@
     root.dataset.mode = view.share_mode;
     const head = el(root,"header");
     el(head,"b","Gloss　/　研究单元");
+    if (transport === "offline") el(head,"small","离线副本","gu-muted");
     el(head,"span",modeLabels[view.share_mode] + (internal ? " · v" + view.revision : ""));
     const main = el(root,"main");
-    el(main,"div",view.notice,internal ? "gu-muted" : "gu-notice");
+    el(main,"div",view.notice,view.turns.length ? "gu-muted" : "gu-notice");
+    const filters = new Map();
     const tabs = el(main,"div",null,"gu-actions");
     let selected;
     if (internal && view.actions.includes("follow_up")) {
@@ -198,12 +282,13 @@
     }
     const body = el(main,"div");
     function select(i, initial) {
+      if (i === selected) return;
       const t = view.turns[i];
       selected = i;
       body.replaceChildren();
       Array.from(tabs.children).forEach((a,n) => a.setAttribute("aria-pressed",String(i === n)));
       el(body,"h1",t.question);
-      if (t.summary && t.summary !== t.blocks.map(b=>b.type).join(" · ")) el(body,"p",t.summary);
+      if (t.summary && t.blocks[0]?.type !== "value" && t.summary !== t.blocks.map(b=>b.type).join(" · ")) el(body,"p",t.summary);
       if (t.facts.length) {
         const metrics = el(body,"div",null,"gu-grid");
         const entities = t.plan?.focus?.entities || [];
@@ -238,6 +323,9 @@
       }
       if (t.warnings.length) el(body,"div",t.warnings.join(" · "),"gu-notice");
       const nav = el(body,"div",null,"gu-tabs");
+      nav.setAttribute("role","group");
+      nav.setAttribute("aria-label","查看依据");
+      nav.hidden = t.blocks.length < 2;
       const panels = el(body,"div");
       function pick(n) {
         Array.from(nav.children).forEach((a,j) => a.setAttribute("aria-pressed",String(n === j)));
@@ -247,7 +335,8 @@
         const isReview = ["shared_rows","references"].includes(b.type);
         if (isReview !== !internal) throw new Error("Invalid block permission");
         action(nav,blockLabel(b),() => pick(j));
-        const panel = isReview ? shared(b) : GlossAnswers.renderBlock(b);
+        const panel = b.type === "references" ? references(b) :
+          ["shared_rows","rows"].includes(b.type) ? records(b,filters,i) : GlossAnswers.renderBlock(b);
         if (internal && t.plan?.focus?.evidence_id && b.type === "sources" && b.sources.length === 1) {
           const source = panel.querySelector("details[data-source]");
           if (source) source.open = true;

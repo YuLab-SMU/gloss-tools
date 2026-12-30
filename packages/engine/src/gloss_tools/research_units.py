@@ -312,7 +312,8 @@ def project_unit(target, unit_id: str, share_mode: str = "review") -> Doc:
                                       "warnings": _diagnostics(a), "plan": t["plan"]})
         elif share_mode == "review":
             blocks = _review(_current(root, unit), unit["review"])
-            view.update(notice="审阅范围仅含获准的字段和文献。原问题、其余材料和核验结论已撤下。",
+            view.update(notice=("此处仅展示已授权的字段和文献，原问题与内部结论已隐藏。" if blocks else
+                                "尚未授权可供审阅的字段或文献。请联系项目负责人确认分享范围。"),
                         actions=["inspect"] if blocks else [])
             if blocks:
                 view["turns"].append({"question": "获准审阅的记录", "summary": "", "facts": [],

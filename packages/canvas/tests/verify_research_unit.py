@@ -98,7 +98,7 @@ def inspect(frame, view):
         if len(view["turns"]) > 1:
             root.locator(".gu-actions button").nth(index).click()
         assert root.locator("h1").text_content() == turn["question"]
-        if turn["summary"]:
+        if turn["summary"] and turn["summary"] != " · ".join(b["type"] for b in turn["blocks"]):
             assert turn["summary"] in root.text_content()
         cards = root.locator(".gu-metric")
         for i in range(cards.count()):
@@ -110,7 +110,8 @@ def inspect(frame, view):
                 for k in ("focus", "reference"):
                     assert str(fact[k]).removesuffix(".0") in card.text_content()
         for j, block in enumerate(turn["blocks"]):
-            root.locator(".gu-tabs button").nth(j).click()
+            if len(turn["blocks"]) > 1:
+                root.locator(".gu-tabs button").nth(j).click()
             section = root.locator("section[data-answer-block]:visible")
             assert section.get_attribute("data-answer-block") == block["type"]
             text = section.text_content()
@@ -124,7 +125,8 @@ def inspect(frame, view):
             for h in block.get("reports", []) or ([block["hypothesis"]] if "hypothesis" in block else []):
                 for check in h["checks"]:
                     assert check["id"] in text
-        root.locator(".gu-tabs button").first.click()
+        if len(turn["blocks"]) > 1:
+            root.locator(".gu-tabs button").first.click()
     if view["share_mode"] != "archive":
         assert not root.locator("[data-source],.gu-follow,.gu-actions button,.ga-receipt,.gu-metric").count()
     return root
