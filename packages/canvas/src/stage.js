@@ -655,7 +655,7 @@
     var isDistinctHoverOverSelection = hasSelFocus && hasHovFocus &&
       !(selClade && hovClade && selClade.nodeKey === hovClade.nodeKey) &&
       !(selEnts.length === 1 && hovEnts.length === 1 && selEnts[0] === hovEnts[0] && !selClade && !hovClade);
-    var hasCutoffMarks = Boolean(cutoffFilter && cutoffFilter.active && Object.keys(cutoffFilter.marks).length > 0);
+    var hasCutoffMarks = Boolean(cutoffFilter && cutoffFilter.active && Object.keys(cutoffFilter.scope).length > 0);
     var curtainActive = Boolean(state.curtainCompare && (crys.editDoc.activeViewId || "__original__") !== "__original__");
 
     // 1. Dense Canvas2D accelerated point leaves: O(K) highlights + single-element GPU dim!
@@ -665,6 +665,7 @@
         selMarks: selHits.marks,
         hovMarks: hovHits.marks,
         cutoffMarks: cutoffFilter ? cutoffFilter.marks : null,
+        cutoffScope: cutoffFilter ? cutoffFilter.scope : null,
         hasCutoffMarks: hasCutoffMarks,
         hasSelFocus: hasSelFocus,
         hasHovFocus: hasHovFocus,
@@ -785,7 +786,7 @@
             setStyleIfChanged(node.style, "opacity", isDistinctHoverOverSelection ? "0.15" : "0.18");
             anyModified = true;
           }
-        } else if (!hasAnyFocus && hasCutoffMarks && em.semantic_role === "data_mark") {
+        } else if (!hasAnyFocus && hasCutoffMarks && cutoffFilter.scope[eid] && em.semantic_role === "data_mark") {
           // Context-preserving `dim_unmatched` projection (never deletes marks!)
           if (cutoffFilter.marks[eid]) {
             setStyleIfChanged(node.style, "opacity", "1");

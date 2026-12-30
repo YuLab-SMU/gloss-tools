@@ -31,8 +31,9 @@ def test_jsonrpc_initialize_tools_prompts_and_resources() -> None:
     assert list_resp is not None
     tools = list_resp["result"]["tools"]
     tool_names = {t["name"] for t in tools}
-    assert len(TOOLS_MANIFEST) == 20
+    assert len(TOOLS_MANIFEST) == 21
     assert tool_names == {
+        "gloss_research_unit",
         "gloss_capture",
         "gloss_inspect",
         "gloss_query",

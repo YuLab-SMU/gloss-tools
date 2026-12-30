@@ -258,6 +258,23 @@
       return;
     }
 
+    // A restored pane can point at a lazily loaded, non-primary figure.
+    if (crys._sceneLoaded === false && typeof GlossDataAdapter !== "undefined") {
+      var waiting = document.createElement("div");
+      waiting.className = "muted-empty";
+      waiting.textContent = "正在载入原图…";
+      bodyEl.appendChild(waiting);
+      GlossDataAdapter.ensureFigureLoaded(crys.figure_id).then(function (loaded) {
+        if (!waiting.isConnected) return;
+        if (!loaded || loaded._sceneLoaded === false || loaded !== _resolveViewCrystal(view)) {
+          waiting.textContent = "原图载入失败，请重新打开该图。";
+          return;
+        }
+        waiting.remove();
+        _renderFigurePrimitive(view, groupId, toolbarEl, bodyEl);
+      });
+      return;
+    }
     var localZoom = (view.props && isFinite(Number(view.props.zoom))) ? Number(view.props.zoom) : 1.0;
     var localPanX = 0, localPanY = 0;
 
@@ -564,21 +581,40 @@
     _wsPaneRefreshers.push({ viewId: view.id, type: "inspector", refreshSelection: paint });
   }
 
+  function refreshWorkspaceLedgerPanes(domains) {
+    _wsPaneRefreshers.forEach(function (pane) {
+      if (pane.refreshLedger && domains.includes(pane.domain)) pane.refreshLedger();
+    });
+  }
+
+  function watchLedgerPane(scroll, domain, paint) {
+    _wsPaneRefreshers.push({domain:domain, refreshLedger:function () {
+      if (!scroll.isConnected || scroll.contains(document.activeElement) ||
+          Array.from(scroll.querySelectorAll("textarea")).some(function (n) { return n.value; })) return;
+      var top = scroll.scrollTop;
+      scroll.replaceChildren();
+      paint();
+      scroll.scrollTop = top;
+    }});
+    paint();
+  }
+
   function _renderEpistemicPrimitive(view, groupId, toolbarEl, bodyEl) {
     var scroll = document.createElement("div");
     scroll.className = "ws-view-scroll";
     bodyEl.appendChild(scroll);
-    var crys = _resolveViewCrystal(view);
-    var epiCard = gkBuildEpistemicBalanceCard(crys);
-    if (epiCard) scroll.appendChild(epiCard);
-    renderSpaceTab(scroll, !!epiCard);
+    watchLedgerPane(scroll, "workspace", function () {
+      var epiCard = gkBuildEpistemicBalanceCard(_resolveViewCrystal(view));
+      if (epiCard) scroll.appendChild(epiCard);
+      renderSpaceTab(scroll, !!epiCard);
+    });
   }
 
   function _renderCommentsPrimitive(view, groupId, toolbarEl, bodyEl) {
     var scroll = document.createElement("div");
     scroll.className = "ws-view-scroll";
     bodyEl.appendChild(scroll);
-    renderCommentsTab(scroll);
+    watchLedgerPane(scroll, "comments", function () { renderCommentsTab(scroll); });
   }
 
   function _renderDiffPrimitive(view, groupId, toolbarEl, bodyEl) {

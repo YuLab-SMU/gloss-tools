@@ -11,6 +11,22 @@
     toolbarTools: [],      // { id, label, icon, match(crys), onClick }
     surfaces: {},          // { surfaceId: { id, label, render(hostEl), refreshHighlights() } }
 
+    // Task cards are explicit. They bypass default inspector ranking and its card budget.
+    // Gate diagnostics have their own slot and cannot be removed by a task plan.
+    answerSlots: function (order, warnings) {
+      var allowed = ["boundary","funnel","comparison","coverage","sources","choose_source","rows","value"];
+      if (new Set(order).size !== order.length || order.some(function (id) { return !allowed.includes(id); })) {
+        throw new Error("此版本无法显示指定的研究组件，请更新 Canvas。");
+      }
+      var hints = {
+        REFUTES:"含反驳记录", UNMEASURED:"含未测量项", INSUFFICIENT_EVIDENCE:"部分证据不足",
+        COUNTEREXAMPLES:"存在反例，请展开原始回执", STALE_OR_UNBOUND_RECEIPT:"部分检查未绑定当前数据",
+        DROPPED_ROWS:"含未绘出的记录", TITLE_COUNT_SCOPE_UNRESOLVED:"图题计数与数据口径尚未核对",
+        CAPTURE_CHANGED:"图已换版，需重新核验", ROW_BINDING_CHANGED:"行引用已变更", STALE_LEDGER:"记录版本不匹配"
+      };
+      return {selected:order, mandatory:warnings.map(function (id) { return {id:id, label:hints[id] || id}; })};
+    },
+
     registerStageOverlay: function (p) { this.stageOverlays.push(p); },
     registerAxisMarginal: function (p) { this.axisMarginals.push(p); },
     registerHudDecorator: function (p) { this.hudDecorators.push(p); },
@@ -23,8 +39,17 @@
   /* Client-side fallback capability inference (ensures offline local drag-and-drop matches Python compiler 100%) */
   function ensureCrystalCapabilities(crys) {
     if (!crys) return {};
+    function isIdentifier(table, field) {
+      return /^(id|row_name|row_label)$|_id$/i.test(field) || (crys.assetMap?.entities || []).some(function (entity) {
+        return (entity.bindings || []).some(function (b) { return b.table_id === table && b.column === field; });
+      });
+    }
     if (crys.capabilities && typeof crys.capabilities === "object" && crys.capabilities.panels) {
-      return crys.capabilities;
+      var caps = crys.capabilities;
+      if (caps.numeric_candidates) caps.numeric_candidates = caps.numeric_candidates.filter(function (v) {
+        return !isIdentifier(v.table_id, v.field);
+      });
+      return caps;
     }
     var am = crys.assetMap || {};
     var ir = am.ir || {};
@@ -90,7 +115,7 @@
         : tbl.rows;
       if (evalRows.length < 5) evalRows = tbl.rows;
       (tbl.cols || []).forEach(function (col) {
-        if (isInternalGeomCol(col)) return;
+        if (isInternalGeomCol(col) || isIdentifier(tid, col)) return;
         var s = gkSortedNums(evalRows, col);
         if (s.length >= Math.max(5, Math.floor(evalRows.length * 0.7))) {
           var uniq = new Set(s).size;
@@ -295,82 +320,44 @@
   function evaluateCutoffSelection(selId, selSpec, curVal) {
     if (!selSpec || !selSpec.bind) return null;
     var b = selSpec.bind;
-    var crys = state.crystals[b.figure] || getActiveCrystal();
-    if (!crys) return null;
-    var tbl = crys.tables[b.table || crys.primaryTableId];
-    if (!tbl || !tbl.rows) return null;
-    var op = b.op || "gte";
-    var fld = b.field;
-
+    var crys = b.figure ? state.crystals[b.figure] : getActiveCrystal();
+    var tbl = crys && crys.tables[b.table || crys.primaryTableId];
+    var op = b.op || "gte", fld = b.field;
+    curVal = gkParseNum(curVal);
+    if (!tbl?.rows || curVal === null || !tbl.cols?.includes(fld) ||
+        !Object.hasOwn(GLOSS_CUTOFF_OPERATORS, op)) {
+      return { error: "无法执行筛选，请检查表、字段、阈值和运算符 " + op };
+    }
     function testNum(n) {
       if (n === null) return false;
-      if (op === "gte") return n >= curVal;
-      if (op === "gt") return n > curVal;
-      if (op === "lte") return n <= curVal;
-      if (op === "lt") return n < curVal;
-      if (op === "abs_gte") return Math.abs(n) >= curVal;
-      if (op === "abs_lte") return Math.abs(n) <= curVal;
-      return n >= curVal;
+      switch (op) {
+        case "eq": return n === curVal;
+        case "gte": return n >= curVal;
+        case "gt": return n > curVal;
+        case "lte": return n <= curVal;
+        case "lt": return n < curVal;
+        case "abs_gte": return Math.abs(n) >= curVal;
+        case "abs_lte": return Math.abs(n) <= curVal;
+        default: throw new Error("Missing cutoff evaluator: " + op);
+      }
     }
 
-    var matchedRowIds = {};
-    var matchedUniqueEnts = {};
-    var matchedRows = 0;
-    tbl.rows.forEach(function (r, idx) {
-      var n = gkParseNum(r[fld]);
-      if (testNum(n)) {
-        matchedRows++;
-        var rid = String(r._row_id || (idx + 1));
-        matchedRowIds[rid] = true;
-        Object.keys(r).forEach(function (k) {
-          if (isInternalGeomCol(k)) return;
-          var tok = cleanToken(r[k]);
-          // Only index unique/near-unique entity IDs (never shared cohort labels like 'Responder' or 'Batch_2'!)
-          if (tok && crys.entityToMarks[tok] && crys.entityToMarks[tok].length <= 4) {
-            matchedUniqueEnts[tok] = true;
-          }
-        });
-      }
+    // kernel.js joins marks to the original table row objects. Neither shared
+    // names, coincident row numbers across tables nor screen pixels are row IDs.
+    var rows = new Set(), ids = [], marks = {}, scope = {}, tableRows = new Set(tbl.rows);
+    tbl.rows.forEach(function (row, index) {
+      if (!testNum(gkParseNum(row[fld]))) return;
+      rows.add(row);
+      ids.push(String(row._row_id ?? (index + 1)));
     });
-
-    var matchedMarkEids = {};
-    var axBind = b.axis_binding || ((crys.capabilities && crys.capabilities.axis_bindings) || {})[fld];
-    var mountedSvg = _svgMountCache[crys.figure_id] || _plateSvgMounts[crys.figure_id] || _storySvgMounts[crys.figure_id] || null;
-    var panels = (crys.capabilities && crys.capabilities.panels) || [];
-    var panel0 = axBind ? (panels.find(function (p) { return p.panel_id === axBind.panel_id; }) || panels[0]) : null;
-    var axisCutProj = (axBind && panel0 && (op === "gte" || op === "gt" || op === "lte" || op === "lt"))
-      ? projectFieldValueToSvgPt(crys, panel0, axBind.axis, fld, curVal, mountedSvg)
-      : null;
-
-    Object.keys(crys.elMeta || {}).forEach(function (eid) {
-      var em = crys.elMeta[eid];
-      if (!em || em.semantic_role !== "data_mark") return;
-      if (em.row && em.row[fld] !== undefined) {
-        if (testNum(gkParseNum(em.row[fld]))) matchedMarkEids[eid] = true;
-      } else if (em.raw_row_id !== null && em.raw_row_id !== undefined && matchedRowIds[String(em.raw_row_id)]) {
-        matchedMarkEids[eid] = true;
-      } else if (em.primary_token && matchedUniqueEnts[em.primary_token]) {
-        matchedMarkEids[eid] = true;
-      } else if (axisCutProj && em.center && axisCutProj.box) {
-        var bx = axisCutProj.box;
-        if (em.center[0] >= bx[0] - 2 && em.center[0] <= bx[2] + 2 && em.center[1] >= bx[1] - 2 && em.center[1] <= bx[3] + 2) {
-          var cPos = axisCutProj.effAxis === "x" ? em.center[0] : em.center[1];
-          var isHigh = axisCutProj.effAxis === "x" ? (cPos >= axisCutProj.pos - 0.5) : (cPos <= axisCutProj.pos + 0.5);
-          if (((op === "gte" || op === "gt") && isHigh) || ((op === "lte" || op === "lt") && !isHigh)) {
-            matchedMarkEids[eid] = true;
-          }
-        }
-      }
+    Object.entries(crys.elMeta || {}).forEach(function ([eid, mark]) {
+      if (mark?.semantic_role !== "data_mark" || !tableRows.has(mark.row)) return;
+      scope[eid] = true;
+      if (rows.has(mark.row)) marks[eid] = true;
     });
-
     return {
-      figureId: crys.figure_id,
-      selId: selId,
-      value: curVal,
-      matchedRows: matchedRows,
-      totalRows: tbl.rows.length,
-      matchedMarkEids: matchedMarkEids,
-      matchedEntities: Object.keys(matchedUniqueEnts),
+      figureId: crys.figure_id, selId: selId, value: curVal, matchedRowIds: ids,
+      matchedRows: ids.length, totalRows: tbl.rows.length, matchedMarkEids: marks, boundMarkEids: scope,
     };
   }
 
@@ -386,13 +373,15 @@
       if (s.bind.figure && s.bind.figure !== crys.figure_id) return;
       if (state.grammarCutoffValues[sid] === undefined) return;
       var ev = evaluateCutoffSelection(sid, s, state.grammarCutoffValues[sid]);
-      if (!ev) return;
+      if (!ev || ev.error) return;
       if (!combined) {
-        combined = { active: true, marks: ev.matchedMarkEids, matchedRows: ev.matchedRows, totalRows: ev.totalRows };
+        combined = { active: true, marks: ev.matchedMarkEids, scope: ev.boundMarkEids };
       } else {
-        var inter = {};
-        Object.keys(combined.marks).forEach(function (k) { if (ev.matchedMarkEids[k]) inter[k] = true; });
-        combined.marks = inter;
+        Object.keys(ev.boundMarkEids).forEach(function (k) {
+          if (!ev.matchedMarkEids[k]) delete combined.marks[k];
+          else if (!combined.scope[k]) combined.marks[k] = true;
+          combined.scope[k] = true;
+        });
       }
     });
     return combined;

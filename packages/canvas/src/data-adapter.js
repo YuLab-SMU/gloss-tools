@@ -140,18 +140,19 @@
       return Promise.all(missing.map(ensureFigureLoaded)).then(function () { return true; });
     }
 
-    function refreshFigureWorkspace(figId) {
+    function refreshFigureWorkspace(figId, opts) {
+      var initial = state.crystals[figId];
       if (!figId || getKind() !== "local-engine") return Promise.resolve(false);
       return apiFetch("/api/figures/" + encodeURIComponent(figId) + "/workspace")
         .then(function (r) { return r.json(); })
         .then(function (res) {
           if (!res || !res.ok || getKind() !== "local-engine") return false;
           var c = state.crystals && state.crystals[figId];
-          if (!c) return false;
+          if (!c || c !== initial) return false;
           if (res.workspace) {
             c.workspace = res.workspace;
             if (!Array.isArray(c.workspace.comments)) c.workspace.comments = [];
-            if (res.workspace.canvas_edits && typeof res.workspace.canvas_edits === "object") {
+            if (!opts?.keepLocalEdits && res.workspace.canvas_edits && typeof res.workspace.canvas_edits === "object") {
               c.editDoc = typeof ensureEditDocShape === "function"
                 ? ensureEditDocShape(cloneJson(res.workspace.canvas_edits))
                 : Object.assign(defaultEditDoc(), cloneJson(res.workspace.canvas_edits));
@@ -212,7 +213,7 @@
       return Promise.reject(new Error("Binary range reads require local-engine or browser-fs adapter"));
     }
 
-    function connectEvents(onDelta, onLegacyFull) {
+    function connectEvents(onDelta, onLegacyFull, onAnswer) {
       if (getKind() !== "local-engine" || typeof EventSource === "undefined") return null;
       if (_eventSource) {
         try { _eventSource.close(); } catch (e) {}
@@ -224,6 +225,9 @@
       try {
         var es = new EventSource(url);
         _eventSource = es;
+        if (onAnswer) es.addEventListener("answer_update", function (ev) {
+          if (_eventSource === es) onAnswer(JSON.parse(ev.data));
+        });
         es.addEventListener("delta_update", function (ev) {
           try {
             var delta = JSON.parse(ev.data);

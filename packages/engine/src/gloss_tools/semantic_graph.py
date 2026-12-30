@@ -36,6 +36,7 @@ from .bundle import (
     load_bundle,
     parse_float,
 )
+from .references import check_feature, check_scope, record_ref, workspace_capture
 from .workspace import read_workspace
 
 GRAPH_SCHEMA_VERSION = "2.0.0"
@@ -294,7 +295,7 @@ def _discover_bundle_paths(project_dir: Path) -> list[Path]:
 
 def _compute_project_fingerprint(project_dir: Path, bpaths: list[Path]) -> str:
     """Fast deterministic fingerprint over crystal manifests & `.gloss.work/*.json` mtimes."""
-    parts: list[str] = [GRAPH_SCHEMA_VERSION, "row-scoped-members-v1"]
+    parts: list[str] = [GRAPH_SCHEMA_VERSION, "scoped-ledgers-v3"]
     for bp in bpaths:
         rel = bp.relative_to(project_dir).as_posix()
         st = bp.stat()
@@ -1613,7 +1614,7 @@ def build_semantic_graph(
             continue
         fnode = figure_meta[fig_id]
         cur_cap = str(fnode.get("capture_id") or "")
-        ws_bound_cap = str(ws.get("source_capture_id") or cur_cap)
+        ws_bound_cap = workspace_capture(ws, cur_cap)
         # Only treat direct `parent_capture_id` same-chart-kind revisions (e.g. fig2 -> fig2_v2) as superseding versions,
         # NOT distinct companion chart types (e.g. dotplot -> cnetplot) spawned downstream!
         newer_revisions = [
@@ -1627,11 +1628,12 @@ def build_semantic_graph(
         # Evidence nodes
         for ev in ws.get("evidence") or []:
             ev_id = str(ev.get("evidence_id") or _sha256_short(json.dumps(ev, sort_keys=True), 8))
-            ev_nid = f"ev:{ev_id}"
+            ev_nid = "ev:" + record_ref(fig_id, ws_bound_cap, ev_id)
             nodes[ev_nid] = {
                 "id": ev_nid,
                 "kind": "evidence",
                 "evidence_id": ev_id,
+                "bound_capture_id": ws_bound_cap,
                 "figure_id": fig_id,
                 "domain": ev.get("domain") or "public_world",
                 "category": ev.get("category") or "note",
@@ -1684,9 +1686,14 @@ def build_semantic_graph(
             bound_caps = [ws_bound_cap] if ws_bound_cap else []
             check_metrics: list[Any] = []
             checked_scopes: set[str] = set()
+            outdated = []
             for chk in checks:
-                if chk.get("target_scope"):
-                    checked_scopes.add(str(chk["target_scope"]))
+                target_fid, _ = check_scope(chk)
+                if target_fid in figure_meta and chk.get("bound_capture_id"):
+                    if chk["bound_capture_id"] == figure_meta[target_fid].get("capture_id"):
+                        checked_scopes.add(target_fid)
+                    else:
+                        outdated.append(target_fid)
                 for mk in ("focus_median", "rest_median", "delta", "p_value", "n_focus", "n_rest"):
                     if chk.get(mk) is not None:
                         check_metrics.append(chk[mk])
@@ -1699,16 +1706,19 @@ def build_semantic_graph(
             if ws_bound_cap and cur_cap and ws_bound_cap != cur_cap:
                 is_stale = True
                 changed_by = fig_id
+            elif outdated:
+                is_stale = True
+                changed_by = outdated[0]
             elif newer_revisions:
                 # Stale if a newer same-figure revision exists in lineage and none of the checks verified against it
                 unverified_newer = [
-                    nf for nf in newer_revisions if not any(nf in sc for sc in checked_scopes)
+                    nf for nf in newer_revisions if nf not in checked_scopes
                 ]
                 if unverified_newer:
                     is_stale = True
                     changed_by = unverified_newer[0]
 
-            hyp_nid = f"hyp:{dh['anchor_hash']}"
+            hyp_nid = "hyp:" + record_ref(fig_id, ws_bound_cap, hid)
             nodes[hyp_nid] = {
                 "id": hyp_nid,
                 "kind": "hypothesis",
@@ -1761,24 +1771,26 @@ def build_semantic_graph(
                     "meta": {"verdict": verdict},
                 }
             )
-            # Link hypothesis to mentioned entities and target-scope figures
+            # A name in prose, or a member of the comparison group, is not the measured feature.
             for chk in checks:
                 tscope = str(chk.get("target_scope") or "")
-                for other_f in fig_ids:
-                    if other_f != fig_id and other_f in tscope:
-                        edges.append(
-                            {
-                                "source": hyp_nid,
-                                "target": f"fig:{other_f}",
-                                "rel": "verifies_with",
-                                "basis": "declared",
-                                "weight": 0.92,
-                                "meta": {"verdict": chk.get("verdict") or verdict, "target_scope": tscope},
-                            }
-                        )
-                qs = str(chk.get("query_summary") or "")
-                for quoted in re.findall(r"'([^']+)'", qs):
-                    qtok = normalize_entity_token(quoted)
+                target_fid, _ = check_scope(chk)
+                if target_fid not in figure_meta or chk.get("bound_capture_id") != figure_meta[target_fid].get("capture_id"):
+                    continue
+                if target_fid != fig_id:
+                    edges.append(
+                        {
+                            "source": hyp_nid,
+                            "target": f"fig:{target_fid}",
+                            "rel": "verifies_with",
+                            "basis": "declared",
+                            "weight": 0.92,
+                            "meta": {"verdict": chk.get("verdict") or verdict, "target_scope": tscope},
+                        }
+                    )
+                feature = check_feature(chk)
+                if feature:
+                    qtok = normalize_entity_token(feature)
                     if not qtok:
                         continue
                     for cand_role in ("feature", "condition", "pathway", "subject", "group"):
@@ -1797,7 +1809,7 @@ def build_semantic_graph(
                             break
 
             for ev_ref in hyp.get("supporting_evidence_ids") or []:
-                ev_nid = f"ev:{ev_ref}"
+                ev_nid = "ev:" + record_ref(fig_id, ws_bound_cap, str(ev_ref))
                 if ev_nid in nodes:
                     edges.append(
                         {
@@ -1813,11 +1825,12 @@ def build_semantic_graph(
         # Decisions
         for dec in ws.get("decisions") or []:
             did = str(dec.get("decision_id") or _sha256_short(json.dumps(dec, sort_keys=True), 8))
-            dnid = f"dec:{did}"
+            dnid = "dec:" + record_ref(fig_id, ws_bound_cap, did)
             nodes[dnid] = {
                 "id": dnid,
                 "kind": "decision",
                 "decision_id": did,
+                "bound_capture_id": ws_bound_cap,
                 "figure_id": fig_id,
                 "target_id": dec.get("target_id"),
                 "disposition": dec.get("disposition") or "parked",
@@ -1825,8 +1838,7 @@ def build_semantic_graph(
             }
             t_hid = dec.get("target_id")
             if t_hid:
-                t_dh = compute_claim_dual_hash(fig_id, str(t_hid), "", [])
-                t_nid = f"hyp:{t_dh['anchor_hash']}"
+                t_nid = "hyp:" + record_ref(fig_id, ws_bound_cap, str(t_hid))
                 if t_nid in nodes:
                     edges.append(
                         {
@@ -2158,6 +2170,23 @@ def _resolve_project_dir_from_target(target: str | Path) -> Path:
     return p
 
 
+def _ledger_matches(nodes: dict[str, Any], raw_id: str) -> list[str]:
+    if not raw_id or raw_id in nodes:
+        return []
+    matches = []
+    for nid, n in nodes.items():
+        kind = n.get("kind")
+        if kind not in ("hypothesis", "evidence", "decision"):
+            continue
+        prefix, _, qualified = nid.partition(":")
+        local = str(n.get(kind + "_id") or "")
+        if raw_id in (qualified, f"{prefix}:{local}") or raw_id.casefold() == local.casefold():
+            matches.append(nid)
+        elif kind == "hypothesis" and raw_id == f"hyp:{n.get('anchor_hash')}":
+            matches.append(nid)
+    return sorted(matches)
+
+
 def _resolve_fuzzy_node_id(graph_doc: dict[str, Any], raw_id: str) -> str | None:
     """Resolve exact `node_id` or friendly shorthand (`cg2_live_comparecluster`, `PHGDH`, `HYP-1`)."""
     nodes = graph_doc.get("nodes") or {}
@@ -2170,11 +2199,8 @@ def _resolve_fuzzy_node_id(graph_doc: dict[str, Any], raw_id: str) -> str | None
         cid = canonical_entity_node_id(role, tok)
         if cid in nodes:
             return cid
-    low = raw_id.strip().lower()
-    for nid, n in nodes.items():
-        if str(n.get("hypothesis_id") or "").lower() == low or str(n.get("evidence_id") or "").lower() == low:
-            return nid
-    return None
+    matches = _ledger_matches(nodes, raw_id)
+    return matches[0] if len(matches) == 1 else None
 
 
 def _build_adj(edges: list[dict[str, Any]]) -> tuple[dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
@@ -2293,6 +2319,17 @@ def read_semantic_graph(
             "hits": hits,
             "tree_text": "\n".join(tree_lines),
         }
+
+    lookup = [node_id] if eff_mode == "node" else ([source_id, target_id] if eff_mode == "bridge" else [])
+    for raw in lookup:
+        candidates = _ledger_matches(nodes, str(raw or ""))
+        if len(candidates) > 1:
+            return {
+                "ok": False, "gate_status": "FAIL", "mode": eff_mode, "error_code": "AMBIGUOUS_RECORD",
+                "error": f"Ambiguous record: {raw}", "candidates": candidates,
+                "retry_guidance": "Select a fully qualified node ID from candidates.",
+                "tree_text": f"[Ambiguous record] {raw}\n" + "\n".join(candidates),
+            }
 
     if eff_mode == "node":
         resolved = _resolve_fuzzy_node_id(g, str(node_id or ""))

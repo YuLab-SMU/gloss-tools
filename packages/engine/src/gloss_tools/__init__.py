@@ -92,6 +92,7 @@ from .living_grammar import (
     parse_layout_algebra,
     validate_living_spec,
 )
+from .answers import answer_context, preview_answer
 from .living_unit import export_living_unit, preview_share_package, verify_exported_living_unit
 from .serve import create_workbench_server, load_webapp_dir, serve_workbench
 from .daemon import daemon_status, ensure_webapp_daemon, stop_daemon
@@ -197,6 +198,8 @@ __all__ = [
     "detect_capabilities",
     "parse_layout_algebra",
     "validate_living_spec",
+    "answer_context",
+    "preview_answer",
     "auto_compose_living_spec",
     "load_active_living_spec",
     "export_living_unit",

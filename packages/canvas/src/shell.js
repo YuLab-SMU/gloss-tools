@@ -354,6 +354,9 @@
 
   function renderAll() {
     renderTopbar();
+    if (typeof GlossAnswers !== "undefined") GlossAnswers.mount();
+    if (typeof GlossLiveAnswers !== "undefined") GlossLiveAnswers.mount();
+    if (typeof GlossUnitCanvas !== "undefined") GlossUnitCanvas.mount();
     if (typeof renderActiveSurface === "function") {
       renderActiveSurface();
     } else {
@@ -1412,11 +1415,16 @@
 
   function applyLiveDeltaEvent(delta) {
     if (!state.liveServer || !delta || typeof GlossDataAdapter === "undefined") return;
+    if (delta.ws_id && delta.ws_id !== state.wsId) return;
+    if (typeof GlossUnitCanvas !== "undefined" && GlossUnitCanvas.active()) {
+      GlossUnitCanvas.refresh();
+      if (delta.project_changed && delta.domains?.every(function (d) { return d === "artifacts"; })) return;
+    }
     if (delta.project_changed) {
       var prevFig = state.activeFigId;
       GlossDataAdapter.bootstrap({ figId: prevFig || "" })
         .then(function (envObj) {
-          if (!state.liveServer) return;
+          if (!state.liveServer || (delta.ws_id && delta.ws_id !== state.wsId)) return;
           hydrateEnvelope(envObj);
           renderAll();
           broadcastRuntimeState();
@@ -1436,13 +1444,25 @@
       return;
     }
     var needsScene = doms.indexOf("views") >= 0 || doms.indexOf("bundle") >= 0;
+    var ledgerOnly = doms.length && doms.every(function (d) { return d === "workspace" || d === "comments"; });
     var tasks = figs.map(function (fid) {
       if (!state.crystals[fid]) return Promise.resolve(false);
       if (needsScene) return GlossDataAdapter.reloadFigureScene(fid);
-      return GlossDataAdapter.refreshFigureWorkspace(fid);
+      return GlossDataAdapter.refreshFigureWorkspace(fid, {keepLocalEdits:!doms.includes("canvas_edits")});
     });
     Promise.all(tasks).then(function (results) {
+      if (!state.liveServer || (delta.ws_id && delta.ws_id !== state.wsId)) return;
       if (results.some(Boolean)) {
+        // A ledger update is not a navigation. Leave the inspector, drafts and split panes mounted.
+        if (ledgerOnly && typeof GlossLiveAnswers !== "undefined" && (GlossLiveAnswers.hasTasks() ||
+            (typeof GlossUnitCanvas !== "undefined" && GlossUnitCanvas.active()) ||
+            document.activeElement?.matches("input,textarea,[contenteditable=true]"))) {
+          if (state.activeSurface === "workspace") refreshWorkspaceLedgerPanes(doms);
+          if (state.activeSurface === "workbench" && ["comments","space"].includes(state.dockTab) &&
+              !document.querySelector("#dock-pane textarea, #dock-pane [contenteditable=true]")) renderDock();
+          broadcastRuntimeState();
+          return;
+        }
         renderAll();
         broadcastRuntimeState();
         if (!state.reading && Date.now() > (state._suppressSseToastUntil || 0)) {
@@ -1466,7 +1486,7 @@
         if (!state.reading && Date.now() > (state._suppressSseToastUntil || 0)) {
           showToast("对象空间已热同步更新");
         }
-      });
+      }, typeof GlossLiveAnswers !== "undefined" ? GlossLiveAnswers.receive : null);
       return;
     }
     try {
@@ -1805,7 +1825,7 @@
 
     // Global keyboard shortcuts (Spacebar pan, Arrow precision nudging, Delete hide/remove, Undo/Redo, Save, Tools)
     document.addEventListener("keydown", function (ev) {
-      if (ev.isComposing || ev.defaultPrevented) return;
+      if (ev.isComposing || ev.defaultPrevented || document.getElementById("answer-dialog")?.open) return;
       var modal = document.getElementById("gloss-table-modal-bd") ||
         Array.from(document.querySelectorAll(".modal-backdrop")).find(function (el) { return el.style.display !== "none"; });
       if (modal) {

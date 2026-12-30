@@ -1,0 +1,49 @@
+html,body { margin:0; padding:0; background:#f4f7f7; color:#133637; font:15px/1.65 system-ui,-apple-system,"PingFang SC",sans-serif }
+.gu-root { --ink:#163638; --green:#087469; --edge:#dce6e6; --muted:#536d72; max-width:1040px; margin:auto; min-height:100vh; background:white }
+.gu-root header { display:flex; align-items:center; justify-content:space-between; padding:16px 24px; border-bottom:1px solid var(--edge); gap:12px }
+.gu-root header b { font-size:16px; letter-spacing:.04em }
+.gu-root header span { padding:3px 10px; border-radius:6px; color:var(--green); background:#eaf6f1; font-size:13px }
+.gu-root main { padding:22px 26px }
+.gu-root h1 { font-size:clamp(20px,3vw,28px); line-height:1.42; letter-spacing:-.02em; margin:12px 0 16px; text-wrap:balance }
+.gu-root h3 { font-size:16px }
+.gu-root .gu-muted { font-size:13px; color:var(--muted) }
+.gu-root .gu-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr)); gap:10px; margin:14px 0 }
+.gu-root .gu-metric { border:1px solid var(--edge); border-radius:10px; padding:12px; background:#f4faf8 }
+.gu-root .gu-metric[data-verdict=refutes] { background:#fff3eb }
+.gu-root .gu-metric strong { display:block; font-size:23px; font-weight:600; font-variant-numeric:tabular-nums; line-height:1.4 }
+.gu-root .gu-metric small { display:block; margin-top:4px; color:var(--muted); font-size:12px }
+.gu-root .gu-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:14px 0 }
+.gu-root button, .gu-root textarea { font:inherit; color:var(--ink); background:white; border-radius:8px; border:1px solid #bfd5d2; padding:7px 12px; font-size:14px }
+.gu-root button { cursor:pointer }
+.gu-root button:hover { background:#eef8f6 }
+.gu-root button[aria-pressed=true], .gu-root button.gu-primary { border-color:var(--green); background:var(--green); color:white }
+.gu-root textarea { width:100%; display:block; margin:10px 0; min-height:70px; resize:vertical }
+.gu-root .gu-follow { margin:12px 0 18px; padding:4px 14px 12px; border:1px solid var(--edge); border-radius:10px; background:#f4faf8 }
+.gu-root .gu-follow [role=status] { font-size:13px; margin-left:12px; color:var(--green) }
+.gu-root .gu-follow pre { white-space:pre-wrap; font:13px/1.5 system-ui; user-select:all; background:#f1f6f6; padding:10px }
+.gu-root a { color:#006b70 }
+.gu-root .gu-reference { padding:10px 0; border-bottom:1px solid var(--edge) }
+.gu-root .gu-notice { color:#765313; font-size:14px; background:#fff7e3; border-radius:8px; padding:10px 12px }
+.gu-root .gu-tabs { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; padding-bottom:12px; border-bottom:1px solid var(--edge) }
+.gu-root .gu-tabs button { max-width:100%; text-align:left }
+.gu-root section { padding:10px 0; border-bottom:0 }
+.gu-root .ga-meta,.gu-root summary { font-size:14px }
+.gu-root [hidden] { display:none !important }
+@media(max-width:570px) {
+  .gu-root header { padding:12px 15px }
+  .gu-root main { padding:14px 16px }
+  .gu-root .gu-grid { grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr)) }
+  .gu-root .gu-metric { padding:10px }
+  .gu-root button { padding:6px 9px; font-size:13px }
+}
+body:is([data-transport="app"],[data-transport="canvas"]) { height:100dvh; overflow:hidden }
+body:is([data-transport="app"],[data-transport="canvas"]) .gu-root { height:100%; min-height:0; overflow:auto }
+.gu-root .gu-metric button { padding:2px 0; border:0; color:var(--green); background:transparent; font-size:13px; margin-top:4px }
+.gu-root .gu-metric button:hover { text-decoration:underline }
+.gu-root .gu-metric small { line-height:1.4 }
+.gu-root header button { white-space:nowrap }
+@media(max-width:390px) {
+  .gu-root header { gap:6px; flex-wrap:wrap }
+  .gu-root header b { font-size:14px }
+  .gu-root header span { font-size:12px; padding:3px 5px }
+}

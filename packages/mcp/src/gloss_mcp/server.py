@@ -13,6 +13,7 @@ import sys
 from typing import Any
 from urllib.parse import unquote
 
+from gloss_tools.answers import answer_context, preview_answer
 from gloss_tools import (
     THEME_PROFILES,
     __version__,
@@ -64,6 +65,15 @@ from gloss_tools import (
     verify_view,
 )
 from gloss_tools.living_unit import load_canvas_template
+from gloss_tools.research_units import export_unit, open_unit, project_unit, save_unit, unit_html
+
+from .unit_session import UnitSession
+
+_LIVE_UNIT: UnitSession | None = None
+UNIT_RESOURCE_URI = "ui://gloss/research-unit"
+_UNIT_SCOPE: tuple[str, str, str] | None = None
+UNIT_RESOURCE = {"uri": UNIT_RESOURCE_URI, "name": "Gloss · Saved investigation",
+                 "mimeType": "text/html;profile=mcp-app", "description": "Scoped interactive evidence and comparison viewer."}
 
 CANVAS_RESOURCE_URI = "ui://gloss/canvas"
 MCP_PROTOCOL_VERSION = "2025-03-26"
@@ -82,7 +92,22 @@ _MUTATING_SAFE_ANNOTATIONS = {
     "openWorldHint": False,
 }
 
+UNIT_TOOL = {
+    "name": "gloss_research_unit",
+    "title": "Read a saved investigation",
+    "description": "Read a saved research unit and its evidence in text and as an MCP App. Review by default. "
+                   "Use archive only in the project owner's context. For a follow-up, read the current plan, "
+                   "resolve a new context and append via gloss_artifact(action='save_unit', unit_revision=revision).",
+    "annotations": _READ_ONLY_ANNOTATIONS,
+    "_meta": {"ui": {"resourceUri": UNIT_RESOURCE_URI}},
+    "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
+        "target_path": {"type": "string"}, "unit_id": {"type": "string"},
+        "share_mode": {"type": "string", "enum": ["archive", "review", "public"], "default": "review"}},
+        "required": ["target_path", "unit_id"]},
+}
+
 TOOLS_MANIFEST: list[dict[str, Any]] = [
+    UNIT_TOOL,
     {
         "name": "gloss_capture",
         "title": "Capture R Figure into Audited Gloss Object",
@@ -175,6 +200,12 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
         "title": "Manage Gloss Object Space Process Artifacts",
         "description": (
             "First-class Agentic persistence layer for a figure (.gloss) or project Gloss Object Space. "
+            "For a research question, use read-only context(question, focus) then preview(plan). Select blocks from available_blocks, "
+            "refresh on new evidence and keep the snapshot. Use value alone for a single number. "
+            "For an open local Canvas, use project target_path, publish the plan, then read live for browser receipts. "
+            "Revise or close using task_id, base_revision and base_snapshot from live. No saved layout changes. "
+            "Use save_unit with unit_id and a live task base or validated plan to save a question. Append by unit_revision. "
+            "Use open_unit for local Canvas, export_unit for a scoped interactive HTML, gloss_research_unit for reading. "
             "Use `action='space'` for a compact overview (crystal + views + work + artifacts + capabilities); "
             "`action='compose'` to inspect capabilities and auto-compose a baseline `gloss-living/v1` UI spec; "
             "`put` to save or iterate persisted artifacts — when `kind='living_spec'` (preferred Grammar-First UI authoring), "
@@ -187,10 +218,26 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["space", "compose", "list", "get", "put", "delete"],
+                    "enum": ["space", "compose", "context", "preview", "publish", "live", "close", "save_unit", "export_unit", "open_unit", "list", "get", "put", "delete"],
                     "default": "list",
                 },
                 "target_path": {"type": "string", "description": "Path to a .gloss bundle (figure scope) or project directory (project scope)."},
+                "question": {"type": "string", "description": "Research question for action=context."},
+                "focus": {"type": "object", "properties": {
+                    "figure": {"type": "string"}, "table": {"type": "string"},
+                    "entities": {"type": "array", "items": {"type": "string"}, "maxItems": 6},
+                    "evidence_id": {"type": "string"}, "hypothesis_id": {"type": "string", "description": "Use * with a figure to cover its full ledger."},
+                }, "additionalProperties": False, "description": "Choose exact entity names, or a ledger ID. Use hypothesis_id=* with a figure for all checks."},
+                "unit_id": {"type": "string"},
+                "unit_revision": {"type": "integer", "minimum": 0},
+                "review": {"type": "object", "description": "Explicit grants {columns: {'figure/table':['field']}, evidence: ['figure::capture::id']}. Omit to retain grants. Send alone with unit_revision to replace grants, {} to revoke."},
+                "out_html_path": {"type": "string"},
+                "allow_public": {"type": "boolean"},
+                "share_mode": {"type": "string", "enum": ["archive", "review", "public"], "default": "review"},
+                "task_id": {"type": "string"},
+                "base_revision": {"type": "integer", "minimum": 1},
+                "base_snapshot": {"type": "string"},
+                "plan": {"type": "object", "description": "context.plan with blocks filled from available_blocks. Bind row refs only. No facts or code."},
                 "artifact_id": {"type": "string", "description": "Stable slug ID for get/put/delete (e.g. 'plate-living-spec')."},
                 "kind": {"type": "string", "description": "Artifact kind: prefer `living_spec` (`gloss-living/v1` validated grammar AST) for UI/layout/interaction; `widget`, `lens`, `layout`, `script`, `view`, `note`, `data` also supported."},
                 "surface": {"type": "string", "enum": ["auto", "workspace", "workbench", "manuscript-plate", "scrolly-story", "figure-graph"], "description": "Optional surface hint for action='compose'. Use 'workspace' with composable layout grammar (`figure:f1@0.65 | [inspector, table:f1, graph]@0.35`) to build non-template multi-pane workbenches."},
@@ -464,6 +511,8 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 "work_dir": {"type": "string"},
                 "claims": {"type": "array", "items": {"type": "object"}},
                 "single_figure": {"type": "boolean", "default": True},
+                "answer_plans": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "object"},
+                                 "description": "Recompile previewed plans in a private archive. For project questions include project_dir and set single_figure=false."},
                 "share_mode": {"type": "string", "enum": ["archive", "review", "public"], "default": "review"},
                 "preview_only": {"type": "boolean", "default": False},
                 "allow_public": {"type": "boolean", "default": False},
@@ -719,10 +768,12 @@ def _render_prompt(name: str, arguments: dict[str, Any]) -> dict[str, Any] | Non
                             f"Target Gloss Object Space: `{target}`\n"
                             f"Goal: {goal}\n\n"
                             "Follow the Agentic Gloss Object Space workflow:\n"
-                            "1. Call `gloss_artifact(action='space', target_path=...)` and `gloss_inspect` / `gloss_query` to understand the exact visual grammar, tables, entities, and any existing persisted artifacts.\n"
-                            "2. Do NOT force this visualization into a rigid preset template. Design a focused, bespoke artifact (e.g. sandboxed interactive HTML/SVG/JS widget bound to `window.glossUI`, custom layout spec, or analysis lens) tailored to this figure's real structure.\n"
-                            "3. Persist the artifact into the object space with `gloss_artifact(action='put', ...)` (and mount live via `gloss_mount_ui` if a container is open) so future sessions and `.gloss.html` exports preserve and can iteratively refine it.\n"
-                            "4. Keep the source `.gloss/` crystal strictly read-only."
+                            "1. Inspect the target via gloss_artifact(action='space') and gloss_query. Resolve the user's question to exact figure, entity or ledger IDs.\n"
+                            "2. Request gloss_artifact(action='context', question=goal, focus=...). Choose the smallest relevant ordered blocks in context.plan. Use value alone for a single observation.\n"
+                            "3. Call gloss_artifact(action='preview', plan=...). Refresh context on changes. Report unresolved IDs and distinguish mentions, external evidence and actual comparison features.\n"
+                            "4. For a live Canvas, use the mounted project directory. Publish the plan with action='publish'. Inspect action='live' for actual browser receipts. Use task_id plus base_revision and base_snapshot to revise or close. A new question gets a new task. Do not precompute future turns.\n"
+                            "5. For a saved question use action='save_unit' with unit_id and current plan. Resume with gloss_research_unit in the authorized scope. Append a fresh plan with unit_revision. Use action='export_unit' for a scoped HTML copy. Never supplement restricted answers with private context.\n"
+                            "6. Keep the crystal and defaults unchanged. Only for a requested private Canvas file, call gloss_export_living with share_mode='archive' and answer_plans=[plan]. Use single_figure=false and project_dir for multiple figures. Use action='put' for requested reusable layouts."
                             + skill_hint
                         ),
                     },
@@ -803,10 +854,20 @@ def _render_prompt(name: str, arguments: dict[str, Any]) -> dict[str, Any] | Non
 def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
     """Execute one of the gated semantic tools and return structured MCP tool result."""
     args = arguments or {}
+    if _LIVE_UNIT:
+        return _LIVE_UNIT.call(name, args)
+    if _UNIT_SCOPE and (name != UNIT_TOOL["name"] or args):
+        return {"isError": True, "content": [{"type": "text", "text": "Outside the shared unit scope."}]}
     meta: dict[str, Any] | None = None
 
     try:
-        if name == "gloss_capture":
+        if name == "gloss_research_unit":
+            if _UNIT_SCOPE:
+                payload = project_unit(*_UNIT_SCOPE)
+            else:
+                payload = project_unit(args.get("target_path"), args.get("unit_id"), args.get("share_mode") or "review")
+            meta = {"ui": {"resourceUri": UNIT_RESOURCE_URI}}
+        elif name == "gloss_capture":
             payload = capture_r_figure(
                 args["out_path"],
                 script_path=args.get("script_path"),
@@ -850,7 +911,26 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
         elif name == "gloss_artifact":
             act = str(args.get("action") or "list").strip().lower()
             target = args["target_path"]
-            if act == "space":
+            if act == "context":
+                payload = answer_context(target, args.get("question", ""), args.get("focus", {}))
+            elif act == "save_unit":
+                payload = save_unit(target, args.get("unit_id"), plan=args.get("plan"),
+                                    unit_revision=args.get("unit_revision", 0), review=args.get("review"),
+                                    task_id=args.get("task_id"), base_revision=args.get("base_revision"),
+                                    base_snapshot=args.get("base_snapshot"))
+            elif act == "export_unit":
+                payload = export_unit(target, args.get("unit_id"), args.get("out_html_path"),
+                                      share_mode=args.get("share_mode") or "review", allow_public=args.get("allow_public"))
+            elif act == "open_unit":
+                payload = open_unit(target, args.get("unit_id"), args.get("share_mode") or "review")
+            elif act in ("publish", "live", "close"):
+                from gloss_tools.daemon import live_answer_command
+
+                payload = live_answer_command(target, act, plan=args.get("plan"), task_id=args.get("task_id"),
+                                              base_revision=args.get("base_revision"), base_snapshot=args.get("base_snapshot"))
+            elif act == "preview":
+                payload = preview_answer(target, args.get("plan"))
+            elif act == "space":
                 payload = inspect_space(target)
             elif act == "compose":
                 payload = auto_compose_living_spec(target, surface=str(args.get("surface") or "auto"))
@@ -888,7 +968,7 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
                     "gate_status": "FAIL",
                     "error_code": "UNKNOWN_ARTIFACT_ACTION",
                     "summary": f"Unknown gloss_artifact action '{act}'.",
-                    "retry_guidance": "Use action in {'space', 'list', 'get', 'put', 'delete'}.",
+                    "retry_guidance": "Use action in {'space', 'compose', 'context', 'preview', 'list', 'get', 'put', 'delete'}.",
                 }
         elif name == "gloss_audit":
             payload = audit_bundle(
@@ -1057,6 +1137,7 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
                 project_dir=args.get("project_dir"),
                 claims=args.get("claims"),
                 include_project_crystals=not bool(args.get("single_figure", True)),
+                answer_plans=args.get("answer_plans"),
                 surface=args.get("surface"),
                 share_mode=args.get("share_mode") or "review",
                 preview_only=bool(args.get("preview_only", False)),
@@ -1230,6 +1311,8 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
         "content": [{"type": "text", "text": text_body}],
         "structuredContent": payload,
     }
+    if name == "gloss_research_unit" and payload.get("ok"):
+        res["content"][0]["text"] = payload["text"]
     if meta:
         res["_meta"] = meta
     return res
@@ -1265,6 +1348,7 @@ def _list_mcp_resources() -> list[dict[str, Any]]:
             "description": "Interactive zero-backend container hosting immutable .gloss crystals, spatial selection, contract-guarded editing, and persisted Agent artifacts.",
         }
     ]
+    resources.append(UNIT_RESOURCE)
     sk = list_skills()
     if sk.get("ok"):
         for item in sk.get("skills") or []:
@@ -1280,6 +1364,13 @@ def _list_mcp_resources() -> list[dict[str, Any]]:
 
 
 def _read_mcp_resource(uri: str) -> tuple[list[dict[str, Any]] | None, str | None]:
+    if uri == UNIT_RESOURCE_URI:
+        resource = unit_html()
+        if _LIVE_UNIT:
+            _LIVE_UNIT.log("resource")
+            resource = resource.replace('<body data-transport="app">', '<body data-transport="app" data-session="live">', 1)
+        return [{**UNIT_RESOURCE, "text": resource, "_meta": {"ui": {"csp": {
+            "connectDomains": [], "resourceDomains": []}}}}], None
     if uri == CANVAS_RESOURCE_URI:
         return (
             [
@@ -1374,6 +1465,10 @@ def handle_jsonrpc_request(req: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     if method == "initialize":
+        if _LIVE_UNIT:
+            info = params.get("clientInfo") or {}
+            _LIVE_UNIT.log("initialize", client=str(info.get("name", ""))[:100],
+                           version=str(info.get("version", ""))[:50])
         return {
             "jsonrpc": "2.0",
             "id": req_id,
@@ -1393,6 +1488,22 @@ def handle_jsonrpc_request(req: dict[str, Any]) -> dict[str, Any] | None:
 
     if method == "ping":
         return {"jsonrpc": "2.0", "id": req_id, "result": {}}
+
+    if _UNIT_SCOPE or _LIVE_UNIT:
+        # A reader process has no owner tools, file access, alternate grants or write commands.
+        locked_tool = {**UNIT_TOOL, "description": "Read the shared research unit in the granted scope.",
+                       "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}}
+        allowed = _LIVE_UNIT.tools(UNIT_TOOL) if _LIVE_UNIT else [locked_tool]
+        lists = {"tools/list": {"tools": allowed}, "resources/list": {"resources": [UNIT_RESOURCE]},
+                 "resources/templates/list": {"resourceTemplates": []}, "prompts/list": {"prompts": []}}
+        if isinstance(method, str) and method in lists:
+            return {"jsonrpc": "2.0", "id": req_id, "result": lists[method]}
+        if not isinstance(params, dict) or not (
+            (method == "resources/read" and params.get("uri") == UNIT_RESOURCE_URI) or
+            (method == "tools/call" and params.get("name") in [t["name"] for t in allowed]
+             and (_LIVE_UNIT or not params.get("arguments")))
+        ):
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": "Outside the shared unit scope."}}
 
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS_MANIFEST}}
@@ -1561,8 +1672,8 @@ def create_http_server(host: str = "127.0.0.1", port: int = 8766) -> ThreadingHT
                         "version": __version__,
                         "protocolVersion": MCP_PROTOCOL_VERSION,
                         "endpoint": "/mcp",
-                        "tools": len(TOOLS_MANIFEST),
-                        "prompts": len(PROMPTS_MANIFEST),
+                        "tools": 1 if _UNIT_SCOPE else len(TOOLS_MANIFEST),
+                        "prompts": 0 if _UNIT_SCOPE else len(PROMPTS_MANIFEST),
                     },
                 )
                 return
@@ -1625,7 +1736,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--transport", choices=["stdio", "http"], default="stdio")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--unit-project", help="Constrain this reader to one project and saved unit.")
+    parser.add_argument("--unit-id")
+    parser.add_argument("--unit-access-file", help="Local stdio only. Use the current scope from a live unit session.")
+    parser.add_argument("--unit-mode", choices=["review", "public"], help="Fixed reader scope (default review).")
     args = parser.parse_args(argv)
+    global _UNIT_SCOPE, _LIVE_UNIT
+    _UNIT_SCOPE = _LIVE_UNIT = None
+    if args.unit_access_file is not None:
+        if (not args.unit_project or not args.unit_id or not args.unit_access_file or args.unit_mode is not None
+                or args.transport != "stdio"):
+            parser.error("Use --unit-access-file with --unit-project and --unit-id on stdio only.")
+        _LIVE_UNIT = UnitSession(args.unit_project, args.unit_id, args.unit_access_file)
+        _LIVE_UNIT.policy()
+    elif any(v is not None for v in (args.unit_project, args.unit_id, args.unit_mode)):
+        if not args.unit_project or not args.unit_id:
+            parser.error("A scoped reader requires both --unit-project and --unit-id.")
+        _UNIT_SCOPE = (args.unit_project, args.unit_id, args.unit_mode or "review")
     if args.transport == "http":
         return run_http_server(host=args.host, port=args.port)
     return run_stdio_server()

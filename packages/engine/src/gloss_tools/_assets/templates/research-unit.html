@@ -1,0 +1,770 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Gloss · 交互研究单元</title>
+<style>#answer-dialog {
+  --ink:#172f35; --muted:#526b72; --edge:#d9e4e3; --green:#08685c;
+  box-sizing:border-box; margin:auto; padding:0; border:1px solid var(--edge); border-radius:18px;
+  background:#fff; color:var(--ink); font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  width:min(1120px,95vw); max-width:none; height:min(840px,94dvh); max-height:none;
+  overflow:hidden; box-shadow:0 22px 88px #061f3040; color-scheme:light;
+}
+#answer-dialog[open] { display:flex; flex-direction:column }
+#answer-dialog::backdrop { background:#12303273; backdrop-filter:blur(5px) }
+.gu-root * { box-sizing:border-box; overflow-wrap:anywhere }
+.gu-root .ga-head,.gu-root .ga-line { display:flex; align-items:center; gap:12px; justify-content:space-between }
+.gu-root .ga-head { padding:14px 22px; border-bottom:1px solid var(--edge); font-size:16px }
+.gu-root .ga-meta { color:var(--muted); font-size:13px; line-height:1.6 }
+.gu-root .ga-head span { margin-right:auto }
+.gu-root .ga-button,button.ga-reopen {
+  flex-shrink:0; font:600 13px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  background:#fff; border:1px solid #bed6d2; color:#085c52; border-radius:9px; cursor:pointer; padding:7px 12px;
+}
+.gu-root .ga-button:hover { background:#edf7f5 }
+button.ga-reopen { position:fixed; bottom:16px; left:16px; z-index:160; color:white; background:#075c54; box-shadow:0 4px 12px #14382d26 }
+#answer-dialog[open] ~ .ga-reopen { display:none }
+.gu-root .ga-layout { flex:1; min-height:0; display:grid; grid-template-columns:264px minmax(0,1fr) }
+.gu-root nav { background:#f5f8f7; border-right:1px solid var(--edge); padding:16px 12px; overflow:auto }
+.gu-root .ga-question {
+  display:flex; align-items:baseline; gap:12px; text-align:left; padding:15px 12px; font:inherit; color:#36565d;
+  border:none; background:transparent; width:100%; height:auto; border-radius:9px; cursor:pointer; white-space:normal;
+}
+.gu-root .ga-question b { font-weight:550 }
+.gu-root .ga-question span { flex:none; white-space:nowrap; font:600 12px ui-monospace,monospace; opacity:.75 }
+.gu-root .ga-question:hover { background:#e9f0ee }
+.gu-root .ga-question[aria-pressed=true] { background:#d7eee8; color:#09564a }
+.gu-root article { padding:28px 34px; min-width:0; overflow:auto; overscroll-behavior:contain }
+.gu-root h2 { font-size:clamp(21px,2.25vw,28px); font-weight:650; letter-spacing:-.025em; line-height:1.33; margin:0 0 12px }
+.gu-root h3 { margin:0; font-size:16px; font-weight:620; line-height:1.5 }
+.gu-root .ga-finding { color:var(--green); font-size:19px; font-weight:620 }
+.gu-root p { margin:6px 0 10px }
+.gu-root section { border-bottom:1px solid var(--edge); padding:18px 0 }
+.gu-root section:first-of-type { padding-top:4px }
+.gu-root .ga-plot { position:relative; width:min(100%,520px); margin:12px auto }
+.gu-root img { display:block; width:100%; height:auto }
+.gu-root .ga-pin { position:absolute; width:16px; height:16px; transform:translate(-50%,-50%); border:2.5px solid #ce510c; border-radius:50%; box-shadow:0 0 0 5px #ff893e31 }
+.gu-root .ga-warning { padding:9px 12px; color:#843e0a; border-radius:8px; background:#fff4e3; font-size:13px }
+.gu-root .ga-flow { display:flex; gap:12px; margin:12px 0; flex-wrap:wrap }
+.gu-root .ga-flow div { padding:12px 16px; flex:auto; background:#f1f7f5; border-radius:9px }
+.gu-root .ga-flow strong { display:block; font-size:23px; font-variant-numeric:tabular-nums; color:var(--green) }
+.gu-root .ga-flow span { color:var(--muted); font-size:12px }
+.gu-root .ga-scroll { overflow:auto; margin:12px 0 0; border:1px solid var(--edge); border-radius:10px }
+.gu-root table { width:100%; border-collapse:collapse; font:13px/1.5 ui-monospace,monospace; color:inherit; text-align:left }
+.gu-root th,.gu-root td { text-align:left; border:0; border-bottom:1px solid var(--edge); padding:9px 12px; min-width:90px; background:#fff }
+.gu-root thead th { background:#f2f6f6; font:600 13px/1.5 -apple-system,sans-serif; color:var(--muted) }
+.gu-root tbody tr:last-child > * { border-bottom:0 }
+.gu-root .ga-receipt { border-left:3px solid #248476; padding:12px 16px; background:#f2f8f6; margin:14px 0 }
+.gu-root details { text-align:left; margin:10px 0 }
+.gu-root summary { display:list-item; cursor:pointer; color:var(--green); font-size:13px; font-weight:550; padding:4px 0 }
+.gu-root details[open] { padding-bottom:6px }
+.gu-root details button { margin-right:8px }
+.gu-root code { display:block; white-space:normal; font:12px/1.55 ui-monospace,monospace; padding:8px; background:#f4f7f7; margin:8px 0 }
+.gu-root .ga-receipt[data-verdict=refutes] { background:#fdf3ed; border-color:#bf5f24 }
+@media(max-width:740px) {
+  .gu-root .ga-layout { display:flex; flex-direction:column }
+  .gu-root nav { display:flex; flex:none; padding:7px; max-height:120px; border-bottom:1px solid var(--edge) }
+  .gu-root .ga-question { width:186px; flex:none; padding:10px; gap:6px; font-size:13px }
+  .gu-root article { padding:18px 15px }
+  .gu-root .ga-head { padding:10px 14px }
+  .gu-root .ga-head span { display:none }
+  .gu-root .ga-flow { gap:5px }
+  .gu-root .ga-flow div { padding:9px }
+  .gu-root .ga-line h3 { font-size:14px }
+}
+html,body { margin:0; padding:0; background:#f4f7f7; color:#133637; font:15px/1.65 system-ui,-apple-system,"PingFang SC",sans-serif }
+.gu-root { --ink:#163638; --green:#087469; --edge:#dce6e6; --muted:#536d72; max-width:1040px; margin:auto; min-height:100vh; background:white }
+.gu-root header { display:flex; align-items:center; justify-content:space-between; padding:16px 24px; border-bottom:1px solid var(--edge); gap:12px }
+.gu-root header b { font-size:16px; letter-spacing:.04em }
+.gu-root header span { padding:3px 10px; border-radius:6px; color:var(--green); background:#eaf6f1; font-size:13px }
+.gu-root main { padding:22px 26px }
+.gu-root h1 { font-size:clamp(20px,3vw,28px); line-height:1.42; letter-spacing:-.02em; margin:12px 0 16px; text-wrap:balance }
+.gu-root h3 { font-size:16px }
+.gu-root .gu-muted { font-size:13px; color:var(--muted) }
+.gu-root .gu-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr)); gap:10px; margin:14px 0 }
+.gu-root .gu-metric { border:1px solid var(--edge); border-radius:10px; padding:12px; background:#f4faf8 }
+.gu-root .gu-metric[data-verdict=refutes] { background:#fff3eb }
+.gu-root .gu-metric strong { display:block; font-size:23px; font-weight:600; font-variant-numeric:tabular-nums; line-height:1.4 }
+.gu-root .gu-metric small { display:block; margin-top:4px; color:var(--muted); font-size:12px }
+.gu-root .gu-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:14px 0 }
+.gu-root button, .gu-root textarea { font:inherit; color:var(--ink); background:white; border-radius:8px; border:1px solid #bfd5d2; padding:7px 12px; font-size:14px }
+.gu-root button { cursor:pointer }
+.gu-root button:hover { background:#eef8f6 }
+.gu-root button[aria-pressed=true], .gu-root button.gu-primary { border-color:var(--green); background:var(--green); color:white }
+.gu-root textarea { width:100%; display:block; margin:10px 0; min-height:70px; resize:vertical }
+.gu-root .gu-follow { margin:12px 0 18px; padding:4px 14px 12px; border:1px solid var(--edge); border-radius:10px; background:#f4faf8 }
+.gu-root .gu-follow [role=status] { font-size:13px; margin-left:12px; color:var(--green) }
+.gu-root .gu-follow pre { white-space:pre-wrap; font:13px/1.5 system-ui; user-select:all; background:#f1f6f6; padding:10px }
+.gu-root a { color:#006b70 }
+.gu-root .gu-reference { padding:10px 0; border-bottom:1px solid var(--edge) }
+.gu-root .gu-notice { color:#765313; font-size:14px; background:#fff7e3; border-radius:8px; padding:10px 12px }
+.gu-root .gu-tabs { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; padding-bottom:12px; border-bottom:1px solid var(--edge) }
+.gu-root .gu-tabs button { max-width:100%; text-align:left }
+.gu-root section { padding:10px 0; border-bottom:0 }
+.gu-root .ga-meta,.gu-root summary { font-size:14px }
+.gu-root [hidden] { display:none !important }
+@media(max-width:570px) {
+  .gu-root header { padding:12px 15px }
+  .gu-root main { padding:14px 16px }
+  .gu-root .gu-grid { grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr)) }
+  .gu-root .gu-metric { padding:10px }
+  .gu-root button { padding:6px 9px; font-size:13px }
+}
+body:is([data-transport="app"],[data-transport="canvas"]) { height:100dvh; overflow:hidden }
+body:is([data-transport="app"],[data-transport="canvas"]) .gu-root { height:100%; min-height:0; overflow:auto }
+.gu-root .gu-metric button { padding:2px 0; border:0; color:var(--green); background:transparent; font-size:13px; margin-top:4px }
+.gu-root .gu-metric button:hover { text-decoration:underline }
+.gu-root .gu-metric small { line-height:1.4 }
+.gu-root header button { white-space:nowrap }
+@media(max-width:390px) {
+  .gu-root header { gap:6px; flex-wrap:wrap }
+  .gu-root header b { font-size:14px }
+  .gu-root header span { font-size:12px; padding:3px 5px }
+}
+</style>
+</head>
+<body data-transport="app">
+<div class="gu-root" id="unit"><p>正在连接研究单元…</p></div>
+<script id="unit-payload" type="application/json"></script>
+<script>var state={figureOrder:[], crystals:{}};
+// A private archive may contain read-only previews compiled by the engine.
+// No HTML, expressions or callbacks are accepted from an answer plan.
+var GlossAnswers = (function () {
+  var last = null, dialog, reopen, main, menu;
+  function el(parent, tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = "ga-" + cls;
+    if (text != null) node.textContent = text;
+    parent.appendChild(node);
+    return node;
+  }
+  function button(parent, text, fn, cls) {
+    var btn = el(parent, "button", cls || "button", text);
+    btn.type = "button";
+    btn.onclick = fn;
+    return btn;
+  }
+  function label(fid) {
+    var i = state.figureOrder.indexOf(fid);
+    return i === -1 ? fid : "图 " + (i + 1);
+  }
+  function original(parent, fid, names) {
+    if (!state.crystals[fid]) return;
+    button(parent, "打开" + label(fid) + " ↗", function () {
+      if (dialog?.open) dialog.close();
+      if (state.activeSurface !== "workbench" && typeof setActiveSurface === "function") setActiveSurface("workbench");
+      setActiveFigure(fid, false);
+      if (names?.length) setSelection(names, { openInspect:true });
+    });
+  }
+  function details(parent, title) {
+    var d = el(parent, "details");
+    el(d, "summary", null, title);
+    return d;
+  }
+  function table(parent, headers, records) {
+    var t = el(el(parent, "div", "scroll"), "table");
+    var tr = el(el(t, "thead"), "tr");
+    headers.forEach(function (h) { el(tr, "th", null, h); });
+    var body = el(t, "tbody");
+    records.forEach(function (r) {
+      var line = el(body, "tr");
+      r.forEach(function (v, i) { el(line, i ? "td" : "th", null, v ?? "—"); });
+    });
+  }
+  function renderRows(parent, rows) {
+    var groups = new Map();
+    rows.forEach(function (row) {
+      var key = JSON.stringify([row.figure, row.table]);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    });
+    groups.forEach(function (items) {
+      var r = items[0], top = el(parent, "div", "line");
+      el(top, "h3", null, label(r.figure) + " · " + r.table);
+      original(top, r.figure, items.flatMap(function (x) { return x.entities; }));
+      var names = items.map(function (x) { return x.entities.join(" / ") + "  #" + x.row; });
+      var fields = Array.from(new Set(items.flatMap(function (x) { return Object.keys(x.cells); })));
+      table(parent, ["原表字段"].concat(names), fields.map(function (k) {
+        return [k].concat(items.map(function (x) { return x.cells[k]; }));
+      }));
+      if (items.some(function (x) { return x.columns_omitted; })) el(parent, "p", "meta", "仅展示部分字段，请打开原图查阅完整表格。");
+    });
+  }
+  function boundary(parent, row) {
+    var c = state.crystals[row.figure], ir = c?.assetMap?.ir;
+    row.drops.forEach(function (drop) {
+      drop.bounds.forEach(function (bound) {
+        var hi = bound.value > bound.limits[1], limit = bound.limits[hi ? 1 : 0];
+        var axis = bound.axis === "y" ? "纵轴" : "横轴";
+        el(parent, "h3", "finding", row.entities.join(" / ") + " 的" + axis + "值 " + bound.value +
+          (hi ? " 超出上限 " : " 低于下限 ") + limit + "。");
+        el(parent, "p", "meta", label(row.figure) + " · " + row.table + " 第 " + row.row + " 行  /  " + bound.field +
+          "  /  第 " + drop.layer + " 层记录了这行的移除。");
+        if (!ir || !c.origSvg) return;
+        var wrap = el(parent, "div", "plot");
+        var img = el(wrap, "img");
+        img.alt = label(row.figure) + " 原始图形";
+        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(c.origSvg);
+        var p = ir.panels?.length === 1 && ir.panels[0];
+        var aes = ir.layers?.find(function (l) { return l.layer_id === drop.layer; })?.aes;
+        var box = p?.bbox_pt, x = gkParseNum(row.cells[aes?.x]), y = gkParseNum(row.cells[aes?.y]);
+        if (bound.axis === "x") x = limit; else y = limit;
+        var xd = p?.x_domain, yd = p?.y_domain;
+        if (p && !p.flipped && p.coord === "CoordCartesian" && box && xd && yd && x !== null && y !== null &&
+            p.x_trans === "identity" && p.y_trans === "identity" && x >= xd[0] && x <= xd[1] && y >= yd[0] && y <= yd[1] &&
+            xd[1] > xd[0] && yd[1] > yd[0]) {
+          var pin = el(wrap, "span", "pin");
+          pin.style.left = (box[0] + (x-xd[0])/(xd[1]-xd[0])*(box[2]-box[0]))/c.widthPt*100 + "%";
+          pin.style.top = (box[3] - (y-yd[0])/(yd[1]-yd[0])*(box[3]-box[1]))/c.heightPt*100 + "%";
+          pin.title = "显示范围边界，原始数值 " + bound.value;
+          el(parent, "p", "meta", "橙色圆环标出显示边界。原图中没有补画数据点。");
+        } else {
+          el(parent, "p", "meta", "当前坐标无法精确定位，仅展示原图和表值。");
+        }
+      });
+    });
+    original(parent, row.figure);
+  }
+  function funnel(parent, row) {
+    row.drops.forEach(function (d) {
+      el(parent, "h3", null, "数据从哪里减少了");
+      var flow = el(parent, "div", "flow");
+      [[d.n_upstream,"上游记录"],[d.n_raw,"图层输入"],[d.n_built,"图层输出"]].forEach(function (pair) {
+        if (pair[0] == null) return;
+        var item = el(flow, "div");
+        el(item, "strong", null, pair[0]);
+        el(item, "span", null, pair[1]);
+      });
+      if (d.unreconciled_title_n != null) {
+        el(parent, "p", "warning", "原图标题写有 n = " + d.unreconciled_title_n + "，与上述行数均不相同。请核对标题的统计单位和范围。");
+      }
+      el(parent, "p", "meta", [d.n_upstream_excluded != null && "入图前排除 " + d.n_upstream_excluded + " 行",
+        d.n_dropped_oob != null && "第 " + d.layer + " 层越界 " + d.n_dropped_oob + " 行",
+        d.n_dropped_na != null && "缺失 " + d.n_dropped_na + " 行"].filter(Boolean).join(" · "));
+    });
+  }
+  function comparison(parent, h, title) {
+    var top = el(parent, "div", "line");
+    el(top, "h3", null, title || "假说提及与实际比较的对象");
+    original(top, h.figure);
+    if (h.entities.length) {
+      table(parent, ["对象", "原文提及", "当前版本的检查"], h.entities.map(function (v) {
+        return [v.name, v.mentioned ? "有" : "未找到", v.checked_by.join(" / ") || "无匹配回执"];
+      }));
+    }
+    h.checks.forEach(function (c) {
+      var detail = el(parent, "div", "receipt");
+      detail.dataset.verdict = c.verdict;
+      var verdict = {supports:"支持", refutes:"反驳", unmeasured:"未测量", insufficient_evidence:"证据不足"}[c.verdict] || c.verdict;
+      var status = c.status === "current" ? verdict : c.status === "stale" ? "版本已变更，待复核" : "目标未绑定 · 原记录为" + verdict;
+      el(detail, "strong", null, [label(c.figure), c.feature || c.method, status].filter(Boolean).join(" · "));
+      el(detail, "div", "meta", c.id + " · " + c.table);
+      if (c.status === "current" && c.focus_median != null && c.rest_median != null) {
+        el(detail, "p", null, "目标组中位数 " + c.focus_median + "（n = " + c.n_focus +
+          "）　对照组中位数 " + c.rest_median + "（n = " + c.n_rest + "）");
+      }
+      var check = details(detail, "查看原始回执、比较条件与反例");
+      check.dataset.key = JSON.stringify([h.ref, c.id]);
+      el(check, "p", null, "原记录 · " + c.observed);
+      if (c.support_criterion) el(check, "p", null, "支持条件　" + c.support_criterion);
+      if (c.refutation_criterion) el(check, "p", null, "反驳条件　" + c.refutation_criterion);
+      el(check, "p", null, c.query || "没有记录比较条件");
+      el(check, "p", null, "记录的反例数 " + c.n_counterexamples);
+      c.counterexamples.forEach(function (ex) { el(check, "code", null, ex); });
+    });
+    if (!h.checks.length) el(parent, "p", "meta", "尚无检查回执。");
+    el(parent, "p", "meta", "结果只适用于记录中的比较条件。假说中的其他对象和因果解释仍需独立检验。");
+    if (title) return;
+    var statement = details(parent, "查看假说原文");
+    statement.dataset.key = h.ref;
+    el(statement, "p", null, h.statement);
+  }
+  function sources(parent, records, choose) {
+    el(parent, "h3", null, choose ? "同一编号对应多条来源，请按图选择" : "关联资料 · " + records.length + " 条");
+    el(parent, "p", "meta", choose ? "选择后可复制带图名和版本的引用。" : "按汇入时间倒序排列。资料提及某个对象，并不表示已对它进行数据检查。");
+    records.forEach(function (s) {
+      var domain = {local_field:"本地记录", public_world:"外部来源", in_silico_model:"模型结果"}[s.domain] || s.domain;
+      var d = details(parent, label(s.figure) + " · " + s.id + " · " + domain + "　" + s.title);
+      d.dataset.source = s.ref;
+      el(d, "p", null, s.summary);
+      if (s.retrieved_at) el(d, "p", "meta", s.retrieved_at);
+      if (/^https?:\/\//i.test(s.uri)) {
+        var link = el(d, "a", "meta", s.uri);
+        link.href = s.uri;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+      } else el(d, "p", "meta", s.uri);
+      var citation = el(d, "code", null, "@evidence(" + s.ref + ")");
+      button(d, "复制引用", async function (ev) {
+        var btn = ev.currentTarget;
+        try {
+          await navigator.clipboard.writeText(citation.textContent);
+          btn.textContent = "已复制";
+        } catch (_) {
+          var range = document.createRange();
+          range.selectNodeContents(citation);
+          window.getSelection().removeAllRanges();
+          window.getSelection().addRange(range);
+          btn.textContent = "已选中，可手动复制";
+        }
+      });
+      original(d, s.figure);
+    });
+  }
+  function show(index) {
+    var a = last[index];
+    Array.from(menu.children).forEach(function (b, i) { b.setAttribute("aria-pressed", String(i === index)); });
+    requestAnimationFrame(function () { menu.children[index]?.scrollIntoView({block:"nearest", inline:"nearest"}); });
+    main.replaceChildren();
+    main.scrollTop = 0;
+    el(main, "h2", null, a.question);
+    if (a.format !== "gloss-answer/v1" || Object.entries(a.captures).some(function ([fid, cap]) {
+      return state.crystals[fid]?.capture_id !== cap;
+    })) {
+      el(main, "p", "meta", "来源不在当前归档或版本已变化，请重新生成回答。");
+      return;
+    }
+    if (a.blocks.some(function (b) { return b.type === "coverage" || (b.type === "comparison" && b.hypothesis.entities.length); })) {
+      el(main, "p", "finding", a.summary);
+    }
+    a.blocks.forEach(function (block) { main.appendChild(renderBlock(block)); });
+    versions(main, a);
+  }
+  function renderBlock(block) {
+    var section = document.createElement("section");
+    section.dataset.answerBlock = block.type;
+    switch (block.type) {
+      case "value": el(section, "p", "finding", block.text); break;
+      case "boundary": boundary(section, block.row); break;
+      case "funnel": funnel(section, block.row); break;
+      case "comparison": comparison(section, block.hypothesis); break;
+      case "coverage":
+        block.reports.forEach(function (h) {
+          var row = details(section, (h.statement.match(/^假说\s*\d+/)?.[0] || h.ref.split("::").pop()) + "　" +
+            (h.checks.map(function (c) {
+              var verdict = {supports:"支持", refutes:"反驳", unmeasured:"未测量", insufficient_evidence:"证据不足"}[c.verdict];
+              return [c.feature, c.status === "current" || c.verdict === "unmeasured" ? verdict : "待复核"].filter(Boolean).join(" · ");
+            }).join("，") || "没有回执"));
+          row.dataset.key = "coverage:" + h.ref;
+          el(row, "p", null, "假说原文 · " + h.statement);
+          comparison(row, h, "核验对象与条件");
+        });
+        break;
+      case "rows": renderRows(section, block.rows); break;
+      case "sources": case "choose_source": sources(section, block.sources, block.type === "choose_source"); break;
+      default: el(section, "p", "meta", "此版本不支持该组件，请更新 Canvas。");
+    }
+    return section;
+  }
+  function versions(main, a) {
+    var foot = details(main, "查看来源版本");
+    Object.entries(a.captures).forEach(function ([fid, cap]) { el(foot, "code", null, label(fid) + " · " + fid + " / " + cap); });
+    el(foot, "code", null, "回答快照 " + a.snapshot);
+  }
+  function mount() {
+    var answers = !state.derivedPackage && state.envelope?.answers;
+    if (answers === last) return;
+    last = answers;
+    dialog?.remove();
+    reopen?.remove();
+    if (!Array.isArray(answers) || !answers.length) return;
+    dialog = el(document.body, "dialog");
+    dialog.id = "answer-dialog";
+    dialog.setAttribute("aria-label", "研究问题");
+    var head = el(dialog, "div", "head");
+    el(head, "strong", null, "Gloss   /   研究问题");
+    el(head, "span", "meta", state.figureOrder.length + " 张图 · 本地归档");
+    button(head, "返回画布  ×", function () { dialog.close(); });
+    var layout = el(dialog, "div", "layout");
+    menu = el(layout, "nav");
+    main = el(layout, "article");
+    main.setAttribute("aria-live","polite");
+    answers.forEach(function (a, i) {
+      var b = button(menu, "", function () { show(i); }, "question");
+      el(b, "span", null, String(i+1).padStart(2,"0"));
+      el(b, "b", null, a.question);
+    });
+    reopen = button(document.body, "研究问题  ↗", function () { dialog.showModal(); }, "reopen");
+    var start = Number(new URLSearchParams(location.hash.slice(1)).get("answer")) - 1;
+    show(answers[start] ? start : 0);
+    dialog.showModal();
+  }
+  return {mount:mount, renderBlock:renderBlock, versions:versions};
+})();
+
+// Same renderer in a sandboxed Canvas pane, MCP App and self-contained HTML.
+(function () {
+  "use strict";
+  const root = document.getElementById("unit");
+  const transport = document.body.dataset.transport;
+  const live = transport === "app" && document.body.dataset.session === "live";
+  const modeLabels = {archive:"内部归档", review:"审阅", public:"公开"};
+  const names = {comparison:"核验", coverage:"覆盖范围", rows:"原表", sources:"来源", references:"文献",
+    shared_rows:"获准字段", value:"数值", boundary:"边界", funnel:"行数变化", choose_source:"选择来源"};
+  const verdicts = {supports:"支持", refutes:"反驳", insufficient_evidence:"证据不足", unmeasured:"未测量"};
+  let latest, nextId = 1, ready = false, origin, canMessage = false, pending;
+
+  function el(parent, tag, text, cls) {
+    const n = document.createElement(tag);
+    if (text != null) n.textContent = text;
+    if (cls) n.className = cls;
+    parent.append(n);
+    return n;
+  }
+  function action(parent, label, fn) {
+    const n = el(parent,"button",label);
+    n.type = "button";
+    n.onclick = fn;
+    return n;
+  }
+  function rpc(message) {
+    parent.postMessage({jsonrpc:"2.0", ...message}, origin && origin !== "null" ? origin : "*");
+  }
+  function shared(block) {
+    const section = document.createElement("section");
+    if (block.type === "references") {
+      for (const item of block.sources) {
+        const line = el(section,"div",null,"gu-reference");
+        const link = el(line,"a",item.title);
+        if (/^https:\/\//i.test(item.uri)) {
+          link.href = item.uri;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+        }
+        el(line,"div",item.uri,"gu-muted");
+      }
+    } else {
+      for (const row of block.rows) {
+        el(section,"h3",row.table);
+        const table = el(el(section,"div",null,"ga-scroll"),"table");
+        for (const [k,v] of Object.entries(row.cells)) {
+          const tr = el(table,"tr");
+          el(tr,"th",k);
+          el(tr,"td",v);
+        }
+      }
+    }
+    section.dataset.answerBlock = block.type;
+    return section;
+  }
+  function follow(main, view, index) {
+    const box = el(main,"div",null,"gu-follow");
+    box.id = "gu-follow";
+    const text = el(box,"textarea");
+    text.placeholder = "继续追问这次调查";
+    text.setAttribute("aria-label",text.placeholder);
+    text.maxLength = live ? 2100 : 400;
+    if (live) text.placeholder = "输入追问，或粘贴新资料并注明出处";
+    const send = live || transport === "canvas" || canMessage;
+    const submit = action(box,send ? (canMessage ? "提交到对话" : "提交到本地收件箱") : "生成追问文本", async () => {
+      if (!text.value.trim()) { text.focus(); return; }
+      const prompt = "[" + view.unit_id + " · v" + view.revision + " · 第 " + (index()+1) + " 问] " + text.value.trim();
+      if (!send) {
+        output.hidden = false;
+        output.textContent = prompt;
+        stateLine.textContent = "可复制到原项目的 Agent 对话";
+        return;
+      }
+      submit.disabled = true;
+      const submitted = text.value;
+      const id = ++nextId;
+      stateLine.textContent = "等待回执…";
+      pending = {id, complete(ok) {
+        submit.disabled = false;
+        if (live && ok && text.value === submitted) text.value = "";
+        stateLine.textContent = ok ? (live ? "上一条已写入本地收件箱" :
+          canMessage ? "已提交到宿主" : "已写入，等待 Agent 处理") : "未确认送达，已保留草稿";
+        pending = null;
+      }};
+      if (live) rpc({id, method:"tools/call", params:{name:"gloss_unit_inbox",arguments:{prompt,seen:latest.digest}}});
+      else if (canMessage) rpc({id, method:"ui/message", params:{role:"user",content:[{type:"text", text:prompt}]}});
+      else parent.postMessage({type:"gloss-unit-question",id,prompt}, "*");
+      setTimeout(() => { if (pending?.id === id) pending.complete(false); }, 10000);
+    });
+    submit.className = "gu-primary";
+    const stateLine = el(box,"span");
+    stateLine.setAttribute("role","status");
+    if (live) text.addEventListener("input",()=>{
+      if (!submit.disabled) stateLine.textContent = "";
+    });
+    const output = el(box,"pre");
+    output.hidden = true;
+    return box;
+  }
+  function blockLabel(b) {
+    return (names[b.type] || b.type) + (b.sources ? " · "+b.sources.length : "");
+  }
+  // Only replace the source section and version footer on a late evidence arrival.
+  // A changed binding, verdict, warning, permission or plan requires a new answer.
+  function patchSources(view) {
+    if (!view?.ok || view.share_mode !== "archive" || latest?.unit_id !== view.unit_id ||
+        latest.revision !== view.revision || latest.turns.length !== view.turns.length) return false;
+    const a = latest.turns.at(-1), b = view.turns.at(-1);
+    const index = b.blocks.findIndex(r=>r.type === "sources");
+    if (index < 0 || a.blocks[index]?.type !== "sources") return false;
+    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    const comparable = t => ({...t, snapshot:null, plan:{...t.plan,snapshot:null},
+      blocks:t.blocks.filter(r=>r.type !== "sources")});
+    if (!same(latest.actions,view.actions) || !same(latest.turns.slice(0,-1),view.turns.slice(0,-1)) ||
+        !same(comparable(a),comparable(b))) return false;
+    const active = root.querySelector(".gu-actions button[aria-pressed=true]");
+    if (!active || active === active.parentElement.lastElementChild) {
+      const old = root.querySelector('section[data-answer-block="sources"]');
+      if (!old) return false;
+      const incoming = GlossAnswers.renderBlock(b.blocks[index]);
+      incoming.hidden = old.hidden;
+      const open = new Set(Array.from(old.querySelectorAll("details[open]"), d=>d.dataset.source));
+      incoming.querySelectorAll("details").forEach(d=>{ d.open = open.has(d.dataset.source); });
+      const foot = old.parentElement.nextElementSibling;
+      const showVersions = foot?.open;
+      old.replaceWith(incoming);
+      root.querySelector(".gu-tabs").children[index].textContent = blockLabel(b.blocks[index]);
+      if (foot?.matches("details")) {
+        const body = foot.parentElement;
+        foot.remove();
+        GlossAnswers.versions(body,b);
+        body.lastElementChild.open = showVersions;
+      }
+    }
+    Object.assign(latest,view);
+    root.dataset.digest = view.digest;
+    return true;
+  }
+
+  // An App restart may restore numeric positions for this exact rendering.
+  // Do not persist text, selection contents, source names or drafts.
+  function bookmark() {
+    if (latest?.share_mode !== "archive") return [];
+    const selected = cls => Math.max(0,Array.from(root.querySelectorAll(cls+" button"))
+      .findIndex(b=>b.getAttribute("aria-pressed")==="true"));
+    const open = Array.from(root.querySelectorAll("details")).flatMap((d,i)=>d.open ? [i] : []);
+    return [selected(".gu-actions"),selected(".gu-tabs"),...open.slice(0,64)];
+  }
+
+  function render(view, resume) {
+    const same = view?.share_mode === "archive" && latest?.unit_id === view?.unit_id;
+    const previous = same ? root.querySelector("textarea") : null;
+    const draft = previous?.value;
+    const cursor = previous && document.activeElement === previous
+      ? [previous.selectionStart, previous.selectionEnd, previous.selectionDirection] : null;
+    const expanded = same && root.querySelector(".gu-follow")?.hidden === false;
+    const retain = same && latest?.revision === view?.revision;
+    const index = retain ? Array.from(root.querySelectorAll(".gu-actions button")).findIndex(b=>b.getAttribute("aria-pressed")==="true") : -1;
+    const block = retain ? root.querySelector("section[data-answer-block]:not([hidden])")?.dataset.answerBlock : null;
+    const opened = retain ? Array.from(root.querySelectorAll("details[open]"), d=>d.dataset.key || d.dataset.source).filter(Boolean) : [];
+    const scroll = retain ? root.scrollTop : 0;
+    if (same && latest && view.revision < latest.revision) return;
+    root.replaceChildren();
+    delete root.dataset.digest;
+    delete root.dataset.mode;
+    pending = latest = null;
+    if (!view?.ok || view.format !== "gloss-unit-view/v1" || !Object.hasOwn(modeLabels,view.share_mode)) {
+      el(root,"p","当前内容不可用，请检查权限和来源版本。","gu-notice");
+      return;
+    }
+    latest = view;
+    const internal = view.share_mode === "archive";
+    root.dataset.mode = view.share_mode;
+    const head = el(root,"header");
+    el(head,"b","Gloss　/　研究单元");
+    el(head,"span",modeLabels[view.share_mode] + (internal ? " · v" + view.revision : ""));
+    const main = el(root,"main");
+    el(main,"div",view.notice,internal ? "gu-muted" : "gu-notice");
+    const tabs = el(main,"div",null,"gu-actions");
+    let selected;
+    if (internal && view.actions.includes("follow_up")) {
+      const box = follow(main,view,()=>selected);
+      box.hidden = !expanded;
+      const toggle = action(head,expanded ? "收起追问" : "继续追问",()=>{
+        box.hidden = !box.hidden;
+        toggle.textContent = box.hidden ? "继续追问" : "收起追问";
+        toggle.setAttribute("aria-expanded",String(!box.hidden));
+        if (!box.hidden) box.querySelector("textarea").focus();
+      });
+      toggle.setAttribute("aria-controls",box.id);
+      toggle.setAttribute("aria-expanded",String(!box.hidden));
+      const input = box.querySelector("textarea");
+      if (draft) input.value = draft;
+      if (cursor) {
+        input.focus({preventScroll:true});
+        input.setSelectionRange(...cursor);
+      }
+    }
+    const body = el(main,"div");
+    function select(i, initial) {
+      const t = view.turns[i];
+      selected = i;
+      body.replaceChildren();
+      Array.from(tabs.children).forEach((a,n) => a.setAttribute("aria-pressed",String(i === n)));
+      el(body,"h1",t.question);
+      if (t.summary && t.summary !== t.blocks.map(b=>b.type).join(" · ")) el(body,"p",t.summary);
+      if (t.facts.length) {
+        const metrics = el(body,"div",null,"gu-grid");
+        const entities = t.plan?.focus?.entities || [];
+        const focused = t.facts.filter(f=>entities.includes(f.feature));
+        for (const f of focused.length ? focused : t.facts) {
+          const m = el(metrics,"div",null,"gu-metric");
+          m.dataset.verdict = f.verdict;
+          m.dataset.check = f.id;
+          const label = f.status === "current" || f.verdict === "unmeasured" ? verdicts[f.verdict] : "待复核";
+          el(m,"b",[f.feature,label].filter(Boolean).join(" · "));
+          if (f.difference != null) {
+            el(m,"strong",(f.difference > 0 ? "+" : "") + f.difference);
+            el(m,"div","中位数差 · " + f.focus + " 对 " + f.reference,"gu-muted");
+            el(m,"div","目标组 " + f.n_focus + " · 对照组 " + f.n_rest,"gu-muted");
+          }
+          el(m,"small",f.id);
+          action(m,"查看比较条件",()=>{
+            const key = JSON.stringify([f.hypothesis_ref,f.id]);
+            const detail = Array.from(panels.querySelectorAll("details[data-key]")).find(d=>d.dataset.key === key);
+            if (!detail) return;
+            pick(Array.from(panels.children).indexOf(detail.closest("section")));
+            detail.open = true;
+            const group = detail.parentElement.closest("details");
+            if (group) group.open = true;
+            detail.querySelector("summary").focus();
+            detail.scrollIntoView({block:"center"});
+          });
+        }
+        if (focused.length && focused.length < t.facts.length) {
+          el(body,"div","其余 " + (t.facts.length - focused.length) + " 条回执保留在下方的核验详情。","gu-muted");
+        }
+      }
+      if (t.warnings.length) el(body,"div",t.warnings.join(" · "),"gu-notice");
+      const nav = el(body,"div",null,"gu-tabs");
+      const panels = el(body,"div");
+      function pick(n) {
+        Array.from(nav.children).forEach((a,j) => a.setAttribute("aria-pressed",String(n === j)));
+        Array.from(panels.children).forEach((s,j) => { s.hidden = n !== j; });
+      }
+      t.blocks.forEach((b,j) => {
+        const isReview = ["shared_rows","references"].includes(b.type);
+        if (isReview !== !internal) throw new Error("Invalid block permission");
+        action(nav,blockLabel(b),() => pick(j));
+        const panel = isReview ? shared(b) : GlossAnswers.renderBlock(b);
+        if (internal && t.plan?.focus?.evidence_id && b.type === "sources" && b.sources.length === 1) {
+          const source = panel.querySelector("details[data-source]");
+          if (source) source.open = true;
+        }
+        panels.append(panel);
+      });
+      pick(initial && block ? Math.max(0,t.blocks.findIndex(b=>b.type === block)) : 0);
+      if (internal) GlossAnswers.versions(body,t);
+    }
+    if (view.turns.length > 1) view.turns.forEach((t,i) => {
+      const b = action(tabs,"第 " + (i+1) + " 问" + (i === view.turns.length - 1 ? " · 当前" : " · 历史"),() => select(i));
+      b.title = t.question;
+    });
+    const resumeAt = internal && live && !same && Array.isArray(resume) && view.turns[resume[0]]?.blocks[resume[1]];
+    if (view.turns.length) select(resumeAt ? resume[0] : index >= 0 && view.turns[index] ? index : view.turns.length-1,true);
+    if (resumeAt) {
+      root.querySelectorAll(".gu-tabs button")[resume[1]].click();
+      const expandedDetails = new Set(resume.slice(2));
+      root.querySelectorAll("details").forEach((d,i)=>{d.open = expandedDetails.has(i);});
+    }
+    if (opened.length) root.querySelectorAll("details").forEach(d=>{
+      if (opened.includes(d.dataset.key || d.dataset.source)) d.open = true;
+    });
+    root.scrollTop = scroll;
+    root.dataset.digest = view.digest;
+  }
+
+  if (transport === "app") {
+    const instance = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+    let timer, expires, reading, active = false, patch = "";
+    function disconnect() {
+      clearTimeout(timer);
+      clearTimeout(expires);
+      reading = null;
+      active = false;
+      render(null);
+    }
+    function sync() {
+      if (!live || !active || reading) return;
+      clearTimeout(timer);
+      reading = ++nextId;
+      rpc({id:reading,method:"tools/call",params:{name:"gloss_unit_sync",
+        arguments:{instance,seen:latest?.digest || "",patch,bookmark:bookmark()}}});
+      // A closed server or a missing response must not leave a privileged card behind.
+      expires = setTimeout(()=>{
+        reading = null;
+        render(null);
+        timer = setTimeout(sync,3000);
+      },7500);
+    }
+    function receive(m) {
+      clearTimeout(expires);
+      reading = null;
+      let view, resume;
+      try {
+        if (!m.error && !m.result?.isError) {
+          view = m.result?.structuredContent || JSON.parse(m.result?.content?.[0]?.text);
+          if (view?.format === "gloss-app-resume/v1") {
+            resume = view.bookmark;
+            view = view.view;
+          }
+        }
+        if (!view?.ok || (view.unchanged && view.digest !== latest?.digest)) {
+          render(null);
+        } else if (!view.unchanged) {
+          if (patchSources(view)) {
+            patch = "sources";
+          } else {
+            patch = !latest ? "mounted" : latest.share_mode !== view.share_mode ? "scope" :
+              latest.revision !== view.revision ? "turn" : "refresh";
+            render(view,resume);
+          }
+          rpc({method:"ui/notifications/size-changed",params:{height:view.share_mode==="public" ? 156 : 620}});
+        }
+      } catch (_) { render(null); }
+      timer = setTimeout(sync,view?.ok && !view.unchanged ? 280 : 2500);
+    }
+    window.addEventListener("message", ev => {
+      if (ev.source !== parent || (origin && ev.origin !== origin)) return;
+      const m = ev.data;
+      if (m?.jsonrpc !== "2.0") return;
+      if (!ready) {
+        if (m.id !== 1 || !m.result?.protocolVersion) return;
+        origin = ev.origin;
+        ready = true;
+        canMessage = !live && !!m.result.hostCapabilities?.message;
+        rpc({method:"ui/notifications/initialized",params:{}});
+      } else if (live && reading != null && m.id === reading && !m.method) {
+        receive(m);
+      } else if (m.method === "ui/notifications/tool-result") {
+        if (live && !m.params?.isError) {
+          active = true;
+          sync();
+        } else {
+          disconnect();
+          if (!live && !m.params?.isError) render(m.params?.structuredContent);
+        }
+      } else if (m.method === "ui/notifications/tool-input" || m.method === "ui/notifications/tool-cancelled") {
+        disconnect();
+      } else if (m.method === "ui/resource-teardown") {
+        disconnect();
+        rpc({id:m.id,result:{}});
+      } else if (pending && m.id === pending.id) pending.complete(!!m.result && !m.error && !m.result.isError);
+    });
+    if (parent !== window) rpc({id:1,method:"ui/initialize",params:{protocolVersion:"2026-01-26",
+      appInfo:{name:"gloss-research-unit",version:"1.0.0"},appCapabilities:{}}});
+  } else {
+    if (transport === "canvas") window.addEventListener("message", ev => {
+      if (ev.source !== parent) return;
+      const m = ev.data;
+      if (m?.type === "gloss-unit-ack" && pending && m.id === pending.id) pending.complete(m.ok);
+      if (m?.type === "gloss-unit-update") {
+        document.getElementById("unit-payload").textContent = JSON.stringify(m.view);
+        if (!patchSources(m.view)) render(m.view);
+      }
+    });
+    render(JSON.parse(document.getElementById("unit-payload").textContent));
+  }
+})();
+</script>
+</body>
+</html>

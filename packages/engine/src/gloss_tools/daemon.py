@@ -384,5 +384,31 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def live_answer_command(target: str | Path, action: str, *, plan: dict | None = None,
+                        task_id: str | None = None, base_revision: int | None = None,
+                        base_snapshot: str | None = None) -> dict[str, Any]:
+    """Publish to the explicitly mounted local project, never the daemon's active fallback."""
+    from .answers import _fail
+    from .serve import _ws_id_for_dir
+
+    root = Path(target).resolve()
+    if root.is_file() or (root / "asset-map.json").is_file():
+        root = root.parent
+    info = _read_state_file(default_state_file())
+    hint = "Open the project with glt open and use its directory for both context and publish."
+    if (not info or not all(info.get(k) for k in ("host", "port", "token"))
+            or action not in ("publish", "live", "close")):
+        return _fail("LIVE_CANVAS_REQUIRED", "No local live Canvas available.", hint)
+    ws_id = _ws_id_for_dir(root)
+    data = {"action": action, "ws_id": ws_id, "plan": plan, "task_id": task_id,
+            "base_revision": base_revision, "base_snapshot": base_snapshot}
+    url = f"http://{info['host']}:{int(info['port'])}/api/answers"
+    status, result = _http_json(url, method="POST", token=info["token"], body=data, timeout=12)
+    if status != 200:
+        return _fail(result.get("error_code", "LIVE_CANVAS_REQUIRED"),
+                     result.get("summary", "Cannot reach a compatible Canvas daemon."), hint)
+    return result
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

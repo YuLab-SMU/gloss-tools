@@ -7,6 +7,10 @@ description: Default scientific figure protocol for R plotting, interactive insp
 
 Use `gloss` **invisibly and by default** whenever you create, update, inspect, style, investigate, or verify scientific figures with R. The user should only ever have to speak plain scientific language ("draw a volcano plot", "check these outliers", "format for Nature double-column", "verify my figure caption") — never require them to write R, run `glt`, or remember `.gloss` terminology.
 
+For a research question about an existing figure, follow `gloss-workbench-copilot`. Use `gloss_artifact(action="context", target_path=..., question=..., focus=...)` to resolve exact rows and ledger records. Fill the returned plan with the smallest useful set of blocks and call `action="preview"`. Return one verified value as text. Refresh the context after ingestion. Cite only uniquely scoped records and keep new evidence separate from new data checks. For a live Canvas, use the mounted project directory and `action="publish"` on the current plan. Confirm the browser receipt with `action="live"`. Revise an answer using its `task_id`, `base_revision` and `base_snapshot`. Choose a new plan when the next question arrives. Save a layout only when requested.
+
+For a reusable investigation, save the verified plan with `gloss_artifact(action="save_unit", target_path=project, unit_id=id, plan=plan)`. Resume via `gloss_research_unit` with the same project and ID. For a new question, refresh context and append a previewed plan with the current `unit_revision`. Use archive only for the owner. In review or public, use only the returned text, records and actions. See `gloss-workbench-copilot` for restricted readers and offline export.
+
 ## 0. Default R Figure Creation & Capture (Even When No `.gloss` Exists Yet)
 
 Whenever the user asks you to generate or update a scientific figure in R (`ggplot2`, `patchwork`, `ComplexHeatmap`, `ggtree`, base R, etc.):

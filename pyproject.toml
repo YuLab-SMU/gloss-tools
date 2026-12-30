@@ -21,11 +21,16 @@ glt = "gloss_tools.cli:main"
 gloss-mcp = "gloss_mcp.server:main"
 
 [tool.setuptools]
-packages = ["gloss_tools", "gloss_mcp"]
+packages = ["gloss_tools", "gloss_tools.plugins", "gloss_tools._assets.skills", "gloss_mcp"]
 
 [tool.setuptools.package-dir]
 gloss_tools = "packages/engine/src/gloss_tools"
+"gloss_tools._assets.skills" = "packages/skills"
 gloss_mcp = "packages/mcp/src/gloss_mcp"
+
+[tool.setuptools.package-data]
+"gloss_tools._assets.skills" = ["*/SKILL.md", "*/references/*.md"]
+gloss_tools = ["_webapp/**/*", "_webapp/*", "_assets/**/*", "_assets/*", "_native/*"]
 
 [tool.pytest.ini_options]
 minversion = "7.0"

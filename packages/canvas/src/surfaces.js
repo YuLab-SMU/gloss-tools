@@ -1464,22 +1464,16 @@
 
   /* Living Figure Legend Rich Text Renderer (@entity, @evidence, @hypothesis, @figure) */
   function gkRenderLivingLegendHtml(rawText) {
-    var escaped = escHtml(rawText || "");
-    return escaped.replace(/@(entity|evidence|hypothesis|figure)\(([^()\n]{1,120})\)/g, function (_, kind, rawId) {
-      var refId = rawId.trim();
-      var extraCls = "";
-      var display = refId;
-      if (kind === "hypothesis") {
-        // Check if this hypothesis is refuted so chip honestly reflects falsified state!
-        state.figureOrder.forEach(function (fid) {
-          var c = state.crystals[fid];
-          ((c && c.workspace && c.workspace.hypotheses) || []).forEach(function (h) {
-            if (h.hypothesis_id === refId && h.reverification_status === "refutes") extraCls = " refutes";
-          });
-        });
-        display = (extraCls ? "✕ " : "◆ ") + refId;
-      } else if (kind === "evidence") {
-        display = "依据:" + refId;
+    var re = /@(entity|evidence|hypothesis|figure)\(([^()\n]{1,512})\)/g;
+    var text = String(rawText || "");
+    var warning = /(^|[^a-zA-Z_\d])\d/.test(text.replace(re, " ")) ? '<span class="chip" role="status">文中数值未经核验</span> ' : "";
+    return warning + escHtml(text).replace(re, function (_, kind, rawId) {
+      var refId = rawId.trim(), extraCls = "", display = refId;
+      if (kind === "hypothesis" || kind === "evidence") {
+        var hit = GlossReferences.resolveRecord(kind,refId,state.crystals);
+        if (!hit) return '<span class="chip" role="alert">来源不唯一或已失效 · ' + escHtml(refId) + "</span>";
+        if (kind === "hypothesis" && hit.entry.reverification_status === "refutes") extraCls = " refutes";
+        display = (kind === "evidence" ? "依据 " : extraCls ? "✕ " : "◆ ") + hit.id + " · " + getShortObjectLabel(hit.c);
       } else if (kind === "figure") {
         var fc = state.crystals[refId];
         display = fc ? getShortObjectLabel(fc) : refId;
@@ -1515,23 +1509,11 @@
           setActiveFigure(refId, false);
           if (onFocusCallback) onFocusCallback({ kind: "figure", id: refId });
         } else if (kind === "evidence" || kind === "hypothesis") {
-          // Highlight any entities anchored on this evidence/hypothesis!
-          var ents = [];
-          var detailObj = null;
-          state.figureOrder.forEach(function (fid) {
-            var c = state.crystals[fid];
-            if (!c || !c.workspace) return;
-            var list = kind === "evidence" ? (c.workspace.evidence || []) : (c.workspace.hypotheses || []);
-            list.forEach(function (it) {
-              var idField = kind === "evidence" ? it.evidence_id : it.hypothesis_id;
-              if (idField === refId) {
-                detailObj = it;
-                (it.entity_ids || it.entities || (it.anchors && it.anchors.entity_ids) || []).forEach(function (e) {
-                  if (ents.indexOf(e) < 0) ents.push(e);
-                });
-              }
-            });
-          });
+          var hit = GlossReferences.resolveRecord(kind,refId,state.crystals);
+          if (!hit) return;
+          var detailObj = hit.entry;
+          var ents = detailObj.entity_ids || detailObj.entities || detailObj.anchors?.entity_ids || [];
+          if (hit.c.figure_id !== state.activeFigId) setActiveFigure(hit.c.figure_id, false);
           if (ents.length) setSelection(ents, { openInspect: true });
           if (onFocusCallback) onFocusCallback({ kind: kind, id: refId, detail: detailObj, entities: ents });
         }

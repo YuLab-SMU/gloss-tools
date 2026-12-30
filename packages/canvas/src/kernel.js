@@ -1219,6 +1219,7 @@
   }
 
   function hydrateEnvelope(env) {
+    var sameWorkspace = env.ws_id && env.ws_id === state.wsId;
     var prevCrystals = state.crystals || {};
     state.envelope = env;
     state.liveServer = Boolean(env.live_server);
@@ -1316,6 +1317,9 @@
 
     // Hydrate validated Living Figure Grammar spec & default Surface policy
     var lg = env.living_grammar;
+    if (lg?.validation?.rejected_specs?.length && typeof showToast === "function") {
+      showToast("已跳过未通过校验的布局 · " + lg.validation.rejected_specs.join(" / "));
+    }
     if (lg && lg.spec && lg.spec.grammar === "gloss-living/v1") {
       state.livingSpec = lg.spec;
       var sels = lg.spec.selections || {};
@@ -1337,7 +1341,9 @@
       if (!state._surfaceUserSet) state.activeSurface = "workbench";
     }
     // SSE updates should not replace the user's split ratios or tabs.
-    if (!state.workspaceLayout || Object.keys(prevCrystals).join("\n") !== state.figureOrder.join("\n")) {
+    if (!state.workspaceLayout || (sameWorkspace
+      ? Object.keys(prevCrystals).some(function (fid) { return !state.crystals[fid]; })
+      : Object.keys(prevCrystals).join("\n") !== state.figureOrder.join("\n"))) {
       state.workspaceLayout = null;
       state.workspaceUndo = [];
       state.workspaceRedo = [];

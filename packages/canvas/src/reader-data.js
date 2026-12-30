@@ -168,7 +168,7 @@
 
     function stale(c) {
       var meta = c && c.workspace && c.workspace.workspace;
-      var capture = meta && (meta.source_capture_id || meta.capture_id);
+      var capture = (meta && (meta.source_capture_id || meta.capture_id)) || c?.workspace?.source_capture_id;
       return Boolean(capture && c.capture_id && capture !== c.capture_id);
     }
 

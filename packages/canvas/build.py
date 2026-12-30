@@ -60,6 +60,7 @@ CSS_ORDER = [
     "ag-grid.css",
     "motion.css",
     "ux-polish.css",
+    "answers.css",
     "editor-studio.css",
     "reader.css",
     "workbench.css",
@@ -154,6 +155,9 @@ JS_WEBAPP_CORE_ORDER = [
     "inspector.js",
     "members.js",
     "research.js",
+    "answers.js",
+    "live-answers.js",
+    "unit-canvas.js",
     "shell.js",
 ]
 
@@ -194,6 +198,7 @@ JS_ORDER = [
     "inspector.js",
     "members.js",
     "research.js",
+    "answers.js",
     "shell.js",
 ]
 
@@ -315,7 +320,8 @@ def _concat_css(css_files: list[str], *, include_driver_css: bool = False) -> st
 
 
 def _concat_iife_js(js_files: list[str]) -> str:
-    js_parts = []
+    operators = json.loads((ENGINE_PKG_DIR / "_assets" / "cutoff-operators.json").read_text(encoding="utf-8"))
+    js_parts = [f"var GLOSS_CUTOFF_OPERATORS = {json.dumps(operators)};"]
     for name in js_files:
         p = SRC_DIR / name
         if not p.is_file():
@@ -418,8 +424,15 @@ def build_single_file_templates(*, write: bool = True, minify: bool = True) -> d
         out_dirs = [TEMPLATES_DIR]
         if ENGINE_PKG_DIR.is_dir():
             out_dirs.append(ENGINE_ASSETS_TEMPLATES_DIR)
+        unit = (SRC_DIR / "unit-template.html").read_text(encoding="utf-8")
+        styles = (SRC_DIR / "answers.css").read_text(encoding="utf-8").replace(":is(#answer-dialog,#live-answers)", ".gu-root")
+        styles += (SRC_DIR / "unit.css").read_text(encoding="utf-8")
+        script = 'var state={figureOrder:[], crystals:{}};\n' + (SRC_DIR / "answers.js").read_text(encoding="utf-8")
+        script += "\n" + (SRC_DIR / "unit.js").read_text(encoding="utf-8")
+        unit = unit.replace("/*UNIT_CSS*/", styles).replace("/*UNIT_JS*/", script)
         for out_dir in out_dirs:
             out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / "research-unit.html").write_text(unit, encoding="utf-8")
             for name, html_str in variants.items():
                 (out_dir / f"canvas-{name}.html").write_text(html_str, encoding="utf-8")
     return variants
@@ -435,7 +448,7 @@ def build_webapp_bundle(*, write: bool = True, minify: bool = True) -> dict[str,
     driver_css_raw = _ensure_driver_css()
     driver_css = _minify_with_bun(driver_css_raw, ".css") if (minify and driver_css_raw) else driver_css_raw
 
-    core_css_raw = _concat_css(CSS_ORDER, include_driver_css=False)
+    core_css_raw = _concat_css([*CSS_ORDER, "live-answers.css", "unit-canvas.css"], include_driver_css=False)
     core_css = _minify_with_bun(core_css_raw, ".css") if minify else core_css_raw
 
     app_js_raw = _concat_iife_js(JS_WEBAPP_CORE_ORDER)
@@ -514,7 +527,7 @@ def build_webapp_bundle(*, write: bool = True, minify: bool = True) -> dict[str,
         ),
     }
 
-    css_tag = f'<link rel="stylesheet" href="assets/core.css?v={hashes["assets/core.css"]}" />'
+    css_tag = f'<link rel="icon" href="data:," /><link rel="stylesheet" href="assets/core.css?v={hashes["assets/core.css"]}" />'
     if "manifest.webmanifest" in hashes:
         css_tag = f'<link rel="manifest" href="manifest.webmanifest?v={hashes["manifest.webmanifest"]}" />\n{css_tag}'
 

@@ -5,13 +5,15 @@ then re-export both multi-figure Manuscript Plates and lightweight single-figure
 
 from __future__ import annotations
 
+from copy import deepcopy
 from pathlib import Path
 import sys
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "packages" / "engine" / "src"))
 
-from gloss_tools import export_living_unit, put_artifact  # noqa: E402
+from gloss_tools import export_living_unit, load_bundle, put_artifact  # noqa: E402
+from gloss_tools.references import record_ref  # noqa: E402
 
 
 HCC_SPEC = {
@@ -296,7 +298,7 @@ CELLGEMMA_SPEC = {
             "耐药甲状腺癌火山图（@figure(cg1_resistant_volcano)）揭示 MHC-I 抗原呈递基因 @entity(B2M)、@entity(STAT1)、@entity(IRF1) 深度抑制"
             "与 MAPK 逃逸轴 @entity(DUSP6)、@entity(CD274) 激活，并在 OOB 透视中捕获被 ylim 裁切的极值基因 @entity(HLA-A) 与 @entity(CXCL8)；"
             "多源逆转热图（@figure(cg4_perturbation_reversal_heatmap)）与通路比较（@figure(cg2_cellgemma_comparecluster)）证伪地塞米松伪命中 "
-            "@hypothesis(HYP-DEX-FALSE-SENSITIZER)，并联动枢纽网络（@figure(cg3_mechanism_cnetplot)）实锤曲美替尼 + CRISPR MAP2K1 的 MHC-I 重开机制 @hypothesis(HYP-TRAMETINIB-MEK-MHCI)。"
+            "@hypothesis(HYP-DEX-FALSE-SENSITIZER)，并用网络（@figure(cg3_mechanism_cnetplot)）定位相关基因。@entity(B2M) 的比较结果支持假说中的一项预测  @hypothesis(HYP-TRAMETINIB-MEK-MHCI)。"
         ),
         "steps": [
             {
@@ -316,8 +318,8 @@ CELLGEMMA_SPEC = {
             },
             {
                 "step_id": "cg_step_3",
-                "title": "四源实锤曲美替尼重开 MHC-I 免疫敏感性",
-                "summary": "曲美替尼与 CRISPR MAP2K1、clusterProfiler 双源 TF 裁决（@entity(IRF1)）及 GPSAdb 湿实验高度收敛，锁定 @hypothesis(HYP-TRAMETINIB-MEK-MHCI)。",
+                "title": "核对热图比较实际检查了哪些基因",
+                "summary": "查看 @hypothesis(HYP-TRAMETINIB-MEK-MHCI) 中 @entity(B2M) 的比较条件。@entity(TAP1) 在假说中出现，需要单独检查。",
                 "figures": ["cg3_mechanism_cnetplot", "cg4_perturbation_reversal_heatmap"],
                 "highlight_entities": ["IRF1", "B2M", "TAP1", "DUSP6"],
                 "focus_hypothesis": "HYP-TRAMETINIB-MEK-MHCI",
@@ -344,6 +346,21 @@ CELLGEMMA_SPEC = {
         {"zone": "context_rail", "slot_order": "discourse", "mark": "EntityMetroStrip", "when": "has_selection"},
     ],
 }
+
+
+def cellgemma_spec(project: Path) -> dict:
+    """The cross-figure checks were recorded in the comparison figure's ledger."""
+    owner = project / "cg2_cellgemma_comparecluster.gloss"
+    capture = load_bundle(owner).capture_id
+    spec = deepcopy(CELLGEMMA_SPEC)
+    surface = spec["surface"]
+    for step in surface["steps"]:
+        hid = step.get("focus_hypothesis")
+        if hid:
+            step["focus_hypothesis"] = ref = record_ref(owner.stem, capture, hid)
+            for block, key in ((surface, "legend"), (step, "summary")):
+                block[key] = block[key].replace(f"@hypothesis({hid})", f"@hypothesis({ref})")
+    return spec
 
 
 def main() -> int:
@@ -381,7 +398,7 @@ def main() -> int:
             "CELLGEMMA",
             REPO_ROOT / "showcase" / "output_cellgemma",
             "cellgemma-living-plate-spec",
-            CELLGEMMA_SPEC,
+            cellgemma_spec(REPO_ROOT / "showcase" / "output_cellgemma"),
             [
                 ("cg1_resistant_volcano.gloss", "cg1_resistant_volcano.gloss.html", True, "workbench"),
             ],

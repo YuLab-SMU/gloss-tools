@@ -425,11 +425,25 @@
     var dom = selSpec.domain || [0, 1];
     var d0 = Number(dom[0]), d1 = Number(dom[1]);
     var step = selSpec.step || Number(((d1 - d0) / 40).toPrecision(2)) || 0.05;
-    var opTxt = { gte: "≥", lte: "≤", gt: ">", lt: "<", abs_gte: "|x| ≥", abs_lte: "|x| ≤" }[selSpec.bind && selSpec.bind.op] || "≥";
+    var op = selSpec.bind?.op || "gte";
+    var opTxt = GLOSS_CUTOFF_OPERATORS[op];
+    if (op === "eq") step = "any";
+    function countText(info) {
+      return "原表 " + info.matchedRows + " / " + info.totalRows + " 行 · " +
+        Object.keys(info.matchedMarkEids).length + " 个绑定图元";
+    }
+    function cutoffText(value) {
+      return displayField + " " + opTxt + " " + (op === "eq" ? String(value) : gkFmtNum(value));
+    }
 
     var card = document.createElement("div");
     card.className = "gk-card";
     card.setAttribute("data-gk-mark", "ThresholdRule");
+    if (!matchInfo || matchInfo.error || !Object.hasOwn(GLOSS_CUTOFF_OPERATORS, op)) {
+      card.setAttribute("role", "alert");
+      card.textContent = matchInfo?.error || "筛选不可用";
+      return card;
+    }
     card.innerHTML =
       '<div class="gk-card-hdr">' +
         '<span class="gk-card-title"><span class="gk-tier-dot contrast"></span>' + escHtml(selSpec.label || ((selSpec.bind && selSpec.bind.field) + " 阈值标尺")) + "</span>" +
@@ -438,10 +452,10 @@
       '<div class="gk-card-body">' +
         '<div class="gk-cutoff-ctrl">' +
           '<div style="display:flex;justify-content:space-between;align-items:baseline;">' +
-            '<span class="mono" title="' + escHtml(field) + '" style="font-size:11.5px;font-weight:700;color:var(--accent);">' + escHtml(displayField + " " + opTxt + " " + gkFmtNum(curVal)) + "</span>" +
-            '<span class="chip active" data-gk-cut-cnt="1" style="font-size:10.5px;">命中 ' + (matchInfo ? (matchInfo.matchedRows + " / " + matchInfo.totalRows) : "—") + "</span>" +
+            '<span class="mono" title="' + escHtml(field) + '" style="font-size:11.5px;font-weight:700;color:var(--accent);">' + escHtml(cutoffText(curVal)) + "</span>" +
+            '<span class="chip active" data-gk-cut-cnt="1" style="font-size:10.5px;">' + countText(matchInfo) + "</span>" +
           "</div>" +
-          '<input type="range" aria-label="' + escHtml(displayField + " 高亮阈值") + '" min="' + d0 + '" max="' + d1 + '" step="' + step + '" value="' + curVal + '" data-gk-cut-range="' + escHtml(selId) + '" />' +
+          '<input type="' + (op === "eq" ? "number" : "range") + '" aria-label="' + escHtml(displayField + " 高亮阈值") + '" min="' + d0 + '" max="' + d1 + '" step="' + step + '" value="' + curVal + '" data-gk-cut-range="' + escHtml(selId) + '" />' +
           '<div class="gk-cutoff-meta"><span>' + escHtml(gkFmtNum(d0)) + "</span><span>其余点会变淡，数据保留</span><span>" + escHtml(gkFmtNum(d1)) + "</span></div>" +
         "</div>" +
       "</div>";
@@ -449,13 +463,14 @@
     var rng = card.querySelector("[data-gk-cut-range]");
     if (rng) {
       rng.addEventListener("input", function () {
+        if (rng.value === "" || !rng.validity.valid) return;
         var nextV = Number(rng.value);
         state.grammarCutoffValues[selId] = nextV;
         var res = evaluateCutoffSelection(selId, selSpec, nextV);
         var lbl = card.querySelector(".mono");
         var cnt = card.querySelector("[data-gk-cut-cnt]");
-        if (lbl) lbl.textContent = displayField + " " + opTxt + " " + gkFmtNum(nextV);
-        if (cnt && res) GlossMotion.renderOdometer(cnt, "命中 " + res.matchedRows + " / " + res.totalRows);
+        if (lbl) lbl.textContent = cutoffText(nextV);
+        if (cnt && res) cnt.textContent = countText(res);
         updateAllStageHighlights();
         if (state.activeSurface === "manuscript-plate") renderPlateSurfaceHighlights();
       });

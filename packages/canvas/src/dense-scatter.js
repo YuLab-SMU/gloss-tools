@@ -793,7 +793,7 @@
       var selMarks = (hCtx && hCtx.selMarks) || {};
       var hovMarks = (hCtx && hCtx.hovMarks) || {};
       var cutoffMarks = (hCtx && hCtx.cutoffMarks) || null;
-      var hasCutoff = Boolean(hCtx && hCtx.hasCutoffMarks && cutoffMarks);
+      var cutoffActive = Boolean(hCtx && hCtx.hasCutoffMarks && cutoffMarks);
       var curtainActive = Boolean(hCtx && hCtx.curtainActive);
       var isDistinctHover = Boolean(hCtx && hCtx.isDistinctHoverOverSelection);
       var hasSelFocus = Boolean(hCtx && hCtx.hasSelFocus);
@@ -802,6 +802,7 @@
       for (var li = 0; li < dctx.layers.length; li++) {
         var lyr = dctx.layers[li];
         var baseImg = dctx.baseImages[lyr.leafId];
+        var hasCutoff = cutoffActive && (!hCtx.cutoffScope || Object.keys(lyr.eidToIdx).some(function (id) { return hCtx.cutoffScope[id]; }));
         var selIdxs = [];
         var hovIdxs = [];
         var cutIdxs = [];

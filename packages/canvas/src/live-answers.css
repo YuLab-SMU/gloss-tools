@@ -1,0 +1,37 @@
+/* Live answers float independently of the user's split and inspector geometry. */
+#live-answers {
+  --ink:#172f35; --muted:#526b72; --edge:#d9e4e3; --green:#08685c;
+  position:fixed; z-index:180; top:64px; right:16px; box-sizing:border-box;
+  width:min(464px,calc(100vw - 32px)); max-height:calc(100dvh - 88px); border-radius:16px;
+  background:white; color:var(--ink); color-scheme:light; font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  border:1px solid #c8dbd8; overflow:hidden; box-shadow:0 12px 50px #0c33332b,0 2px 8px #0c333314;
+}
+#live-answers:not([hidden]) { display:flex; flex-direction:column }
+#live-answers [hidden],#live-answers[hidden],#live-answer-badge[hidden] { display:none }
+#live-answers > .ga-head { cursor:move; user-select:none; touch-action:none; padding:12px 16px; font-size:15px; gap:8px; background:#f1f8f6 }
+#live-answers > .ga-head .ga-button { font-weight:500; padding:5px 9px }
+#live-answers > .ga-head span { font-size:12px; color:var(--green) }
+#live-answers > select { min-width:0; max-width:calc(100% - 32px); margin:12px 16px 0; padding:7px; font:inherit; color:var(--green); border-radius:8px; border:1px solid var(--edge); background:white }
+#live-answers > article { flex:1 1 auto; padding:18px; scrollbar-gutter:stable; overflow:auto }
+#live-answers h2 { font-size:19px; line-height:1.45; text-wrap:pretty }
+#live-answers .ga-finding { font-size:15px; line-height:1.6 }
+#live-answers h3 { font-size:15px }
+#live-answers .ga-receipt { padding:10px 12px }
+#live-answers th,#live-answers td { padding:7px 9px; min-width:70px }
+#live-answers section > details[data-key^="coverage:"] { border-top:1px solid var(--edge); padding:8px 0; margin:0 }
+#live-answers section > details[data-key^="coverage:"] > summary { font-size:14px }
+#live-answers .live-alerts { display:flex; flex-wrap:wrap; gap:5px; margin:8px 0 14px }
+#live-answers .live-alerts:empty { display:none }
+#live-answers .live-alerts span { border-radius:5px; font-size:12px; padding:3px 7px; background:#fff1dd; color:#894711 }
+#live-answers form { display:flex; align-items:center; gap:10px; border-top:1px solid var(--edge); padding:12px 16px }
+#live-answers textarea { flex:1; min-width:0; max-height:18dvh; resize:vertical; border-radius:9px; background:white; color:#263e45; font:inherit; font-size:13px; padding:8px; border:1px solid #c3d6d3 }
+#live-answers form button,#live-answer-badge { background:#096659; color:white; border:0; padding:9px 12px; cursor:pointer; border-radius:9px }
+#live-answer-badge { position:fixed; z-index:181; left:18px; bottom:24px; font:600 14px/1.5 sans-serif; box-shadow:0 5px 24px #06372f26 }
+@media(max-width:540px) {
+  #live-answers { right:8px; width:calc(100vw - 16px); top:48px; max-height:calc(100dvh - 60px) }
+  #live-answers .ga-head span { display:inline }
+  #live-answers > .ga-head .ga-button { padding:5px 6px; font-size:12px }
+  #live-answers > .ga-head { flex-wrap:wrap }
+  #live-answers > .ga-head { padding:10px; font-size:14px }
+  #live-answers > article { padding:12px }
+}
