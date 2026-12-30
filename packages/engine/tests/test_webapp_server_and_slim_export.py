@@ -13,15 +13,9 @@ import time
 import urllib.error
 import urllib.request
 
-import pytest
-
 from gloss_tools.comments import add_comment
 from gloss_tools.living_unit import export_living_unit, load_canvas_template
 from gloss_tools.serve import create_workbench_server, load_webapp_dir
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
-PROMO_BUNDLE = REPO_ROOT / "showcase" / "output" / "fig2_store_promo.gloss"
-PROMO_DIR = REPO_ROOT / "showcase" / "output"
 
 
 def _http_req(
@@ -43,7 +37,7 @@ def _http_req(
         return err.code, dict(err.headers.items()), err.read()
 
 
-def test_m1_capability_shaken_templates_and_slim_export(tmp_path: Path) -> None:
+def test_m1_capability_shaken_templates_and_slim_export(coffee_project: Path, tmp_path: Path) -> None:
     lite_tmpl = load_canvas_template("lite")
     full_tmpl = load_canvas_template("full")
     assert len(lite_tmpl) < 500_000, f"Expected lite template < 500 KB, got {len(lite_tmpl)}"
@@ -58,13 +52,12 @@ def test_m1_capability_shaken_templates_and_slim_export(tmp_path: Path) -> None:
     assert "assets/chunks/layout-engine.js" in manifest["files"]
     assert manifest["files"]["assets/vendor-core.js"]["bytes"] < 60_000
 
-    if not PROMO_BUNDLE.exists():
-        pytest.skip("Promo showcase fixture not present")
+    promo_bundle = coffee_project / "fig2_store_promo.gloss"
 
     out_slim = tmp_path / "promo_review_slim.gloss.html"
     out_full = tmp_path / "promo_review_full.gloss.html"
-    r_slim = export_living_unit(PROMO_BUNDLE, out_html_path=out_slim, share_mode="review", include_project_crystals=False)
-    r_full = export_living_unit(PROMO_BUNDLE, out_html_path=out_full, share_mode="review", include_project_crystals=False, full_grid=True)
+    r_slim = export_living_unit(promo_bundle, out_html_path=out_slim, share_mode="review", include_project_crystals=False)
+    r_full = export_living_unit(promo_bundle, out_html_path=out_full, share_mode="review", include_project_crystals=False, full_grid=True)
 
     assert r_slim["written"] is True and r_slim["unpack_verified"] is True
     assert r_slim["template_profile"] in ("lite", "lite-accel")
@@ -72,13 +65,11 @@ def test_m1_capability_shaken_templates_and_slim_export(tmp_path: Path) -> None:
     assert r_slim["bytes"] < r_full["bytes"] * 0.50
 
 
-def test_m2_streaming_webapp_server_security_range_and_delta_sse(tmp_path: Path) -> None:
-    if not PROMO_DIR.exists():
-        pytest.skip("Promo showcase directory not present")
+def test_m2_streaming_webapp_server_security_range_and_delta_sse(coffee_project: Path, tmp_path: Path) -> None:
 
     # Copy promo project into tmp_path so comment mutation tests never touch tracked repo files
     proj_copy = tmp_path / "proj_promo"
-    shutil.copytree(PROMO_DIR, proj_copy)
+    shutil.copytree(coffee_project, proj_copy)
     bp = proj_copy / "fig2_store_promo.gloss"
 
     server, ctx = create_workbench_server(bp, host="127.0.0.1", port=0)

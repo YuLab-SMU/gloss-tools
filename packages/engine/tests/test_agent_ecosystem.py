@@ -28,33 +28,9 @@ from gloss_tools import (
 )
 from gloss_tools.cli import main as cli_main
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
 
-
-@pytest.fixture(scope="module")
-def showcase_space(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    prebaked = REPO_ROOT / "showcase" / "output"
-    out = tmp_path_factory.mktemp("gloss_agent_eco_fixture")
-    if (prebaked / "fig2_store_promo.gloss" / "asset-map.json").is_file():
-        for child in prebaked.iterdir():
-            dst = out / child.name
-            if child.is_dir():
-                shutil.copytree(child, dst)
-            else:
-                shutil.copy2(child, dst)
-        return out
-
-    import sys
-
-    sys.path.insert(0, str(REPO_ROOT / "showcase"))
-    from run_showcase import run_showcase
-
-    run_showcase(out)
-    return out
-
-
-def test_artifact_store_figure_project_guard_and_living_roundtrip(showcase_space: Path, tmp_path: Path) -> None:
-    fig2 = showcase_space / "fig2_store_promo.gloss"
+def test_artifact_store_figure_project_guard_and_living_roundtrip(coffee_project: Path, tmp_path: Path) -> None:
+    fig2 = coffee_project / "fig2_store_promo.gloss"
     wdir = tmp_path / "fig2.work"
 
     # Guardrail: refuse writing inside immutable .gloss directory
@@ -101,7 +77,7 @@ def test_artifact_store_figure_project_guard_and_living_roundtrip(showcase_space
 
     # Living Research Unit (.gloss.html) embeds persisted artifacts and supports offline reading
     living_html = tmp_path / "fig2_with_artifacts.gloss.html"
-    exp = export_living_unit(fig2, out_html_path=living_html, work_dir=wdir, project_dir=showcase_space)
+    exp = export_living_unit(fig2, out_html_path=living_html, work_dir=wdir, project_dir=coffee_project)
     assert exp["ok"] is True
     assert "custom-lens" in exp["embedded_artifacts"]
 
@@ -112,7 +88,7 @@ def test_artifact_store_figure_project_guard_and_living_roundtrip(showcase_space
 
     # Project-level object space artifact (.gloss-space/artifacts)
     p_put = put_artifact(
-        showcase_space,
+        coffee_project,
         "narrative-board",
         {"panels": ["fig1_delivery_qc", "fig2_store_promo"], "order": "causal"},
         kind="layout",
@@ -166,10 +142,10 @@ def test_artifact_store_figure_project_guard_and_living_roundtrip(showcase_space
     assert "向 Agent 派发视觉意图" not in html_text
 
 
-def test_progressive_query_across_dir_and_living_html(showcase_space: Path, tmp_path: Path) -> None:
-    fig2 = showcase_space / "fig2_store_promo.gloss"
+def test_progressive_query_across_dir_and_living_html(coffee_project: Path, tmp_path: Path) -> None:
+    fig2 = coffee_project / "fig2_store_promo.gloss"
     living_html = tmp_path / "fig2_q.gloss.html"
-    exp_q = export_living_unit(fig2, out_html_path=living_html, project_dir=showcase_space, claims=[])
+    exp_q = export_living_unit(fig2, out_html_path=living_html, project_dir=coffee_project, claims=[])
     assert exp_q["ok"] is True and exp_q["written"] is True
 
     for target in (fig2, living_html):
@@ -205,7 +181,7 @@ def test_progressive_query_across_dir_and_living_html(showcase_space: Path, tmp_
             assert "1:" in q_slice["content"]
 
 
-def test_ecosystem_skills_mcp_config_hooks_doctor_and_cli(showcase_space: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_ecosystem_skills_mcp_config_hooks_doctor_and_cli(coffee_project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     # 1. Skills list, read, install (copy + symlink + skip + force)
     sk = list_skills()
     assert sk["ok"] is True
@@ -253,7 +229,7 @@ def test_ecosystem_skills_mcp_config_hooks_doctor_and_cli(showcase_space: Path, 
     assert hk_empty["found"] is False
     assert hk_empty["digest"] == ""
 
-    hk_gloss = run_session_start_hook(showcase_space)
+    hk_gloss = run_session_start_hook(coffee_project)
     assert hk_gloss["found"] is True
     assert "<gloss_space_context" in hk_gloss["digest"]
     assert "fig2_store_promo" in hk_gloss["digest"]
@@ -263,13 +239,13 @@ def test_ecosystem_skills_mcp_config_hooks_doctor_and_cli(showcase_space: Path, 
     assert "SessionStart" in hk_cfg["config"]["hooks"]
 
     # 4. Doctor
-    doc = run_doctor(showcase_space)
+    doc = run_doctor(coffee_project)
     assert doc["ok"] is True
     assert doc["checks"]["skills"]["count"] >= 6
     assert doc["checks"]["workspace"]["count"] >= 1
 
     # 5. CLI end-to-end smoke (compact format, space, query, artifact put/get --raw/rm, hook --raw, skills, doctor)
-    fig2 = showcase_space / "fig2_store_promo.gloss"
+    fig2 = coffee_project / "fig2_store_promo.gloss"
     wdir = tmp_path / "cli_art_work"
     assert cli_main(["--format", "compact", "space", str(fig2)]) == 0
     out_space = capsys.readouterr().out.strip()
@@ -306,18 +282,18 @@ def test_ecosystem_skills_mcp_config_hooks_doctor_and_cli(showcase_space: Path, 
     assert cli_main(["hook", "session-start", str(empty_dir), "--raw"]) == 0
     assert capsys.readouterr().out == ""
 
-    assert cli_main(["hook", "session-start", str(showcase_space), "--raw"]) == 0
+    assert cli_main(["hook", "session-start", str(coffee_project), "--raw"]) == 0
     assert "<gloss_space_context" in capsys.readouterr().out
 
     assert cli_main(["skills", "list"]) == 0
     capsys.readouterr()
 
-    assert cli_main(["doctor", str(showcase_space)]) == 0
+    assert cli_main(["doctor", str(coffee_project)]) == 0
     capsys.readouterr()
 
 
 def test_spatial_comments_lifecycle_cli_hook_and_living_html(
-    showcase_space: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    coffee_project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     from gloss_tools import (
         add_comment,
@@ -327,7 +303,7 @@ def test_spatial_comments_lifecycle_cli_hook_and_living_html(
         set_comment_status,
     )
 
-    fig2 = showcase_space / "fig2_store_promo.gloss"
+    fig2 = coffee_project / "fig2_store_promo.gloss"
     wdir = tmp_path / "cmt_work"
 
     # Guardrail: refusing writes inside read-only .gloss/
@@ -388,7 +364,7 @@ def test_spatial_comments_lifecycle_cli_hook_and_living_html(
 
     # Export Living HTML and verify offline read_comments works
     living_html = tmp_path / "fig2_with_comments.gloss.html"
-    exp = export_living_unit(fig2, out_html_path=living_html, work_dir=wdir, project_dir=showcase_space)
+    exp = export_living_unit(fig2, out_html_path=living_html, work_dir=wdir, project_dir=coffee_project)
     assert exp["ok"] is True
     assert exp["embedded_comments"] == 2
 
@@ -401,15 +377,15 @@ def test_spatial_comments_lifecycle_cli_hook_and_living_html(
     assert set_comment_status(fig2, "C1", status="open", work_dir=wdir)["ok"] is True
     assert delete_comment(fig2, "C2", work_dir=wdir)["remaining_count"] == 1
 
-    # Default work_dir on showcase_space + project-wide list + SessionStart hook surface
+    # Default work_dir on coffee_project + project-wide list + SessionStart hook surface
     assert cli_main(["comment", "add", str(fig2), "--body", "CLI 测试批注", "--entities", "S47,S48", "--point", "120,90"]) == 0
     capsys.readouterr()
 
-    proj_ls = list_comments(showcase_space, status="open")
+    proj_ls = list_comments(coffee_project, status="open")
     assert proj_ls["scope"] == "project"
     assert proj_ls["open_count"] >= 1
 
-    hk = run_session_start_hook(showcase_space)
+    hk = run_session_start_hook(coffee_project)
     assert "open_comments=" in hk["digest"]
     assert "CLI 测试批注" in hk["digest"]
 
@@ -420,11 +396,11 @@ def test_spatial_comments_lifecycle_cli_hook_and_living_html(
 
 
 def test_canvas_edits_persistence_guard_and_living_html(
-    showcase_space: Path, tmp_path: Path
+    coffee_project: Path, tmp_path: Path
 ) -> None:
     from gloss_tools import read_workspace, save_canvas_edits
 
-    fig2 = showcase_space / "fig2_store_promo.gloss"
+    fig2 = coffee_project / "fig2_store_promo.gloss"
     wdir = tmp_path / "edits_work"
 
     # Guardrail: refuse writes inside read-only .gloss/
@@ -453,7 +429,7 @@ def test_canvas_edits_persistence_guard_and_living_html(
 
     # Verify Living HTML round-trip embeds canvas_edits inside workspace
     living_html = tmp_path / "fig2_edits.gloss.html"
-    exp = export_living_unit(fig2, out_html_path=living_html, work_dir=wdir, project_dir=showcase_space)
+    exp = export_living_unit(fig2, out_html_path=living_html, work_dir=wdir, project_dir=coffee_project)
     assert exp["ok"] is True
     html_text = living_html.read_text(encoding="utf-8")
     assert "Polished Title" in html_text
@@ -461,7 +437,7 @@ def test_canvas_edits_persistence_guard_and_living_html(
 
 
 def test_agent_first_capture_live_selection_hook_and_rules(
-    showcase_space: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    coffee_project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     from gloss_tools import (
         capture_r_figure,
@@ -498,7 +474,7 @@ def test_agent_first_capture_live_selection_hook_and_rules(
     clean_space = tmp_path / "live_space"
     clean_space.mkdir()
     fig_copy = clean_space / "fig2_store_promo.gloss"
-    shutil.copytree(showcase_space / "fig2_store_promo.gloss", fig_copy)
+    shutil.copytree(coffee_project / "fig2_store_promo.gloss", fig_copy)
 
     # Silent before any selection, inbox request, or open comment
     up_empty = run_user_prompt_hook(clean_space)

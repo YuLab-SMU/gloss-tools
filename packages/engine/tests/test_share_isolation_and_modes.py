@@ -25,8 +25,6 @@ from gloss_tools import (
 )
 from gloss_tools.living_unit import _unpack_living_html
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
 
 def _setup_canary_project(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
     """Create a 2-figure project with distinct canary strings in every sensitive surface (A5)."""
@@ -254,12 +252,10 @@ def test_a6_complete_archive_byte_hash_verification_and_incompleteness_blocking(
     assert rec_miss["error_code"] == "ERR_ARCHIVE_INCOMPLETE"
 
 
-def test_baseline_fig2_single_figure_export_zero_siblings(tmp_path: Path) -> None:
+def test_baseline_fig2_single_figure_export_zero_siblings(coffee_project: Path, tmp_path: Path) -> None:
     """Verify baseline defect #4 on real showcase fig2_store_promo.gloss: single-figure carries 0 sibling index/graph."""
-    src = REPO_ROOT / "showcase" / "output"
+    src = coffee_project
     fig2 = src / "fig2_store_promo.gloss"
-    if not (fig2 / "manifest.json").is_file():
-        pytest.skip("showcase/output bundles not built locally")
 
     out = tmp_path / "fig2_single.gloss.html"
     rec = export_living_unit(

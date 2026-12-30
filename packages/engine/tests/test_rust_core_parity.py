@@ -23,13 +23,6 @@ ROOT = Path(__file__).resolve().parents[3]
 CLI_BIN = ROOT / "packages" / "core-rs" / "target" / "release" / "gloss-core-cli"
 
 
-def _sample_bundle_path() -> Path | None:
-    for p in sorted((ROOT / "showcase").rglob("*.gloss")):
-        if p.is_dir() and (p / "asset-map.json").is_file() and (p / "scene" / "scene.svg").is_file():
-            return p
-    return None
-
-
 def test_python_fallback_mode_always_works(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GLOSS_ENGINE_BACKEND", "python")
     info = bridge.backend_info()
@@ -48,7 +41,7 @@ def test_doctor_reports_core_kernel_status() -> None:
     assert doc["checks"]["core_kernel"]["active"] in ("rust", "python")
 
 
-def test_rust_vs_python_differential_parity(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_rust_vs_python_differential_parity(coffee_project: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("GLOSS_ENGINE_BACKEND", "auto")
     if not bridge.is_rust_active():
         pytest.skip("Native libgloss_core not built in this environment")
@@ -104,27 +97,26 @@ def test_rust_vs_python_differential_parity(monkeypatch: pytest.MonkeyPatch, tmp
             assert p_res["views"] == r_res["views"]
 
     # 5. Real bundle verify_view + audit_perceptual parity
-    sample = _sample_bundle_path()
-    if sample is not None:
-        b = load_bundle(sample)
-        svg_p = sample / "scene" / "scene.svg"
-        monkeypatch.setenv("GLOSS_ENGINE_BACKEND", "python")
-        fv_py = verify_view(b, svg_p)
-        pg_py = audit_perceptual(b)
+    sample = coffee_project / "fig1_delivery_qc.gloss"
+    b = load_bundle(sample)
+    svg_p = sample / "scene" / "scene.svg"
+    monkeypatch.setenv("GLOSS_ENGINE_BACKEND", "python")
+    fv_py = verify_view(b, svg_p)
+    pg_py = audit_perceptual(b)
 
-        monkeypatch.setenv("GLOSS_ENGINE_BACKEND", "rust")
-        fv_rs = verify_view(b, svg_p)
-        pg_rs = audit_perceptual(b)
+    monkeypatch.setenv("GLOSS_ENGINE_BACKEND", "rust")
+    fv_rs = verify_view(b, svg_p)
+    pg_rs = audit_perceptual(b)
 
-        assert fv_py["gate_status"] == fv_rs["gate_status"]
-        assert fv_py["checked_primitives"] == fv_rs["checked_primitives"]
-        assert fv_rs["engine_backend"] == "rust"
-        assert math.isclose(fv_py["max_affine_residual_pt"], fv_rs["max_affine_residual_pt"], abs_tol=1e-5)
-        assert pg_py["perceptual_status"] == pg_rs["perceptual_status"]
-        assert pg_py["score"] == pg_rs["score"]
+    assert fv_py["gate_status"] == fv_rs["gate_status"]
+    assert fv_py["checked_primitives"] == fv_rs["checked_primitives"]
+    assert fv_rs["engine_backend"] == "rust"
+    assert math.isclose(fv_py["max_affine_residual_pt"], fv_rs["max_affine_residual_pt"], abs_tol=1e-5)
+    assert pg_py["perceptual_status"] == pg_rs["perceptual_status"]
+    assert pg_py["score"] == pg_rs["score"]
 
 
-def test_standalone_zero_python_gloss_core_cli() -> None:
+def test_standalone_zero_python_gloss_core_cli(coffee_project: Path) -> None:
     if not CLI_BIN.is_file():
         pytest.skip("gloss-core-cli binary not built in this environment")
     ver = subprocess.run([str(CLI_BIN), "version"], capture_output=True, text=True, check=True)
@@ -140,15 +132,14 @@ def test_standalone_zero_python_gloss_core_cli() -> None:
     assert doc["ok"] is True
     assert doc["ast"]["op"] == "row"
 
-    sample = _sample_bundle_path()
-    if sample is not None:
-        res = subprocess.run(
-            [str(CLI_BIN), "verify-view", str(sample), str(sample / "scene" / "scene.svg")],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        rec = json.loads(res.stdout)
-        assert rec["ok"] is True
-        assert rec["gate_status"] == "PASS"
-        assert rec["engine_backend"] == "rust"
+    sample = coffee_project / "fig1_delivery_qc.gloss"
+    res = subprocess.run(
+        [str(CLI_BIN), "verify-view", str(sample), str(sample / "scene" / "scene.svg")],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    rec = json.loads(res.stdout)
+    assert rec["ok"] is True
+    assert rec["gate_status"] == "PASS"
+    assert rec["engine_backend"] == "rust"

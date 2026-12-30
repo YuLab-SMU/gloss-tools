@@ -5,10 +5,7 @@ from __future__ import annotations
 import io
 import json
 from pathlib import Path
-import shutil
 from urllib.parse import quote
-
-import pytest
 
 from gloss_mcp import (
     CANVAS_RESOURCE_URI,
@@ -20,30 +17,6 @@ from gloss_mcp import (
     run_stdio_server,
     to_openai_strict_schema,
 )
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
-
-@pytest.fixture(scope="module")
-def showcase_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    prebaked = REPO_ROOT / "showcase" / "output"
-    out = tmp_path_factory.mktemp("mcp_showcase_fixture")
-    if (prebaked / "fig2_store_promo.gloss" / "asset-map.json").is_file():
-        for child in prebaked.iterdir():
-            dst = out / child.name
-            if child.is_dir():
-                shutil.copytree(child, dst)
-            else:
-                shutil.copy2(child, dst)
-        return out
-
-    import sys
-
-    sys.path.insert(0, str(REPO_ROOT / "showcase"))
-    from run_showcase import run_showcase
-
-    run_showcase(out)
-    return out
 
 
 def test_jsonrpc_initialize_tools_prompts_and_resources() -> None:
@@ -157,8 +130,8 @@ def test_jsonrpc_initialize_tools_prompts_and_resources() -> None:
     assert "Gloss Object Space Protocol" in sk_read["result"]["contents"][0]["text"]
 
 
-def test_mcp_gated_tool_calls_query_and_artifacts(showcase_dir: Path, tmp_path: Path) -> None:
-    fig2 = str(showcase_dir / "fig2_store_promo.gloss")
+def test_mcp_gated_tool_calls_query_and_artifacts(coffee_project: Path, tmp_path: Path) -> None:
+    fig2 = str(coffee_project / "fig2_store_promo.gloss")
 
     r_ins = call_mcp_tool("gloss_inspect", {"bundle_path": fig2})
     assert r_ins["isError"] is False
@@ -267,7 +240,7 @@ def test_mcp_gated_tool_calls_query_and_artifacts(showcase_dir: Path, tmp_path: 
     assert r_c_add["isError"] is False
     cid = r_c_add["structuredContent"]["comment"]["comment_id"]
 
-    r_c_ls = call_mcp_tool("gloss_comments", {"action": "list", "target_path": str(showcase_dir), "status": "open"})
+    r_c_ls = call_mcp_tool("gloss_comments", {"action": "list", "target_path": str(coffee_project), "status": "open"})
     assert r_c_ls["isError"] is False
     assert r_c_ls["structuredContent"]["open_count"] >= 1
 
@@ -291,7 +264,7 @@ def test_mcp_gated_tool_calls_query_and_artifacts(showcase_dir: Path, tmp_path: 
     out_html = tmp_path / "mcp_canvas.gloss.html"
     r_canv = call_mcp_tool(
         "gloss_open_canvas",
-        {"bundle_path": fig2, "out_html_path": str(out_html), "project_dir": str(showcase_dir)},
+        {"bundle_path": fig2, "out_html_path": str(out_html), "project_dir": str(coffee_project)},
     )
     # showcase fig2.work/claims.json contains intentional claim mismatches -> MCP flags isError=True while preserving diagnostic HTML!
     assert r_canv["isError"] is True
@@ -306,7 +279,7 @@ def test_mcp_gated_tool_calls_query_and_artifacts(showcase_dir: Path, tmp_path: 
     out_html_clean = tmp_path / "mcp_canvas_clean.gloss.html"
     r_canv_ok = call_mcp_tool(
         "gloss_open_canvas",
-        {"bundle_path": fig2, "out_html_path": str(out_html_clean), "project_dir": str(showcase_dir), "claims": []},
+        {"bundle_path": fig2, "out_html_path": str(out_html_clean), "project_dir": str(coffee_project), "claims": []},
     )
     assert r_canv_ok["isError"] is False
     assert r_canv_ok["structuredContent"]["written"] is True

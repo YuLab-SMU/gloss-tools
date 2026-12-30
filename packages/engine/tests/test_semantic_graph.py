@@ -21,18 +21,12 @@ from gloss_tools.semantic_graph import (
     spearman_rho,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-LIVE_PROJ = REPO_ROOT / "showcase" / "output_cellgemma_live"
-CG_PROJ = REPO_ROOT / "showcase" / "output_cellgemma"
-NATMED_PROJ = REPO_ROOT / "showcase" / "output_natmed"
-COFFEE_PROJ = REPO_ROOT / "showcase" / "output"
 
-
-def test_canonical_normalization_and_set_unpacking():
+def test_canonical_normalization_and_set_unpacking(graph_project: Path):
     assert normalize_entity_token("CRISPR_KD_MAP2K1\n(35)") == "CRISPR_KD_MAP2K1"
     assert normalize_entity_token("Cluster_A (n=14)") == "Cluster_A"
 
-    g = build_semantic_graph(LIVE_PROJ, write_cache=True, refresh=True)
+    g = build_semantic_graph(graph_project, write_cache=True, refresh=True)
     nodes = g["nodes"]
     # Normalized entity super-node unifies cg2 (`CRISPR_KD_MAP2K1\n(35)`) and cg4 (`CRISPR_KD_MAP2K1`)
     cond_nid = "ent:condition:CRISPR_KD_MAP2K1"
@@ -50,8 +44,8 @@ def test_canonical_normalization_and_set_unpacking():
     assert all(e["basis"] == "normalized" for e in exp_edges)
 
 
-def test_intra_figure_clades_and_network_topology():
-    g = build_semantic_graph(LIVE_PROJ, write_cache=False, refresh=True)
+def test_intra_figure_clades_and_network_topology(graph_project: Path):
+    g = build_semantic_graph(graph_project, write_cache=False, refresh=True)
     res = read_semantic_graph(g, mode="node", node_id="PHGDH", hops=1)
     assert res["ok"] is True
     co_sibs = {
@@ -102,11 +96,11 @@ def test_anti_collapse_boilerplate_gating(tmp_path: Path):
     assert fig_links == [], f"Boilerplate tokens falsely collapsed unrelated figures: {fig_links}"
 
 
-def test_cross_figure_variable_bridges_and_sign_flip_radar():
+def test_cross_figure_variable_bridges_and_sign_flip_radar(graph_project: Path, coffee_project: Path):
     assert spearman_rho([1, 2, 3, 4, 5], [2, 4, 6, 8, 10]) == pytest.approx(1.0)
     assert spearman_rho([1, 2, 3, 4, 5], [10, 8, 6, 4, 2]) == pytest.approx(-1.0)
 
-    g_live = build_semantic_graph(LIVE_PROJ, write_cache=False, refresh=True)
+    g_live = build_semantic_graph(graph_project, write_cache=False, refresh=True)
     flips = g_live["sign_flip_alerts"]
     assert any(
         f["entity"] == "DDIT3"
@@ -119,12 +113,12 @@ def test_cross_figure_variable_bridges_and_sign_flip_radar():
     assert len(keys) == len(set(keys))
 
     # Coffee ops inverse-unit covariates (rating_change_pct vs wait_z) must appear in variable_bridges, NOT false sign_flip alerts
-    g_coffee = build_semantic_graph(COFFEE_PROJ, write_cache=False, refresh=True)
+    g_coffee = build_semantic_graph(coffee_project, write_cache=False, refresh=True)
     assert len(g_coffee["variable_bridges"]) >= 1
     assert g_coffee["sign_flip_alerts"] == []
 
 
-def test_dual_hash_staleness_and_zero_false_fresh():
+def test_dual_hash_staleness_and_zero_false_fresh(graph_project: Path, coffee_project: Path):
     # Prose typo/punctuation polish must NOT alter `substantive_sig`
     h_orig = compute_claim_dual_hash(
         "fig2_store_promo",
@@ -152,19 +146,19 @@ def test_dual_hash_staleness_and_zero_false_fresh():
 
     # Real project check: `fig2_store_promo -> fig2_store_promo_v2` flags stale hypotheses;
     # `cg2 (dotplot) -> cg3 (cnetplot)` distinct downstream charts must NOT trigger false staleness!
-    g_coffee = build_semantic_graph(COFFEE_PROJ, write_cache=False, refresh=True)
+    g_coffee = build_semantic_graph(coffee_project, write_cache=False, refresh=True)
     assert len(g_coffee["stale_hypotheses"]) >= 1
     assert all(sh["changed_by_figure"] == "fig2_store_promo_v2" for sh in g_coffee["stale_hypotheses"])
 
-    g_live = build_semantic_graph(LIVE_PROJ, write_cache=False, refresh=True)
+    g_live = build_semantic_graph(graph_project, write_cache=False, refresh=True)
     assert g_live["stale_hypotheses"] == []
 
 
-def test_disposable_sqlite_wal_cache_and_bilingual_bm25(tmp_path: Path):
+def test_disposable_sqlite_wal_cache_and_bilingual_bm25(graph_project: Path, tmp_path: Path):
     # Copy a small showcase to tmp_path so cache deletion is isolated
     dst = tmp_path / "proj"
     dst.mkdir()
-    for p in LIVE_PROJ.glob("*.gloss*"):
+    for p in graph_project.glob("*.gloss*"):
         if p.is_dir():
             shutil.copytree(p, dst / p.name)
 

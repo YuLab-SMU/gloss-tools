@@ -7,9 +7,6 @@ from pathlib import Path
 
 from gloss_mcp.server import TOOLS_MANIFEST, handle_jsonrpc_request, to_openai_strict_schema
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-LIVE_PROJ = REPO_ROOT / "showcase" / "output_cellgemma_live"
-
 
 def test_gloss_graph_read_schema_cross_vendor_strict():
     tool = next((t for t in TOOLS_MANIFEST if t["name"] == "gloss_graph_read"), None)
@@ -32,7 +29,7 @@ def test_gloss_graph_read_schema_cross_vendor_strict():
     assert strict["properties"]["mode"]["type"] == ["string", "null"]
 
 
-def test_gloss_graph_read_four_modes_and_compact_budget():
+def test_gloss_graph_read_four_modes_and_compact_budget(graph_project: Path):
     # 1. Overview (empty optional fields & OpenAI strict nulls normalized cleanly)
     r_ov = handle_jsonrpc_request(
         {
@@ -42,7 +39,7 @@ def test_gloss_graph_read_four_modes_and_compact_budget():
             "params": {
                 "name": "gloss_graph_read",
                 "arguments": {
-                    "project_dir": str(LIVE_PROJ),
+                    "project_dir": str(graph_project),
                     "mode": None,
                     "node_id": "",
                     "source_id": None,
@@ -72,7 +69,7 @@ def test_gloss_graph_read_four_modes_and_compact_budget():
             "method": "tools/call",
             "params": {
                 "name": "gloss_graph_read",
-                "arguments": {"project_dir": str(LIVE_PROJ), "node_id": "PHGDH", "hops": 1},
+                "arguments": {"project_dir": str(graph_project), "node_id": "PHGDH", "hops": 1},
             },
         }
     )
@@ -90,7 +87,7 @@ def test_gloss_graph_read_four_modes_and_compact_budget():
             "params": {
                 "name": "gloss_graph_read",
                 "arguments": {
-                    "project_dir": str(LIVE_PROJ),
+                    "project_dir": str(graph_project),
                     "source_id": "cg1_live_residual_scatter",
                     "target_id": "cg4_live_lfc_heatmap",
                 },
@@ -109,7 +106,7 @@ def test_gloss_graph_read_four_modes_and_compact_budget():
             "method": "tools/call",
             "params": {
                 "name": "gloss_graph_read",
-                "arguments": {"project_dir": str(LIVE_PROJ), "query": "热图"},
+                "arguments": {"project_dir": str(graph_project), "query": "热图"},
             },
         }
     )
