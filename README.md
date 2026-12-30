@@ -4,6 +4,8 @@
 
 **[用户教程](https://yulab-smu.top/gloss-tools/docs.html) · [在线交互练习](https://yulab-smu.top/gloss-tools/examples.html) · [打开自己的图](https://yulab-smu.top/gloss-tools/canvas/)**
 
+**[v0.8.0 下载](https://github.com/YuLab-SMU/gloss-tools/releases/tag/v0.8.0)** · 保存追问和原始行，按字段生成可离线搜索的审阅件。[试着核对 S48](https://yulab-smu.top/gloss-tools/demos/stores-review.html) · [查看授权和导出步骤](docs/guide/11-research-units.md)
+
 第一次使用可以先[点开火山图查 DUSP6](https://yulab-smu.top/gloss-tools/examples.html#cellgemma-perturbation)，也可以[在多圈树上标出一支和一根柱条](https://yulab-smu.top/gloss-tools/examples.html#ring-notes)。所有练习都能在浏览器中完成，无需安装。
 
 > **你不需要手写 R，也不需要背任何 `.gloss` 命令。**  
@@ -60,6 +62,7 @@
 | [08 · 编辑引线与多图拼版](docs/guide/08-publication-studio-editing.md) | [选中引线](https://yulab-smu.top/gloss-tools/examples.html#leader) |
 | [09 · 从气泡追踪到热图](docs/canvas-reading.md) | [追踪 B2M](https://yulab-smu.top/gloss-tools/examples.html#members) |
 | [10 · 给树上的一支加标记](docs/guide/10-tree-notes.md) | [矩形树上给分支起名](https://yulab-smu.top/gloss-tools/examples.html#tree-notes) · [多圈树上拖动扇形、标注外圈](https://yulab-smu.top/gloss-tools/examples.html#ring-notes) |
+| [11 · 把一行数据交给合作者核对](docs/guide/11-research-units.md) | [查 S48 的配送延误与评分变化](https://yulab-smu.top/gloss-tools/demos/stores-review.html) |
 
 ---
 
@@ -71,7 +74,7 @@
 | :--- | :--- | :--- | :--- |
 | **1. 只读源图对象** | 上游 [`gloss`](https://github.com/YuLab-SMU/gloss) 编译器产物 `<fig>.gloss/`（Schema `1.2+`） | 一次封存原始数据表、语义编号矢量图、比例尺、入图漏斗、三级编辑契约与源码快照 | **极窄、极硬、SHA-256 锁定、永不原地篡改** |
 | **2. Gloss 对象空间与极简主容器** | `packages/engine/` + `packages/canvas/` | 提供 R 一键捕获桥（`gloss_capture`）、确定性审计与保真护栏、受控渐进查询、开放过程产物层（`artifacts/`），以及含 `window.gloss` SDK 的纯静态画布 | **零强制外部 Python 依赖、高声失败（Fail Loudly）、选区/批注实时回传 Agent** |
-| **3. Agent 生态载体与动态生长层** | `glt` CLI + `gloss-mcp` (19 工具) + 便携 `SKILL.md` + `SessionStart` / `UserPromptSubmit` Hooks + 默认出图 Rule | 让任意主流 Agent 工作台在用户说科研人话时自动捕获、体检、共创微件与排版，并一键打包为离线 `.gloss.html` | **对用户隐形无负担、过程产物一等持久化、跨会话与跨协作者无缝接力** |
+| **3. Agent 生态载体与动态生长层** | `glt` CLI + `gloss-mcp` (21 工具) + 便携 `SKILL.md` + `SessionStart` / `UserPromptSubmit` Hooks + 默认出图 Rule | 让任意主流 Agent 工作台在用户说科研人话时自动捕获、体检、共创微件与排版，并一键打包为离线 `.gloss.html` | **对用户隐形无负担、过程产物一等持久化、跨会话与跨协作者无缝接力** |
 
 ---
 
@@ -137,7 +140,7 @@ gloss-tools/
 │   └── modules/                       # 核心模块工程规范（01..07）
 ├── packages/
 │   ├── engine/                        # 纯 Python 确定性引擎、R 捕获桥、对象空间与统一 CLI (`glt`)
-│   ├── mcp/                           # 零依赖 MCP Server（19 工具 + 5 Prompts + Resources + stdio/HTTP）
+│   ├── mcp/                           # 零依赖 MCP Server（21 工具 + 5 Prompts + Resources + stdio/HTTP）
 │   ├── skills/                        # 便携式 SKILL.md 工作流协议（同时经由 gloss://skill/* 暴露）
 │   └── canvas/                        # 极简交互画布 + 选区问 AI 联动 + 离线 .gloss.html 外壳
 ├── showcase/                          # 商业复盘、Nature Medicine、CellGemma 与多领域闭环标杆

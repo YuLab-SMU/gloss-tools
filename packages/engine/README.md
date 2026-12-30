@@ -2,6 +2,8 @@
 
 纯 Python 确定性核心引擎与统一命令行工具（`gloss-tools` / 简写 `glt`），零外部依赖、零活体 R 会话依赖，直接消费开放 `<fig>.gloss/`（目录 / `.gloss.zip` / `.gloss.tar.gz` / `.gloss.html`），向上统一支撑 CLI、MCP Server、SessionStart Hooks 与主容器运行时。
 
+[研究单元教程](../../docs/guide/11-research-units.md)演示如何将原始行绑定到问题，核对可见字段，再用 `--expect-digest` 导出已审阅的版本。
+
 ## 核心子模块与职责
 
 1. **协议加载、渐进查询与可信审计护栏**（[模块 01](../../docs/modules/01-engine-and-audit.md)）
@@ -23,7 +25,7 @@ glt
 ├── space         # 单图或项目 Gloss 对象空间总览（源图 + 视图 + 认知态 + 持久化产物）
 ├── inspect       # 毫秒级渐进感知源图结构、语义色板与静默隐患预警
 ├── query         # 受控渐进查询内部数据表（过滤/排序/分页）、源码、语义场景或文件清单
-├── artifact      # 过程产物持久化 CRUD（put | list | get | rm）—— 零模板限制
+├── artifact      # 保存与查询产物，预览、保存和导出研究单元（unit | save-unit | open-unit | export-unit）
 ├── audit         # 四门控哈希完整性、样本损耗漏斗、图注定量对账与谱系审计
 ├── diff-lineage  # 比对前后两代图表对象的样本增删与参数变更
 ├── view          # compile | replay | verify | check-visual | profiles

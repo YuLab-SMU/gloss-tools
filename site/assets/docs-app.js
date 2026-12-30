@@ -147,7 +147,7 @@
   }
 
   function enhanceGuide(doc) {
-    const firstLink = content.querySelector('p > a[href^="./examples.html#"]:only-child');
+    const firstLink = content.querySelector('p > a[href^="./examples.html#"]:only-child, p > a[href="./demos/stores-review.html"]:only-child');
     if (firstLink && firstLink.parentElement.textContent === firstLink.textContent) {
       firstLink.classList.add("btn", "accent", "try-example");
       firstLink.append(" →");
