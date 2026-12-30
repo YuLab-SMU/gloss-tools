@@ -1,14 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "gloss-tools"
-version = "0.7.0"
+version = "0.8.0"
 description = "Semantic Presentation Engine, Investigation Canvas, and Cognitive Grounding Runtime for .gloss Scientific Figure Objects"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
 authors = [
   { name = "Yonghe Xia", email = "xiayh17@gmail.com" },
 ]
@@ -22,8 +22,11 @@ dev = ["pytest>=7.0"]
 gloss-tools = "gloss_tools.cli:main"
 glt = "gloss_tools.cli:main"
 
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-gloss_tools = ["_webapp/**/*", "_webapp/*", "_assets/**/*", "_assets/*", "_native/*"]
+gloss_tools = ["_webapp/**/*", "_webapp/*", "_assets/**/*", "_assets/*"]

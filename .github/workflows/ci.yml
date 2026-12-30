@@ -72,3 +72,22 @@ jobs:
 
       - name: Run Canvas unit tests (including real gloss_core.wasm parity tests)
         run: bun test packages/canvas/tests/
+
+  installed-workspace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build sdist and install its wheel without dependencies
+        run: |
+          python -m pip install build
+          python -m build
+          python -m pip install --no-deps --no-index dist/*.whl
+          python -I scripts/verify_install.py
+      - name: Check CLI, MCP, local App host, Canvas and offline sharing
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python scripts/verify_research_units.py

@@ -1,6 +1,6 @@
 {
   "format": "gloss-webapp-manifest",
-  "version": "89aac0dfe6",
+  "version": "1cb47a3126",
   "initial_bytes": 1050682,
   "files": {
     "assets/app.js": {
@@ -37,7 +37,7 @@
     },
     "assets/wasm/gloss_core.wasm": {
       "bytes": 582399,
-      "sha8": "51b6cb3040"
+      "sha8": "955d628ddb"
     },
     "assets/worker-compute.js": {
       "bytes": 5109,
@@ -45,7 +45,7 @@
     },
     "index.html": {
       "bytes": 14821,
-      "sha8": "0bdeba7e9e"
+      "sha8": "e6e86920f3"
     },
     "manifest.webmanifest": {
       "bytes": 327,
