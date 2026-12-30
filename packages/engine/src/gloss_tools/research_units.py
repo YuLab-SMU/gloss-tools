@@ -8,7 +8,7 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
 from .answers import Doc, _bundles, _compile, _context, _digest, _fail, preview_answer
-from .artifacts import _sha256_text, _validate_artifact_id, get_artifact, put_artifact
+from .artifacts import _sha256_text, _validate_artifact_id, get_artifact, _put_artifact
 from .live_answers import _bindings, _diagnostics
 
 FORMAT = "gloss-research-unit/v1"
@@ -52,6 +52,14 @@ def _load(root: Path, uid: str) -> Doc | None:
     return doc
 
 
+def _shareable_rows(block: Doc) -> list[Doc]:
+    """A numeric answer authorizes consideration of one measured cell, never its neighbors."""
+    if block["type"] == "value":
+        row, field = block["row"], block["field"]
+        return [{**row, "cells": {field: row["cells"][field]}}]
+    return block.get("rows", [])
+
+
 def _grants(turns: list[Doc], policy: Doc) -> Doc:
     """Pin review grants to scoped, immutable content. Never resolve an unqualified local ID."""
     if not isinstance(policy, dict) or set(policy) - {"columns", "evidence"}:
@@ -59,7 +67,7 @@ def _grants(turns: list[Doc], policy: Doc) -> Doc:
     fields, sources, rows = {}, {}, []
     for turn in turns:
         for b in turn["answer"]["blocks"]:
-            for row in b.get("rows", []):
+            for row in _shareable_rows(b):
                 fields.setdefault(row["figure"] + "/" + row["table"], set()).update(row["cells"])
                 rows.append(_digest(row))
             for s in b.get("sources", []):
@@ -170,7 +178,7 @@ def save_unit(target, unit_id: str, *, plan: Doc | None = None, unit_revision: i
             if not policy_only and current["plan"] != plan:
                 return _error("STALE_SNAPSHOT")
             result = current["answer"]
-            item = put_artifact(root, unit_id, doc, kind="research_unit", slot="headless",
+            item = _put_artifact(root, unit_id, doc, kind="research_unit", validated_unit=True, slot="headless",
                                 title="研究单元 · " + unit_id, filename=unit_id + ".json",
                                 tags=["research-unit"], metadata={"format": FORMAT})
             if not item["ok"] or _load(root, unit_id) != doc:
@@ -190,14 +198,15 @@ def _review(turns: list[Doc], grants: Doc) -> list[Doc]:
             for s in b.get("sources", []):
                 if grants["evidence"].get(s["ref"]) == _digest(s):
                     sources[s["uri"]] = {"title": s["title"], "uri": s["uri"]}
-            for row in b.get("rows", []):
+            for row in _shareable_rows(b):
                 if _digest(row) not in grants.get("rows", []):
                     continue
                 key = row["figure"] + "/" + row["table"]
                 cols = grants["columns"].get(key) or []
                 cells = {k: row["cells"][k] for k in cols if k in row["cells"]}
                 if cells:
-                    rows[(key, row["row"])] = {"table": key, "cells": cells}
+                    shared = rows.setdefault((key, row["row"]), {"table": key, "cells": {}})
+                    shared["cells"].update(cells)
     blocks = []
     if rows:
         blocks.append({"type": "shared_rows", "rows": list(rows.values())})
@@ -327,12 +336,16 @@ def unit_html(view: Doc | None = None, *, canvas: bool = False) -> str:
     return template.replace(MARKER + END, MARKER + safe + END, 1)
 
 
-def export_unit(target, unit_id: str, path, *, share_mode: str = "review", allow_public: bool = False) -> Doc:
+def export_unit(target, unit_id: str, path, *, share_mode: str = "review", allow_public: bool = False,
+                expect_digest: str | None = None) -> Doc:
     if share_mode == "public" and allow_public is not True:
         return _error("PUBLIC_CONFIRMATION_REQUIRED")
     view = project_unit(target, unit_id, share_mode)
     if not view["ok"]:
         return view
+    if expect_digest is not None and view["digest"] != expect_digest:
+        return _fail("STALE_UNIT_VIEW", "审阅范围或内容已变化，未写入文件。",
+                     "请重新预览同一范围，再使用返回的 digest 导出。")
     try:
         dst = Path(path).resolve()
         if dst.suffix != ".html" or any(a.name.endswith((".gloss", ".gloss.work", ".gloss.view"))

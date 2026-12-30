@@ -233,6 +233,7 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 "review": {"type": "object", "description": "Explicit grants {columns: {'figure/table':['field']}, evidence: ['figure::capture::id']}. Omit to retain grants. Send alone with unit_revision to replace grants, {} to revoke."},
                 "out_html_path": {"type": "string"},
                 "allow_public": {"type": "boolean"},
+                "expect_digest": {"type": "string", "description": "For export_unit, require the exact digest previewed by gloss_research_unit in this scope."},
                 "share_mode": {"type": "string", "enum": ["archive", "review", "public"], "default": "review"},
                 "task_id": {"type": "string"},
                 "base_revision": {"type": "integer", "minimum": 1},
@@ -920,7 +921,8 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
                                     base_snapshot=args.get("base_snapshot"))
             elif act == "export_unit":
                 payload = export_unit(target, args.get("unit_id"), args.get("out_html_path"),
-                                      share_mode=args.get("share_mode") or "review", allow_public=args.get("allow_public"))
+                                      share_mode=args.get("share_mode") or "review", allow_public=args.get("allow_public"),
+                                      expect_digest=args.get("expect_digest"))
             elif act == "open_unit":
                 payload = open_unit(target, args.get("unit_id"), args.get("share_mode") or "review")
             elif act in ("publish", "live", "close"):

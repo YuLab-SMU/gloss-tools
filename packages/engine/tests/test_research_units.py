@@ -269,3 +269,54 @@ def test_session_bookmarks_only_restore_the_exact_owner_view(unit, tmp_path):
         result = UnitSession(root, "case", path).call(READ, read)["structuredContent"]
         assert result == project_unit(root, "case", mode)
         assert not session._resume(digest)
+
+
+def test_export_is_bound_to_the_reviewed_projection(unit, capsys):
+    root, *_ = unit
+    view = project_unit(root, "case")
+    target = root / "review.html"
+    request = {"action": "export_unit", "target_path": str(root), "unit_id": "case",
+               "out_html_path": str(target), "expect_digest": view["digest"]}
+    assert save_unit(root, "case", review={}, unit_revision=1)["ok"]
+    result = server.call_mcp_tool("gloss_artifact", request)
+    assert result["isError"], "a changed review must not be written under an earlier approval"
+    assert not target.exists()
+    args = ["artifact", "export-unit", str(root), "--id", "case", "--out", str(target), "--expect-digest"]
+    assert main(args + [view["digest"]]) == 1
+    assert json.loads(capsys.readouterr().out)["error_code"] == "STALE_UNIT_VIEW"
+    assert not target.exists()
+    new = project_unit(root, "case")
+    assert main(args + [new["digest"]]) == 0
+    assert json.loads(capsys.readouterr().out)["digest"] == new["digest"]
+    assert 'SPP1' not in target.read_text()
+
+
+def test_numeric_answer_grants_only_the_displayed_cell(unit):
+    root, _, plan, *_ = unit
+    value = dict(plan, blocks=[{"type": "value", "ref": "r1", "field": "log2fc"}])
+    policy = {"columns": {"one/raw": ["log2fc"]}}
+    assert save_unit(root, "numeric", plan=value, review=policy)["ok"], "value grant rejected"
+    view = project_unit(root, "numeric")
+    assert view["turns"][0]["blocks"][0]["rows"] == [{"table": "one/raw", "cells": {"log2fc": "2.85"}}]
+    assert "secret" not in str(view) and "SPP1" not in str(view)
+    assert not save_unit(root, "numeric", unit_revision=1, review={"columns": {"one/raw": ["gene"]}})["ok"]
+
+
+def test_generic_artifacts_cannot_replace_unit_or_shadow_its_file(unit):
+    from gloss_tools import put_artifact
+
+    root, _, _, _, path = unit
+    before = path.read_bytes()
+    for name, kwargs in [("case", {}), ("copy", {"kind": "research_unit"}), ("shadow", {"filename": "case.json"})]:
+        result = put_artifact(root, name, {"anything": True}, **kwargs)
+        assert not result["ok"], "research unit storage must be reserved for validated saves"
+        assert path.read_bytes() == before
+
+
+def test_json_output_cannot_target_a_source_crystal(unit, capsys):
+    root, bundle, plan, *_ = unit
+    path = bundle / "answer.json"
+    code = main(["artifact", "preview", str(root), "--plan", json.dumps(plan), "--out", str(path)])
+    assert code == 1, "a read-only preview must refuse output inside the source"
+    assert not path.exists()
+    assert json.loads(capsys.readouterr().out)["error_code"] == "ERR_MUTATE_READONLY_CRYSTAL"

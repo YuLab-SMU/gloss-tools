@@ -472,6 +472,7 @@ def build_parser() -> argparse.ArgumentParser:
         if cmd == "export-unit":
             unit.add_argument("--out", required=True)
             unit.add_argument("--allow-public", action="store_true")
+            unit.add_argument("--expect-digest", help="Write only the exact digest previewed with artifact unit.")
         if cmd == "open-unit":
             unit.add_argument("--no-browser", action="store_true")
 
@@ -1136,7 +1137,7 @@ def main(argv: list[str] | None = None) -> int:
                                        task_id=args.task_id, base_revision=args.base_revision, base_snapshot=args.base_snapshot)
                 elif args.artifact_cmd == "export-unit":
                     result = export_unit(args.target, args.unit_id, args.out, share_mode=args.share_mode,
-                                         allow_public=args.allow_public)
+                                         allow_public=args.allow_public, expect_digest=args.expect_digest)
                 elif args.artifact_cmd == "open-unit":
                     result = open_unit(args.target, args.unit_id, args.share_mode, open_browser=not args.no_browser)
                 else:

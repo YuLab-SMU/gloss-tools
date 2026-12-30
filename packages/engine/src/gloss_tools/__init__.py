@@ -93,6 +93,7 @@ from .living_grammar import (
     validate_living_spec,
 )
 from .answers import answer_context, preview_answer
+from .research_units import export_unit, open_unit, project_unit, save_unit
 from .living_unit import export_living_unit, preview_share_package, verify_exported_living_unit
 from .serve import create_workbench_server, load_webapp_dir, serve_workbench
 from .daemon import daemon_status, ensure_webapp_daemon, stop_daemon
@@ -200,6 +201,10 @@ __all__ = [
     "validate_living_spec",
     "answer_context",
     "preview_answer",
+    "save_unit",
+    "project_unit",
+    "open_unit",
+    "export_unit",
     "auto_compose_living_spec",
     "load_active_living_spec",
     "export_living_unit",
