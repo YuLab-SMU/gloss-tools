@@ -48,7 +48,7 @@
           if (names.length < 3) return names.map(function (n) { return symbol(ctx,n); }).join("/");
           label = (names.includes(ctx.entity) ? ctx.entity : names[0]) + " 等 " + names.length + " 项";
         } else {
-          var scope = ref.scope({target_scope:token},state.crystals,state.figureOrder);
+          var scope = ref.fileReference(token,state.crystals,state.figureOrder);
           if (scope.number) label = "图 " + scope.number + (scope.table ? " 的数据表" : "");
           else if (/\.(?:gloss|csv|tsv|parquet|xlsx?|json|ya?ml|txt|md|rds|pdf|html|svg|png|py|r)(?::.*)?$/i.test(token)) {
             label = token.length > 20 ? "文件名" : token;
@@ -229,7 +229,7 @@
       var div = document.createElement("div");
       div.className = "read-preview";
       if (token) {
-        var scope = ref.scope({target_scope:token},state.crystals,state.figureOrder);
+        var scope = ref.fileReference(token,state.crystals,state.figureOrder);
         div.innerHTML = button.dataset.refKind === "list" ?
           '<div role="status" class="read-list">' + token.split("/").map(function (t) { return ref.atom(t,"name"); }).join(" ") + '</div>' :
           '<div role="status">' + (scope.table ? field("文件",scope.file,true) + field("数据表",scope.table,true) :

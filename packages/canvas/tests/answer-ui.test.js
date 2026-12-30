@@ -36,3 +36,15 @@ test("same-number records never merge across figures or versions", () => {
   cs.A.capture_id = "v2";
   expect(refs.resolveRecord("evidence","A::v1::EV-001",cs)).toBeNull();
 });
+
+test("a file reference navigates without turning an unbound receipt into evidence", () => {
+  const refs = new Function(read("../src/references.js") + "\nreturn GlossReferences;")();
+  const cs = {sample_xy:{capture_id:"v2"}}, order = ["sample_xy"];
+  const token = "sample_xy.gloss:raw";
+  expect(refs.fileReference(token,cs,order)).toEqual({file:"sample_xy.gloss",table:"raw",number:1});
+  const scope = cap => refs.scope({target_scope:token,bound_capture_id:cap},cs,order);
+  expect(scope().target).toBeNull();
+  expect(scope("v1").mismatch).toBe(true);
+  expect(scope("v1").target).toBeNull();
+  expect(scope("v2").target).toBe(cs.sample_xy);
+});
