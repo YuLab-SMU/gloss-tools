@@ -12,7 +12,7 @@
 ## 一、最新原创全景综合实录（单一自包含文件）与分篇故事一览
 
 - **★ 最新功能主线综合实录（人 ⇄ AI Agent ⇄ Gloss 七大核心功能与四态交付 · 11 幅 `1900px` 宽屏双视窗高清图）**：
-  - **单一自包含精排 Word 文件（`.docx`，`9.99 MB`）**：[ibd_anti_tnf_gloss_story.docx](../../showcase/output_ibd_story/ibd_anti_tnf_gloss_story.docx)
+  - **单一自包含精排 Word 文件（`.docx`，`9.99 MB`）**：`showcase/output_ibd_story/ibd_anti_tnf_gloss_story.docx`（本地生成）
   - **对应 Markdown 原稿**：[ibd-anti-tnf-gloss-story.md](ibd-anti-tnf-gloss-story.md)
   - **可复现的真实 R+Gloss 对象空间与离线活图**：`showcase/output_ibd_story/`（7 晶核含四态交互活图 `1.12 MB`，单图审阅版 `713.3 KB`，离线批注回执 `1.6 KB`）
 

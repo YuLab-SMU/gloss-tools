@@ -6,7 +6,7 @@
     function fig(c) { return "图 " + (state.figureOrder.indexOf(c.figure_id)+1); }
     function label(r) {
       var e = r.entry, body = e.statement || e.claim_summary || e.summary || e.claim || e.rationale;
-      var guide = !state.derivedPackage && ref.guide(state.livingSpec,r.id,body);
+      var guide = !state.derivedPackage && (ref.guide(state.livingSpec,r.ref,body) || ref.guide(state.livingSpec,r.id,body));
       if (guide && r.kind === "hypothesis") r.subject = guide.objects[0][1][0];
       return guide?.title || e.title || GlossRecord.ruling[e.disposition] || body || r.id || "未命名记录";
     }
@@ -35,7 +35,7 @@
             return (x.figure_id && x.figure_id !== fid) || (x.capture_id && c.capture_id && x.capture_id !== c.capture_id);
           });
           var id = entry[kind + "_id"];
-          var r = { c:c, entry:entry, id:id, kind:kind, index:all.length, stale:old, links:[], decisions:[], missing:[],
+          var r = { c:c, entry:entry, id:id, ref:ref.recordRef(c,id), kind:kind, index:all.length, stale:old, links:[], decisions:[], missing:[],
             time:Date.parse(entry.updated_at || entry.decided_at || entry.retrieved_at || entry.created_at) || 0 };
           if (kind === "hypothesis") {
             r.checks = list(entry.reverification_checks).map(checkInfo);
@@ -53,7 +53,7 @@
         var hyps = list(ws.hypotheses).map(function (h) { return record("hypothesis",h); });
         hyps.forEach(function (h) {
           new Set(list(h.entry.supporting_evidence_ids)).forEach(function (id) {
-            var matches = evs.filter(function (e) { return e.id === id; });
+            var matches = evs.filter(function (e) { return e.ref === ref.recordRef(c,id) || e.ref === id; });
             if (matches.length !== 1) { h.missing.push(id); return; }
             h.links.push(matches[0]);
             matches[0].links.push(h);

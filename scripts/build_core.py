@@ -34,7 +34,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Build gloss-core native FFI, CLI, and WASM targets.")
     ap.add_argument("--skip-native", action="store_true")
     ap.add_argument("--skip-wasm", action="store_true")
-    ap.add_argument("--stage-engine-native", action="store_true", help="Copy native cdylib into gloss_tools/_native/ for wheel builds.")
+    ap.add_argument("--stage-engine-native", action="store_true", help="Copy native cdylib into gloss_tools/_native/ for local development.")
     args = ap.parse_args()
 
     if not args.skip_native:
@@ -47,7 +47,7 @@ def main() -> int:
             ENGINE_NATIVE_DIR.mkdir(parents=True, exist_ok=True)
             dst = ENGINE_NATIVE_DIR / lib_src.name
             shutil.copy2(lib_src, dst)
-            print(f"Staged into wheel dir: {dst}")
+            print(f"Staged local library: {dst}")
 
     if not args.skip_wasm:
         _run(

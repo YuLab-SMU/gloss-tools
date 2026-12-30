@@ -6,6 +6,7 @@ from typing import Any
 
 __all__ = [
     "CANVAS_RESOURCE_URI",
+    "UNIT_RESOURCE_URI",
     "PROMPTS_MANIFEST",
     "RESOURCE_TEMPLATES",
     "TOOLS_MANIFEST",

@@ -30,7 +30,10 @@ def guides(browser: Browser, base: str, site: Path, width: int) -> None:
     """Check both entry points, links, chapter history and small-screen controls."""
     index = json.loads((site / "docs-data/index.json").read_text())
     chapters = [d for d in index["docs"] if d["group_zh"] == "用户教程"]
-    assert len(chapters) == 10
+    assert len(chapters) == 11 and chapters[-1]["slug"] == "guide-research-units"
+    review = (site / "demos/stores-review.html").read_text()
+    assert "S48" in review and "-44.2" in review
+    assert all(secret not in review for secret in ("milk_freshness", "promo_budget_k", "周例会", "S47 到 S50"))
     page = browser.new_page(viewport={"width": width, "height": 844}, reduced_motion="reduce")
     page.set_default_timeout(5000)
     errors = []
@@ -46,6 +49,8 @@ def guides(browser: Browser, base: str, site: Path, width: int) -> None:
     assert all(url.startswith(base + "examples.html#") for url in cards.evaluate_all("a => a.map(x => x.href)"))
     cards.first.click()
     expect(page.locator("#question")).to_contain_text("DUSP6")
+    expect(page.locator("#status")).to_be_hidden()
+    expect(page.frame_locator("#stage iframe").locator("body")).to_be_visible()
     expect(page.locator("#guide")).to_have_attribute("target", "_blank")
     expect(page.locator("#guide")).to_have_attribute("href", "./docs.html#doc=" + chapters[0]["slug"])
     page.goto(base + "docs.html")
@@ -60,6 +65,16 @@ def guides(browser: Browser, base: str, site: Path, width: int) -> None:
             await img.decode();
           }
         }""")
+        if chapter["slug"] == "guide-research-units":
+            link = page.locator("a.try-example")
+            expect(link).to_have_attribute("href", "./demos/stores-review.html")
+            link.click()
+            expect(page.locator("tbody tr:visible")).to_have_count(4)
+            page.get_by_role("searchbox").fill("s48")
+            expect(page.locator("tbody tr:visible")).to_have_count(1)
+            expect(page.locator("tbody tr:visible")).to_contain_text("-44.2")
+            page.go_back()
+            expect(page.locator("#docs-content h1")).to_be_visible()
         if i == 0:
             page.locator(".zoom-shot").first.click()
             expect(page.locator("#doc-image img")).to_be_visible()
@@ -84,6 +99,8 @@ def guides(browser: Browser, base: str, site: Path, width: int) -> None:
         expect(page.locator("#docs-sidebar")).to_be_hidden()
     page.locator("a.try-example").click()
     expect(page.locator("#question")).to_contain_text("DUSP6")
+    expect(page.locator("#status")).to_be_hidden()
+    expect(page.frame_locator("#stage iframe").locator("body")).to_be_visible()
     assert not errors, errors
     page.close()
     print(width, "guide navigation, links and screenshots passed", flush=True)

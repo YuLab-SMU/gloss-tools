@@ -39,7 +39,7 @@ def _candidate_cdylib_paths() -> list[Path]:
     if env_p:
         out.append(Path(env_p).expanduser().resolve())
     pkg_dir = Path(__file__).resolve().parent
-    # Bundled inside wheel (`gloss_tools/_native/`) or local Cargo workspace build
+    # Explicitly staged development library or local Cargo workspace build
     roots = [
         pkg_dir / "_native",
         pkg_dir.parents[2] / "core-rs" / "target" / "release",

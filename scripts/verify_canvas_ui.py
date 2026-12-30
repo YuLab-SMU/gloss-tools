@@ -508,10 +508,17 @@ def run_canvas_audit(html_path: Path, out_dir: Path, strict_v2: bool = True) -> 
         shot_metrics["02_plot_click"] = _collect_dom_metrics(page)
         shot_metrics["02_plot_click"]["clickedMark"] = mark
         shot_metrics["02_plot_click"]["focusBannerVisible"] = page.evaluate(
-            "() => Boolean(document.querySelector('.focus-banner'))"
+            """() => {
+              const heading = document.querySelector('#reading-guide h2');
+              if (heading?.offsetWidth) {
+                const state = window.glossContainer.getState();
+                return state.selectedEntities.includes(heading.textContent.trim());
+              }
+              return Boolean(document.querySelector('.focus-banner')?.offsetWidth);
+            }"""
         )
         shot_metrics["02_plot_click"]["footprintRows"] = page.evaluate(
-            "() => document.querySelectorAll('.fp-row').length"
+            "() => document.querySelectorAll('.fp-row, #reading-guide dl dt').length"
         )
 
         # SHOT 3: Hover on a genuine mark + verify visible HUD & zero occlusion
@@ -531,7 +538,16 @@ def run_canvas_audit(html_path: Path, out_dir: Path, strict_v2: bool = True) -> 
         page.wait_for_timeout(120)
 
         # SHOT 4: Cross-Figure Split Compare WITH active hypothesis entity focus + Filmstrip & Focus+Context check
-        split_triggered = page.evaluate(
+        modern = page.locator("#btn-reader-mode").is_visible()
+        pin = None
+        if modern:
+            page.click("#btn-reader-mode")
+            other = page.locator('[data-pin-fig]:visible').first
+            if other.count():
+                pin = other.get_attribute("data-pin-fig")
+                other.click()
+                page.locator(".crystal-board").nth(1).wait_for()
+        split_triggered = "workbench_pin" if pin else page.evaluate(
             """() => {
           const locHyp = document.querySelector('[data-locate-hyp]');
           if (locHyp) { locHyp.click(); return 'v2_locate_hyp_split'; }
@@ -601,7 +617,7 @@ def run_canvas_audit(html_path: Path, out_dir: Path, strict_v2: bool = True) -> 
                 page.evaluate("() => { const r = document.querySelector('[data-action=\"toggle-neighborhood\"]'); if (r) r.click(); }")
                 page.wait_for_timeout(120)
             # Return to verdicts tab before proceeding
-            page.evaluate("() => { const b = document.querySelector('[data-etab=\"verdicts\"]'); if (b) b.click(); }")
+            page.evaluate("() => { const b = document.querySelector('[data-etab=\"verdicts\"], [data-dock-tab=\"inspect\"]'); if (b) b.click(); }")
             page.wait_for_timeout(180)
         shot_metrics["graph_ui_check"] = graph_ui_check
 
@@ -661,7 +677,14 @@ def run_canvas_audit(html_path: Path, out_dir: Path, strict_v2: bool = True) -> 
         shot_metrics["multi_explore"] = multi_explore
 
         # SHOT 5: Switch to Style / Publication Mode (Multi-Panel Plate on multi-figure projects!)
-        style_triggered = page.evaluate(
+        if modern:
+            if pin:
+                page.locator("[data-pin-fig]").evaluate_all(
+                    "(nodes,id) => nodes.find(n=>n.dataset.pinFig===id).click()", pin)
+                page.locator(".crystal-board").nth(1).wait_for(state="detached")
+            page.click("#btn-ui-mode")
+            page.locator('body[data-ui-mode="edit"]').wait_for()
+        style_triggered = "workbench_edit" if modern else page.evaluate(
             """() => {
           const v2Style = document.querySelector('button[data-mode="style"]');
           if (v2Style) { v2Style.click(); return 'v2_style'; }
@@ -870,6 +893,9 @@ def run_canvas_audit(html_path: Path, out_dir: Path, strict_v2: bool = True) -> 
 
         # Verify AI Widget tab renders cleanly with non-empty iframe content (if present)
         ai_widget_info = {"present": False, "renderedChars": 0}
+        if modern:
+            page.click("#btn-ui-mode")
+            page.locator('body[data-ui-mode="review"]').wait_for()
         # Switch back to single Explore layout before compact pane shot
         page.evaluate(
             """() => {
@@ -882,7 +908,7 @@ def run_canvas_audit(html_path: Path, out_dir: Path, strict_v2: bool = True) -> 
         page.wait_for_timeout(240)
         has_widget_tab = page.evaluate(
             """() => {
-          const btn = document.querySelector('[data-etab="widget"]');
+          const btn = document.querySelector('[data-etab="widget"], [data-dock-tab="artifacts"]');
           if (!btn) return false;
           btn.click();
           return true;
@@ -902,7 +928,7 @@ def run_canvas_audit(html_path: Path, out_dir: Path, strict_v2: bool = True) -> 
                         pass
             ai_widget_info = {"present": True, "renderedChars": iframe_chars, "screenshot": str(s_ai)}
             # Return to verdicts tab before compact pane shot
-            page.evaluate("() => { const b = document.querySelector('[data-etab=\"verdicts\"]'); if (b) b.click(); }")
+            page.evaluate("() => { const b = document.querySelector('[data-etab=\"verdicts\"], [data-dock-tab=\"inspect\"]'); if (b) b.click(); }")
             page.wait_for_timeout(180)
         shot_metrics["ai_widget"] = ai_widget_info
 

@@ -7,8 +7,6 @@ from pathlib import Path
 import shutil
 import zipfile
 
-import pytest
-
 from gloss_tools import (
     GlossBundle,
     add_evidence,
@@ -27,33 +25,9 @@ from gloss_tools import (
 )
 from gloss_tools.cli import main as cli_main
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
 
-
-@pytest.fixture(scope="session")
-def showcase_env(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    prebaked = REPO_ROOT / "showcase" / "output"
-    out = tmp_path_factory.mktemp("gloss_showcase_fixture")
-    if (prebaked / "fig2_store_promo.gloss" / "asset-map.json").is_file():
-        for child in prebaked.iterdir():
-            dst = out / child.name
-            if child.is_dir():
-                shutil.copytree(child, dst)
-            else:
-                shutil.copy2(child, dst)
-        return out
-
-    import sys
-
-    sys.path.insert(0, str(REPO_ROOT / "showcase"))
-    from run_showcase import run_showcase
-
-    run_showcase(out)
-    return out
-
-
-def test_bundle_containers_dir_zip_and_living_html(showcase_env: Path, tmp_path: Path) -> None:
-    fig2_dir = showcase_env / "fig2_store_promo.gloss"
+def test_bundle_containers_dir_zip_and_living_html(coffee_project: Path, tmp_path: Path) -> None:
+    fig2_dir = coffee_project / "fig2_store_promo.gloss"
     b_dir = GlossBundle(fig2_dir)
     assert b_dir.container_kind == "dir"
     assert b_dir.schema_version.startswith("1.3")
@@ -69,7 +43,7 @@ def test_bundle_containers_dir_zip_and_living_html(showcase_env: Path, tmp_path:
     assert audit_bundle(b_zip)["manifest_integrity"]["valid"] is True
 
     html_path = tmp_path / "fig2_store_promo.gloss.html"
-    exp = export_living_unit(b_dir, out_html_path=html_path, project_dir=showcase_env)
+    exp = export_living_unit(b_dir, out_html_path=html_path, project_dir=coffee_project)
     assert exp["written"] is True
     assert exp["checks"]["bundle_integrity"]["status"] == "PASS"
     # showcase fig2.work/claims.json intentionally carries mismatched claims -> diagnostic export surfaces FAIL honestly!
@@ -84,8 +58,8 @@ def test_bundle_containers_dir_zip_and_living_html(showcase_env: Path, tmp_path:
     assert blocked["error_code"] == "ERR_MUTATE_READONLY_CRYSTAL"
 
 
-def test_inspect_and_4gate_audit_tamper_detection(showcase_env: Path, tmp_path: Path) -> None:
-    fig2 = showcase_env / "fig2_store_promo.gloss"
+def test_inspect_and_4gate_audit_tamper_detection(coffee_project: Path, tmp_path: Path) -> None:
+    fig2 = coffee_project / "fig2_store_promo.gloss"
     ins = inspect_bundle(fig2)
     assert ins["ok"] is True
     assert len(json.dumps(ins)) < 8192
@@ -102,9 +76,9 @@ def test_inspect_and_4gate_audit_tamper_detection(showcase_env: Path, tmp_path: 
     assert any(f["code"] == "ERR_MANIFEST_TAMPERED" for f in aud_t["findings"])
 
 
-def test_view_compiler_label_leaders_and_replay(showcase_env: Path, tmp_path: Path) -> None:
-    fig2 = showcase_env / "fig2_store_promo.gloss"
-    fig2_v2 = showcase_env / "fig2_store_promo_v2.gloss"
+def test_view_compiler_label_leaders_and_replay(coffee_project: Path, tmp_path: Path) -> None:
+    fig2 = coffee_project / "fig2_store_promo.gloss"
+    fig2_v2 = coffee_project / "fig2_store_promo_v2.gloss"
     vdir = tmp_path / "fig2.gloss.view"
 
     res = compile_view(
@@ -142,9 +116,9 @@ def test_view_compiler_label_leaders_and_replay(showcase_env: Path, tmp_path: Pa
     assert subj_diff["added_n"] == 8
 
 
-def test_focus_probe_2d_heatmap_and_reverse_locate(showcase_env: Path, tmp_path: Path) -> None:
-    fig2 = showcase_env / "fig2_store_promo.gloss"
-    fig3 = showcase_env / "fig3_ops_heatmap.gloss"
+def test_focus_probe_2d_heatmap_and_reverse_locate(coffee_project: Path, tmp_path: Path) -> None:
+    fig2 = coffee_project / "fig2_store_promo.gloss"
+    fig3 = coffee_project / "fig3_ops_heatmap.gloss"
 
     overlay_svg = tmp_path / "located.svg"
     loc = focus_locate(
@@ -167,8 +141,8 @@ def test_focus_probe_2d_heatmap_and_reverse_locate(showcase_env: Path, tmp_path:
     assert "store_id" in probe_cell["entities"]
 
 
-def test_epistemic_hygiene_gates(showcase_env: Path, tmp_path: Path) -> None:
-    fig2 = showcase_env / "fig2_store_promo.gloss"
+def test_epistemic_hygiene_gates(coffee_project: Path, tmp_path: Path) -> None:
+    fig2 = coffee_project / "fig2_store_promo.gloss"
     wdir = tmp_path / "epistemic.work"
 
     e_bad1 = add_evidence(
@@ -220,9 +194,9 @@ def test_epistemic_hygiene_gates(showcase_env: Path, tmp_path: Path) -> None:
     assert e_sim["evidence"]["metadata"]["model_id"] == "google/cellgemma-e4b"
 
 
-def test_cli_exit_codes_and_project_commands(showcase_env: Path, tmp_path: Path) -> None:
-    fig1 = showcase_env / "fig1_delivery_qc.gloss"
-    fig2 = showcase_env / "fig2_store_promo.gloss"
+def test_cli_exit_codes_and_project_commands(coffee_project: Path, tmp_path: Path) -> None:
+    fig1 = coffee_project / "fig1_delivery_qc.gloss"
+    fig2 = coffee_project / "fig2_store_promo.gloss"
 
     assert cli_main(["inspect", str(fig2)]) == 0
     assert cli_main(["--fail-on-warn", "inspect", str(fig2)]) == 2
@@ -233,6 +207,6 @@ def test_cli_exit_codes_and_project_commands(showcase_env: Path, tmp_path: Path)
     vout = tmp_path / "cli.view"
     assert cli_main(["view", "compile", str(fig1), "--profile", "science-col", "--out-dir", str(vout)]) == 0
     assert cli_main(["view", "verify", str(fig1), str(vout / "outputs" / "science-col.svg")]) == 0
-    assert cli_main(["project", "lookup", str(showcase_env), "--entities", "S47,S48"]) == 0
+    assert cli_main(["project", "lookup", str(coffee_project), "--entities", "S47,S48"]) == 0
 
     assert audit_bundle(fig2)["manifest_integrity"]["valid"] is True

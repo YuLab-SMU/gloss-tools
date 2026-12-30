@@ -25,7 +25,7 @@ from .bundle import (
     parse_float,
     sha256_bytes,
 )
-from .living_grammar import detect_figure_capabilities, load_active_living_spec
+from .living_grammar import CITATION_RE, detect_figure_capabilities, load_active_living_spec
 from .perceptual_gate import audit_perceptual
 from .project_graph import build_project_index, lookup_project_entities
 from .receipts import aggregate_checks, evaluate_views_check, make_check
@@ -85,7 +85,7 @@ def select_canvas_template_profile(
                 if entry.get("lazy_chunk") and int(entry.get("bytes") or 0) > 600_000:
                     return "full"
 
-    if n_figs > 1 or (include_project_crystals and envelope.get("semantic_graph") is not None):
+    if envelope.get("answers") or n_figs > 1 or (include_project_crystals and envelope.get("semantic_graph") is not None):
         return "multi"
     if eff_surf and eff_surf not in ("workbench",):
         return "multi"
@@ -651,6 +651,7 @@ def _build_single_figure_entry(
             if isinstance(r, dict)
         ]
         workspace_out = {
+            "source_capture_id": (ws.get("workspace") or {}).get("source_capture_id"),
             "active_focus_id": ws.get("active_focus_id"),
             "focus": ws.get("focus") or [],
             "evidence": ws.get("evidence") or [],
@@ -1201,6 +1202,27 @@ def build_crystal_envelope(
     elif is_derived:
         (living_grammar.get("spec") or {}).pop("record_guides", None)
 
+    # A normalized citation carries its originating figure and capture. Drop
+    # dependent copy when the cited record is outside the exported scope.
+    if is_derived or not include_project_crystals:
+        surf = (living_grammar.get("spec") or {}).get("surface") or {}
+
+        def visible(text: str) -> bool:
+            for m in CITATION_RE.finditer(text):
+                if m[1] in ("evidence", "hypothesis") and (is_derived or not m[2].startswith(primary_fig_id + "::")):
+                    return False
+                if m[1] == "figure" and m[2] not in project_crystals:
+                    return False
+            return True
+
+        if not visible(surf.get("legend") or ""):
+            surf["legend"] = ""
+        surf["steps"] = [
+            step for step in surf.get("steps") or []
+            if visible(step.get("summary") or "") and all(fid in project_crystals for fid in step.get("figures") or [])
+            and (not step.get("focus_hypothesis") or visible(f"@hypothesis({step['focus_hypothesis']})"))
+        ]
+
     fmt_name = (
         "gloss-derived-review"
         if eff_mode == "review"
@@ -1294,6 +1316,7 @@ def export_living_unit(
     include_comments: bool = False,
     public_summary_values: dict[str, Any] | None = None,
     full_grid: bool = False,
+    answer_plans: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Export a self-contained `.gloss.html` with strict single-figure isolation, share modes, preview & unpack verification."""
     b = bundle_or_path if isinstance(bundle_or_path, GlossBundle) else load_bundle(bundle_or_path)
@@ -1344,6 +1367,12 @@ def export_living_unit(
             "retry_guidance": f"Write to sibling path '{b.stem_path()}.html' outside '{b.path}'.",
         }
 
+    if answer_plans is not None and (eff_mode != "archive" or work_dir is not None or
+                                     not isinstance(answer_plans, list) or not 1 <= len(answer_plans) <= 12):
+        return {"ok": False, "gate_status": "FAIL", "written": False, "error_code": "ANSWER_SCOPE",
+                "summary": "Use 1–12 answer plans only in private archives with the default source ledger.",
+                "retry_guidance": "Remove answer_plans for review, public or alternate workspace exports."}
+
     # Persist claims into `.gloss.work/claims.json` when explicitly provided (not on preview_only!)
     if claims is not None and not preview_only:
         wdir_save = Path(work_dir).resolve() if work_dir else b.default_work_dir()
@@ -1374,6 +1403,23 @@ def export_living_unit(
         archive_issues_out=archive_issues,
     )
 
+    if answer_plans:
+        from .answers import preview_answer
+
+        scope = (project_dir or b.stem_path().parent) if include_project_crystals else b.path
+        included = {k: v.get("capture_id") for k, v in envelope["project_crystals"].items()}
+        included[envelope["primary_figure_id"]] = b.capture_id
+        envelope["answers"] = []
+        for plan in answer_plans:
+            answer = preview_answer(scope, plan)
+            if not answer["ok"]:
+                return {**answer, "written": False}
+            if any(included.get(k) != v for k, v in answer["captures"].items()):
+                return {"ok": False, "gate_status": "FAIL", "written": False, "error_code": "ANSWER_SCOPE",
+                        "summary": "Answer depends on a figure or version outside this archive.",
+                        "retry_guidance": "Include the matching project or request a narrower context."}
+            envelope["answers"].append(answer)
+
     lazy_raw_map = {
         (str(c["crystal"]), str(c["rel"])): gzip.decompress(base64.b64decode(c["gz_b64"]))
         for c in lazy_chunks
@@ -1388,6 +1434,15 @@ def export_living_unit(
     aud_sum = envelope["audit_summary"]
     checks: dict[str, dict[str, Any]] = dict(aud_sum.get("checks") or {})
     checks["view_fidelity"] = evaluate_views_check(envelope.get("views") or {})
+    if envelope.get("answers"):
+        warnings = sorted({code for a in envelope["answers"] for code in a["warnings"]})
+        checks["answers"] = make_check(
+            "WARN" if warnings else "PASS",
+            f"Recompiled {len(envelope['answers'])} scoped answer(s).",
+            evidence=[a["snapshot"] for a in envelope["answers"]],
+            details={"warnings": warnings},
+            remediation="Review count scope or stale receipts before relying on these answers." if warnings else None,
+        )
     if archive_issues:
         checks["share_scope"] = make_check(
             "FAIL",
@@ -1558,6 +1613,7 @@ def export_living_unit(
         "output_html": str(out_p),
         "bytes": out_p.stat().st_size,
         "template_profile": template_profile,
+        "embedded_answers": [a["snapshot"] for a in envelope.get("answers", [])],
         "embedded_bundle_files": len(envelope["bundle_files"]),
         "lazy_chunk_files": [f"{c['crystal']}:{c['rel']}" for c in lazy_chunks],
         "embedded_views": sorted(envelope["views"].keys()),

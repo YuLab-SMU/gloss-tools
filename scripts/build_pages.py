@@ -119,6 +119,14 @@ DOC_CATALOG: list[dict[str, str]] = [
         "title_en": "10 · Mark a clade on a tree",
     },
     {
+        "slug": "guide-research-units",
+        "path": "docs/guide/11-research-units.md",
+        "group_zh": "用户教程",
+        "group_en": "User Guide",
+        "title_zh": "11 · 把一行数据交给合作者核对",
+        "title_en": "11 · Share selected records for review",
+    },
+    {
         "slug": "agent-setup",
         "path": "docs/agent-setup.md",
         "group_zh": "接入与实战案例",
@@ -773,7 +781,7 @@ def _read_project_version() -> str:
         m = re.search(r'^version\s*=\s*"([^"]+)"', pyproj.read_text(encoding="utf-8"), re.M)
         if m:
             return m.group(1).strip()
-    return "0.7.0"
+    return "0.8.0"
 
 
 _PAYLOAD_SCRIPT_RE = re.compile(
@@ -1144,6 +1152,17 @@ def build_pages(
                             dm[k] = sp[k]
                 if isinstance(dm.get("stats"), dict) and dm.get("url") in upgraded_sizes:
                     dm["stats"]["bytes"] = upgraded_sizes[dm["url"]]
+
+    # Publish only the approved offline projection, never its backing project.
+    sys.path.insert(0, str(REPO_ROOT / "showcase"))
+    from run_research_unit import build as build_review
+    with TemporaryDirectory() as tmp:
+        project = Path(tmp) / "stores"
+        receipt = build_review(project)
+        if not receipt.get("verified") or receipt.get("share_mode") != "review":
+            raise ValueError("Could not verify the offline example")
+        (out_dir / "demos").mkdir(exist_ok=True)
+        shutil.copyfile(project / "stores-review.html", out_dir / "demos/stores-review.html")
 
     # Always emit demo metadata so cards render cleanly even without local showcase exports
     if not demos_meta:

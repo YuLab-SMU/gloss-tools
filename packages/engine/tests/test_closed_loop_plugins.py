@@ -430,3 +430,23 @@ def test_scale_guardrails_50k_rows_sparse_csc_80k_micro_and_lazy_html(tmp_path: 
     assert hashlib.sha256(b_html.read_bytes("tables/raw.csv")).hexdigest() == hashlib.sha256(b.read_bytes("tables/raw.csv")).hexdigest()
     vec_html = b_html.load_sparse_feature("targets", "GENE_042")
     assert vec_html is not None and vec_html[42] == pytest.approx(2.5)
+
+
+def test_repeated_focus_preserves_explicit_rows_and_category_denominators(tmp_path: Path) -> None:
+    from gloss_tools.focus import _scan_covariate_clues
+
+    path = _make_minimal_bundle(
+        tmp_path / "mixed.gloss", capture_id="mixed", raw_cols=["name", "region"], raw_rows=[],
+        entities=[{"name": c, "bindings": [{"table_id": "raw", "column": c}]} for c in ("name", "region")],
+    )
+    (path / "tables/raw.csv").write_text(
+        "_row_id,name,region\n8,C,north\n2,A,south\n8,B, north \n4,D,NA\n5,E,south\n6,F,south\n",
+        encoding="utf-8",
+    )
+    resign_bundle_manifest(path)
+    b = load_bundle(path)
+    for ids, expected in [({8}, ["B", "C"]), ({1, 2, 6}, ["A", "F"]), ({8}, ["B", "C"])]:
+        assert b.resolve_entities_for_rows({"raw": ids})["name"]["values"] == expected
+    [clue] = _scan_covariate_clues(b, {"raw": {8}})
+    assert (clue["column"], clue["dominant_value"], clue["overall_fraction"]) == ("region", "north", "2/5")
+    assert clue["selected_fraction"] == "2/2"

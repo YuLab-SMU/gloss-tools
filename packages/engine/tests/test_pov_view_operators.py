@@ -18,9 +18,9 @@ from gloss_tools import (
 )
 
 
-def test_pov_minimal_and_grayscale_dual_channel_on_showcase_fig2(tmp_path: Path):
-    fig2 = REPO_ROOT / "showcase" / "output" / "fig2_store_promo.gloss"
-    fig2_v2 = REPO_ROOT / "showcase" / "output" / "fig2_store_promo_v2.gloss"
+def test_pov_minimal_and_grayscale_dual_channel_on_showcase_fig2(coffee_project: Path, tmp_path: Path):
+    fig2 = coffee_project / "fig2_store_promo.gloss"
+    fig2_v2 = coffee_project / "fig2_store_promo_v2.gloss"
     assert "pov-minimal" in THEME_PROFILES
 
     # 1. Compile pov-minimal profile -> must pass Fidelity Gate with ~0 affine drift
@@ -61,8 +61,8 @@ def test_pov_minimal_and_grayscale_dual_channel_on_showcase_fig2(tmp_path: Path)
     assert after_gray["metrics"].get("scatter_opaque_fraction") == 0.0
 
 
-def test_desaturated_spotlight_preserves_color_tokens_and_fidelity_gate(tmp_path: Path):
-    fig2 = REPO_ROOT / "showcase" / "output" / "fig2_store_promo.gloss"
+def test_desaturated_spotlight_preserves_color_tokens_and_fidelity_gate(coffee_project: Path, tmp_path: Path):
+    fig2 = coffee_project / "fig2_store_promo.gloss"
 
     # Spotlight specific outlier entities with desaturated background filter
     res_ent = compile_view(
@@ -95,8 +95,8 @@ def test_desaturated_spotlight_preserves_color_tokens_and_fidelity_gate(tmp_path
     assert res_grp["max_affine_residual_pt"] < 0.001
 
 
-def test_style_chrome_l_axes_minor_grid_and_italic_typography(tmp_path: Path):
-    fig2 = REPO_ROOT / "showcase" / "output" / "fig2_store_promo.gloss"
+def test_style_chrome_l_axes_minor_grid_and_italic_typography(coffee_project: Path, tmp_path: Path):
+    fig2 = coffee_project / "fig2_store_promo.gloss"
     res = compile_view(
         fig2,
         view_id="chrome-typo",
@@ -136,7 +136,7 @@ def test_style_chrome_l_axes_minor_grid_and_italic_typography(tmp_path: Path):
     assert ver["max_affine_residual_pt"] < 0.001
 
 
-def test_phase3_living_grammar_pov_primitives_and_living_unit_embedding(tmp_path: Path):
+def test_phase3_living_grammar_pov_primitives_and_living_unit_embedding(coffee_project: Path, tmp_path: Path):
     from gloss_tools import (
         auto_compose_living_spec,
         detect_figure_capabilities,
@@ -144,9 +144,9 @@ def test_phase3_living_grammar_pov_primitives_and_living_unit_embedding(tmp_path
         validate_living_spec,
     )
 
-    fig2 = REPO_ROOT / "showcase" / "output" / "fig2_store_promo.gloss"
-    fig3 = REPO_ROOT / "showcase" / "output" / "fig3_ops_heatmap.gloss"
-    showcase_dir = REPO_ROOT / "showcase" / "output"
+    fig2 = coffee_project / "fig2_store_promo.gloss"
+    fig3 = coffee_project / "fig3_ops_heatmap.gloss"
+    showcase_dir = coffee_project
 
     # 1. Heatmap figure exposes has_matrix_2d and auto-composes ParallelProfileCard (when='has_selection')
     caps3 = detect_figure_capabilities(fig3)

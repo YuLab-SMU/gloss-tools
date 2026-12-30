@@ -16,6 +16,7 @@ from typing import Any
 from . import _core_bridge
 from .bundle import GlossBundle, load_bundle, parse_float, quantile_r7
 from .workspace import read_workspace
+from .references import record_ref, workspace_capture
 
 GRAMMAR_VERSION = "gloss-living/v1"
 LIVING_SPEC_KIND = "living_spec"
@@ -82,7 +83,7 @@ FORBIDDEN_PROJECTIONS = {
 }
 
 VALID_TRIGGERS = {"cutoff_gate", "point_or_brush", "clade_select", "entity_filter", "step_focus"}
-VALID_OPS = {"gte", "lte", "gt", "lt", "abs_gte", "abs_lte", "between", "in", "eq"}
+VALID_OPS = frozenset(json.loads((Path(__file__).parent / "_assets/cutoff-operators.json").read_text(encoding="utf-8")))
 VALID_PURPOSES = {"audit", "contrast", "stratify", "provenance", "navigate", "narrative"}
 
 MARK_REGISTRY: dict[str, dict[str, Any]] = {
@@ -216,7 +217,7 @@ INTERNAL_GEOM_COLS = {
     "geometry",
 }
 
-CITATION_RE = re.compile(r"@(entity|evidence|hypothesis|figure)\(([^()\n]{1,120})\)")
+CITATION_RE = re.compile(r"@(entity|evidence|hypothesis|figure)\(([^()\n]{1,512})\)")
 LAYOUT_TOKEN_RE = re.compile(r"\s*(\(|\)|\[|\]|,|\||/|\*|@[0-9]+(?:\.[0-9]+)?|[A-Za-z0-9_.:-]+)")
 
 
@@ -452,6 +453,8 @@ def _collect_table_profiles(b: GlossBundle) -> dict[str, Any]:
     entity_tokens: set[str] = set()
     primary_table: str | None = None
     member_fields = b.member_delimiters
+    identifiers = {(bind.get("table_id"), bind.get("column")) for entity in b.asset_map.get("entities") or []
+                   for bind in entity.get("bindings") or []}
 
     for tid in tids:
         loaded = b.load_table(tid)
@@ -486,7 +489,8 @@ def _collect_table_profiles(b: GlossBundle) -> dict[str, Any]:
             parsed_nums = [parse_float(v) for v in non_empty]
             valid_nums = [x for x in parsed_nums if x is not None]
             # Treat as numeric if >= 80% of non-empty entries parse cleanly as finite numbers
-            if len(valid_nums) >= max(1, int(len(non_empty) * 0.8)):
+            is_key = (tid, col) in identifiers or col.lower() in {"id", "row_name", "row_label"} or col.lower().endswith("_id")
+            if not is_key and len(valid_nums) >= len(non_empty) * 0.8:
                 svals = sorted(valid_nums)
                 uniq_n = len(set(svals))
                 num_fields[col] = {
@@ -724,6 +728,7 @@ def detect_figure_capabilities(
         "figure_id": fig_id,
         "engine": eng,
         "capture_id": b.capture_id,
+        "workspace_capture_id": workspace_capture(ws, b.capture_id),
         "has_trees": has_trees,
         "n_trees": len(trees),
         "has_matrix_2d": has_matrix_2d,
@@ -853,45 +858,52 @@ def detect_capabilities(
     }
 
 
-def _build_citation_index(caps: dict[str, Any]) -> dict[str, set[str]]:
-    entities: set[str] = set()
-    evidences: set[str] = set()
-    hypotheses: set[str] = set()
-    figures: set[str] = set(caps.get("figures", {}).keys())
+def _build_citation_index(caps: dict[str, Any]) -> dict[str, dict[str, list[str]]]:
+    idx: dict[str, dict[str, list[str]]] = {k: {} for k in ("entity", "figure", "evidence", "hypothesis")}
+    for fid, fc in caps["figures"].items():
+        idx["figure"][fid] = [fid]
+        idx["entity"].update({e: [e] for e in fc.get("_entity_tokens", ())})
+        if fc["workspace_capture_id"] != fc["capture_id"]:
+            continue
+        for kind in ("evidence", "hypothesis"):
+            for key in fc[kind + "_ids"]:
+                qualified = record_ref(fid, fc["capture_id"], key)
+                for alias in (key, qualified):
+                    idx[kind].setdefault(alias, []).append(qualified)
+    return idx
 
-    for fc in (caps.get("figures") or {}).values():
-        entities.update(fc.get("_entity_tokens") or set())
-        evidences.update(fc.get("evidence_ids") or [])
-        hypotheses.update(fc.get("hypothesis_ids") or [])
-    return {
-        "entity": entities,
-        "evidence": evidences,
-        "hypothesis": hypotheses,
-        "figure": figures,
-    }
+
+def _resolve_citation(kind: str, ref_id: str, location: str, cite_idx: dict[str, dict[str, list[str]]],
+                      diagnostics: list[dict[str, Any]]) -> str:
+    candidates = cite_idx[kind].get(ref_id, [])
+    if len(candidates) == 1:
+        return candidates[0]
+    diagnostics.append({
+        "severity": "FAIL", "location": location, "candidates": candidates,
+        "error_code": "AMBIGUOUS_RECORD" if candidates else "ERR_GRAMMAR_EPISTEMIC_IMBALANCE",
+        "message": f"{'Ambiguous' if candidates else 'Dangling or stale'} @{kind}({ref_id}) citation.",
+        "retry_guidance": "Use one fully qualified candidate." if candidates else "Check figure version and record ID.",
+    })
+    return ref_id
 
 
 def _check_citations(
     text: str,
     location: str,
-    cite_idx: dict[str, set[str]],
+    cite_idx: dict[str, dict[str, list[str]]],
     diagnostics: list[dict[str, Any]],
-) -> None:
-    if not text:
-        return
-    for m in CITATION_RE.finditer(text):
-        kind = m.group(1)
-        ref_id = m.group(2).strip()
-        if ref_id not in cite_idx.get(kind, set()):
-            diagnostics.append(
-                {
-                    "severity": "FAIL",
-                    "error_code": "ERR_GRAMMAR_EPISTEMIC_IMBALANCE",
-                    "location": location,
-                    "message": f"Dangling @{kind}({ref_id}) citation not found in bundle data or .gloss.work ledger.",
-                    "retry_guidance": f"Verify valid {kind} IDs via `glt grammar inspect` / `gloss_query` before citing in living legend.",
-                }
-            )
+) -> str:
+    def resolve(match: re.Match[str]) -> str:
+        ref = _resolve_citation(match[1], match[2].strip(), location, cite_idx, diagnostics)
+        return f"@{match[1]}({ref})"
+
+    if re.search(r"(?<![a-zA-Z_\d])\d", CITATION_RE.sub(" ", text)):
+        diagnostics.append({
+            "severity": "WARN", "error_code": "UNVERIFIED_NUMERIC_PROSE", "location": location,
+            "message": "Free-text numbers have not been checked against the source data.",
+            "retry_guidance": "Use a row-bound value in artifact preview or audit a structured claim.",
+        })
+    return CITATION_RE.sub(resolve, text)
 
 
 def validate_living_spec(
@@ -1057,7 +1069,7 @@ def validate_living_spec(
     # Check Living Legend & Story Step citations (Gate 6: Epistemic integrity)
     legend_text = str(surf.get("legend") or "")
     if legend_text:
-        _check_citations(legend_text, "surface.legend", cite_idx, diagnostics)
+        legend_text = _check_citations(legend_text, "surface.legend", cite_idx, diagnostics)
 
     norm_steps: list[dict[str, Any]] = []
     raw_steps = surf.get("steps") or []
@@ -1077,16 +1089,20 @@ def validate_living_spec(
                         f"Unknown figure {sf!r} in narrative step.",
                         f"Available figures: {sorted(figs.keys())}.",
                     )
-            _check_citations(str(st.get("summary") or ""), f"surface.steps[{s_idx}].summary", cite_idx, diagnostics)
+            summary = _check_citations(str(st.get("summary") or ""), f"surface.steps[{s_idx}].summary", cite_idx, diagnostics)
+            focus_hyp = st.get("focus_hypothesis")
+            if focus_hyp:
+                focus_hyp = _resolve_citation("hypothesis", str(focus_hyp), f"surface.steps[{s_idx}].focus_hypothesis",
+                                              cite_idx, diagnostics)
             norm_steps.append(
                 {
                     "step_id": str(st.get("step_id") or f"step_{s_idx + 1}"),
                     "title": str(st.get("title") or f"步骤 {s_idx + 1}"),
-                    "summary": str(st.get("summary") or ""),
+                    "summary": summary,
                     "figures": sfids or ([primary_fid] if primary_fid else []),
                     "view_id": st.get("view_id"),
                     "highlight_entities": [str(e) for e in (st.get("highlight_entities") or [])],
-                    "focus_hypothesis": st.get("focus_hypothesis"),
+                    "focus_hypothesis": focus_hyp,
                 }
             )
 
@@ -1188,6 +1204,9 @@ def validate_living_spec(
                         dom = [0.0, round(max(abs(real_min), abs(real_max)), 4)] if bop in ("abs_gte", "abs_lte") else [real_min, real_max]
                     init_val = parse_float(sel.get("init"))
                     if init_val is None:
+                        if "init" in sel and sel["init"] is not None:
+                            fail("ERR_GRAMMAR_SCALE_MISMATCH", f"selections.{sel_id}.init",
+                                 "Invalid cutoff value.", "Use one finite number.")
                         init_val = round(abs(cmeta["median"]), 4) if bop in ("abs_gte", "abs_lte") else cmeta["median"]
                     scope = str(sel.get("scope") or "display_subset").strip()
                     if scope != "display_subset":
@@ -1522,6 +1541,7 @@ def validate_living_spec(
             }
         )
 
+    unchecked = any(d["error_code"] == "UNVERIFIED_NUMERIC_PROSE" for d in diagnostics)
     fail_diags = [d for d in diagnostics if d["severity"] == "FAIL"]
     warn_diags = [d for d in diagnostics if d["severity"] == "WARN"]
     ok = len(fail_diags) == 0
@@ -1556,7 +1576,7 @@ def validate_living_spec(
         "error_code": fail_diags[0]["error_code"] if fail_diags else None,
         "summary": (
             f"Living grammar spec passed all 6 gates ({len(norm_views)} views, surface='{surf_type}')."
-            if ok
+            if ok and not warn_diags else f"Grammar accepted with {len(warn_diags)} warning(s). See diagnostics." if ok
             else f"Living grammar spec failed {len(fail_diags)} gate check(s): {fail_diags[0]['message']}"
         ),
         "diagnostics": diagnostics,
@@ -1568,6 +1588,7 @@ def validate_living_spec(
             "persistent_controls": persistent_controls,
             "persistent_controls_limit": BUDGET_LIMITS["max_persistent_controls"],
         },
+        "numeric_prose": {"status": "NOT_RUN", "unbound_numbers": unchecked},
         "normalized_spec": normalized_spec if ok else None,
         "retry_guidance": fail_diags[0].get("retry_guidance") if fail_diags else None,
     }
@@ -1835,6 +1856,7 @@ def load_active_living_spec(
     for art in reversed(fa.get("artifacts") or []):
         candidates.append((b, art))
 
+    rejected: list[str] = []
     for target, art in candidates:
         content = art.get("content")
         if not content:
@@ -1851,10 +1873,13 @@ def load_active_living_spec(
                 "artifact_id": art.get("artifact_id"),
                 "spec": spec,
                 "validation": {
-                    "gate_status": val["gate_status"],
+                    "gate_status": "WARN" if rejected else val["gate_status"],
+                    "rejected_specs": rejected,
                     "budget_usage": val["budget_usage"],
                 },
             }
+
+        rejected.append(val.get("error_code") or "ERR_GRAMMAR_SCHEMA_INVALID")
 
     # 2. Fallback: deterministic zero-LLM cold-start auto-composer
     compose_target: GlossBundle | Path = pdir if (pdir.is_dir() and len(list(pdir.glob("*.gloss"))) >= 2) else b
@@ -1877,7 +1902,8 @@ def load_active_living_spec(
         "artifact_id": None,
         "spec": composed["spec"],
         "validation": {
-            "gate_status": composed["gate_status"],
+            "gate_status": "WARN" if rejected else composed["gate_status"],
+            "rejected_specs": rejected,
             "budget_usage": composed.get("budget_usage"),
         },
     }

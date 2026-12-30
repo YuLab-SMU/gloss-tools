@@ -407,7 +407,7 @@
         if (!s || s.trigger !== "cutoff_gate" || !s.bind) return;
         if (s.bind.figure && s.bind.figure !== crys.figure_id) return;
         var curVal = state.grammarCutoffValues[sid] !== undefined ? state.grammarCutoffValues[sid] : s.init;
-        if (curVal === undefined || !isFinite(curVal)) return;
+        if (curVal === undefined || !isFinite(curVal) || !Object.hasOwn(GLOSS_CUTOFF_OPERATORS, s.bind.op || "gte")) return;
 
         var axBind = s.bind.axis_binding || ((crys.capabilities && crys.capabilities.axis_bindings) || {})[s.bind.field];
         if (!axBind) return;

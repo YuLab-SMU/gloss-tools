@@ -203,7 +203,32 @@ def put_artifact(
     author: str = "agent",
     work_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Create or update a persisted process artifact in the Gloss Object Space."""
+    """Create or update a generic artifact. Only save_unit validates research threads."""
+    return _put_artifact(
+        target_or_bundle, artifact_id, content, kind=kind, title=title, summary=summary,
+        mime_type=mime_type, filename=filename, slot=slot, anchors=anchors, tags=tags,
+        metadata=metadata, author=author, work_dir=work_dir,
+    )
+
+
+def _put_artifact(
+    target_or_bundle: GlossBundle | str | Path,
+    artifact_id: str,
+    content: str | dict[str, Any] | list[Any],
+    *,
+    kind: str,
+    title: str | None = None,
+    summary: str = "",
+    mime_type: str | None = None,
+    filename: str | None = None,
+    slot: str = "dock",
+    anchors: dict[str, Any] | None = None,
+    tags: list[str] | None = None,
+    metadata: dict[str, Any] | None = None,
+    author: str = "agent",
+    work_dir: str | Path | None = None,
+    validated_unit: bool = False,
+) -> dict[str, Any]:
     aid = _validate_artifact_id(artifact_id)
     if not aid:
         return {
@@ -263,6 +288,16 @@ def put_artifact(
     fname = _safe_filename(aid, eff_mime, requested_filename=filename or (Path(existing["file"]).name if existing and existing.get("file") else None))
     rel_file = f"files/{fname}"
     abs_file = adir / rel_file
+    if not validated_unit and (eff_kind.lower() == "research_unit" or
+                               (existing and existing["kind"] == "research_unit")):
+        return {"ok": False, "gate_status": "FAIL", "error_code": "RESERVED_RESEARCH_UNIT",
+                "summary": "Research units require a validated plan and an exact revision.",
+                "retry_guidance": "Use artifact save-unit with the current unit revision."}
+    if any(item.get("artifact_id") != aid and str(item.get("file")).casefold() == rel_file.casefold()
+           for item in items) or abs_file.is_symlink():
+        return {"ok": False, "gate_status": "FAIL", "error_code": "ARTIFACT_FILE_CONFLICT",
+                "summary": "This artifact filename is already in use.",
+                "retry_guidance": "Choose a distinct filename."}
     abs_file.write_text(text_content, encoding="utf-8")
 
     ts = _now_utc()

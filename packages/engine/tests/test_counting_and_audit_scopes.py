@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-import pytest
 
 from fixtures_ground_truth import (
     build_faceted_repeated_entity_bundle,
@@ -12,8 +11,6 @@ from fixtures_ground_truth import (
     build_unmapped_layer_bundle,
 )
 from gloss_tools import audit_bundle, focus_decode, resolve_count_scope
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_a1_grouped_n_rendered_empty_group_real_zero_and_missing_column(tmp_path: Path) -> None:
@@ -162,13 +159,11 @@ def test_a3_errorbar_disambiguation_and_focus_denominator(tmp_path: Path) -> Non
     assert d0["selected_count"] == 1
 
 
-def test_baseline_fig2_promo_counts_fixed() -> None:
+def test_baseline_fig2_promo_counts_fixed(coffee_project: Path) -> None:
     """Verify the two real coffee-shop baseline cases from docs/upgrade-acceptance.md §2."""
-    src = REPO_ROOT / "showcase" / "output"
+    src = coffee_project
     f1 = src / "fig2_store_promo.gloss"
     f2 = src / "fig2_store_promo_v2.gloss"
-    if not ((f1 / "manifest.json").is_file() and (f2 / "manifest.json").is_file()):
-        pytest.skip("showcase/output bundles not built locally")
 
     r1_ok = audit_bundle(f1, claims=[{"id": "p1", "op": "n_rendered", "table": "raw", "where": {"campaign": "Promo"}, "expected": 24, "tol": 0}])["claim_results"][0]
     r1_bad = audit_bundle(f1, claims=[{"id": "p1_bad", "op": "n_rendered", "table": "raw", "where": {"campaign": "Promo"}, "expected": 26, "tol": 0}])["claim_results"][0]

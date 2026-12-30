@@ -18,13 +18,9 @@ from gloss_mcp.server import call_mcp_tool
 from gloss_tools.cli import main as cli_main
 from gloss_tools.daemon import daemon_status, ensure_webapp_daemon, stop_daemon
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-PROMO_BUNDLE = REPO_ROOT / "showcase" / "output" / "fig2_store_promo.gloss"
 
-
-def test_m3_single_instance_daemon_multi_workspace_and_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    if not PROMO_BUNDLE.exists():
-        pytest.skip("Promo showcase bundle not present")
+def test_m3_single_instance_daemon_multi_workspace_and_mcp(coffee_project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    promo_bundle = coffee_project / "fig2_store_promo.gloss"
 
     # Create two isolated project directories
     proj1 = tmp_path / "proj_alpha"
@@ -33,8 +29,8 @@ def test_m3_single_instance_daemon_multi_workspace_and_mcp(tmp_path: Path, monke
     proj2.mkdir()
     b1 = proj1 / "fig_a.gloss"
     b2 = proj2 / "fig_b.gloss"
-    shutil.copytree(PROMO_BUNDLE, b1)
-    shutil.copytree(PROMO_BUNDLE, b2)
+    shutil.copytree(promo_bundle, b1)
+    shutil.copytree(promo_bundle, b2)
 
     state_file = tmp_path / "daemon_state.json"
     monkeypatch.setenv("GLOSS_DAEMON_STATE_FILE", str(state_file))
@@ -83,7 +79,7 @@ def test_m3_single_instance_daemon_multi_workspace_and_mcp(tmp_path: Path, monke
         wt = threading.Thread(target=_watch_sse, daemon=True)
         wt.start()
         time.sleep(0.25)
-        shutil.copytree(PROMO_BUNDLE, proj1 / "fig_new_r_drop.gloss")
+        shutil.copytree(promo_bundle, proj1 / "fig_new_r_drop.gloss")
         wt.join(timeout=5)
         assert len(sse_events) == 1
         assert "fig_new_r_drop" in sse_events[0]["figures_added"]

@@ -23,10 +23,6 @@ from gloss_mcp.server import call_mcp_tool  # noqa: E402
 import benchmark_ablation as ba  # noqa: E402
 from fixtures_ground_truth import build_scatter_text_ground_truth  # noqa: E402
 
-SHOWCASE_OUT = REPO_ROOT / "showcase" / "output"
-FIG2 = SHOWCASE_OUT / "fig2_store_promo.gloss"
-FIG3 = SHOWCASE_OUT / "fig3_ops_heatmap.gloss"
-
 
 def _make_custom_drug_project_bundle(tmp_path: Path) -> Path:
     """Build a fresh non-coffee-shop synthetic bundle (oncology drug resistance) for T10 generalization tests."""
@@ -60,16 +56,16 @@ def _make_custom_drug_project_bundle(tmp_path: Path) -> Path:
     return bdir
 
 
-def test_t10_s47_s50_three_branches_and_weak_evidence_not_refuted(tmp_path: Path) -> None:
-    if not (FIG2.is_dir() and FIG3.is_dir()):
-        pytest.skip("Coffee-shop showcase bundles not present")
+def test_t10_s47_s50_three_branches_and_weak_evidence_not_refuted(coffee_project: Path, tmp_path: Path) -> None:
+    fig2 = coffee_project / "fig2_store_promo.gloss"
+    fig3 = coffee_project / "fig3_ops_heatmap.gloss"
 
     wdir = tmp_path / "fig2_work"
     outliers = ["S47", "S48", "S49", "S50"]
 
     # Branch 1: Supply hub confounder -> REFUTES with preserved counterexamples
     h_hub = upsert_hypothesis(
-        FIG2,
+        fig2,
         hypothesis_id="HYP-HUB-B",
         statement="S47..S50 crash caused by Hub_B cold-chain delay",
         check_spec={
@@ -93,12 +89,12 @@ def test_t10_s47_s50_three_branches_and_weak_evidence_not_refuted(tmp_path: Path
 
     # Branch 2: Peak Wait_Mins in fig3 heatmap -> SUPPORTS with quantitative evidence
     h_wait = upsert_hypothesis(
-        FIG2,
+        fig2,
         hypothesis_id="HYP-WAIT-OVERLOAD",
         statement="Peak-hour wait time overload drives S47..S50 rating drop",
         check_spec={
             "check_id": "CHK-WAIT",
-            "target_bundle": str(FIG3),
+            "target_bundle": str(fig3),
             "feature_row": "Wait_Mins",
             "focus_entities": outliers,
             "expect_direction": "higher",
@@ -111,7 +107,7 @@ def test_t10_s47_s50_three_branches_and_weak_evidence_not_refuted(tmp_path: Path
 
     # Branch 3: Unmeasured app crash log -> UNMEASURED
     h_app = upsert_hypothesis(
-        FIG2,
+        fig2,
         hypothesis_id="HYP-APP-CRASH",
         statement="Mini-program crash rate caused S47..S50 complaints",
         check_spec={
@@ -126,7 +122,7 @@ def test_t10_s47_s50_three_branches_and_weak_evidence_not_refuted(tmp_path: Path
 
     # Follow-up investigation plan (read-only by default!)
     plan = propose_investigation_plan(
-        FIG2,
+        fig2,
         focus_entities=outliers,
         work_dir=wdir,
     )

@@ -16,11 +16,11 @@ jobs:
             target: x86_64
             rust_target: ""
             manylinux: "2_28"
-          - os: macos-14
+          - os: macos-latest
             target: aarch64
-            rust_target: ""
+            rust_target: "aarch64-apple-darwin"
             manylinux: ""
-          - os: macos-14
+          - os: macos-latest
             target: x86_64
             rust_target: "x86_64-apple-darwin"
             manylinux: ""
@@ -43,10 +43,17 @@ jobs:
           working-directory: packages/core-rs/crates/gloss-py
           manylinux: ${{ matrix.manylinux }}
           target: ${{ matrix.rust_target }}
-          args: --release --out dist
+          args: --release --locked --out dist
+      - name: Run the installed extension on the host architecture
+        if: matrix.rust_target != 'x86_64-apple-darwin'
+        shell: bash
+        run: |
+          python -m pip install --no-index packages/core-rs/crates/gloss-py/dist/*.whl
+          python -I -c "import gloss_core_native as c, importlib.metadata as m; assert c.version() == m.version('gloss-core-native')"
       - uses: actions/upload-artifact@v4
         with:
           name: gloss-core-native-${{ matrix.os }}-${{ matrix.target }}
+          if-no-files-found: error
           path: packages/core-rs/crates/gloss-py/dist/*.whl
 
   build-wasm-and-cabi:
@@ -67,4 +74,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: gloss-core-wasm-cabi-linux-x64
+          if-no-files-found: error
           path: release-core/*

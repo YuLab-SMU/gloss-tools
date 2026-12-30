@@ -82,6 +82,8 @@ from . import (
 def _parse_json_arg(raw: str | None) -> Any:
     if not raw:
         return None
+    if raw.lstrip().startswith(("{", "[")):
+        return json.loads(raw)
     p = Path(raw)
     if p.is_file():
         return json.loads(p.read_text(encoding="utf-8"))
@@ -370,6 +372,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("--surface", choices=["workbench", "manuscript-plate", "scrolly-story", "figure-graph"], help="Default presentation surface on open")
     p_exp.add_argument("--compress", action="store_true", help="Force gzip-base64 payload compression regardless of size")
     p_exp.add_argument("--no-compress", action="store_true", help="Force uncompressed JSON payload")
+    p_exp.add_argument("--answer-plans", help="JSON array of snapshot-bound plans for a private archive")
     p_exp.add_argument("--full-grid", action="store_true", help="Inline the full ~1.1 MB offline AG Grid + Driver.js bundle inside the exported HTML")
     p_exp.add_argument("--out", help="Optional JSON receipt output file")
 
@@ -451,6 +454,46 @@ def build_parser() -> argparse.ArgumentParser:
     # 13. artifact (First-class persisted process artifacts in Gloss Object Space)
     p_art = sub.add_parser("artifact", help="Persist, read, list, or remove Agent-generated artifacts in a Gloss Object Space.")
     asub = p_art.add_subparsers(dest="artifact_cmd", required=True)
+
+    for cmd in ("save-unit", "unit", "open-unit", "export-unit"):
+        unit = asub.add_parser(cmd, help=f"{cmd} — revisioned project research unit")
+        unit.add_argument("target", help="Project directory")
+        unit.add_argument("--id", required=True, dest="unit_id")
+        if cmd == "save-unit":
+            choice = unit.add_mutually_exclusive_group()
+            choice.add_argument("--plan", help="Current context.plan, as JSON or file")
+            choice.add_argument("--task-id", help="Save an existing live task with both base fields")
+            unit.add_argument("--base-revision", type=int)
+            unit.add_argument("--base-snapshot")
+            unit.add_argument("--unit-revision", type=int, default=0)
+            unit.add_argument("--review", help="Allowlist of scoped columns and evidence refs (JSON or file). Use alone with --unit-revision to revise access.")
+        else:
+            unit.add_argument("--share-mode", choices=("archive", "review", "public"), default="review")
+        if cmd == "export-unit":
+            unit.add_argument("--out", required=True)
+            unit.add_argument("--allow-public", action="store_true")
+            unit.add_argument("--expect-digest", help="Write only the exact digest previewed with artifact unit.")
+        if cmd == "open-unit":
+            unit.add_argument("--no-browser", action="store_true")
+
+    pa_ctx = asub.add_parser("context", help="Collect bounded, read-only facts for a question.")
+    pa_ctx.add_argument("target")
+    pa_ctx.add_argument("--question", required=True)
+    pa_ctx.add_argument("--focus", required=True, help="JSON or file with figure, table, entities, hypothesis_id or evidence_id")
+    pa_ctx.add_argument("--out")
+    pa_preview = asub.add_parser("preview", help="Compile a scoped answer without changing the project.")
+    pa_preview.add_argument("target")
+    pa_preview.add_argument("--plan", required=True, help="JSON or file with context.plan and selected blocks")
+    pa_preview.add_argument("--out")
+    for command in ("live", "publish", "close"):
+        task_parser = asub.add_parser(command, help=f"{command} — ephemeral answers in an open local Canvas")
+        task_parser.add_argument("target", help="Mounted project directory")
+        if command == "publish":
+            task_parser.add_argument("--plan", required=True, help="JSON or file with a fresh context.plan")
+        if command != "live":
+            task_parser.add_argument("--task-id", required=command == "close")
+            task_parser.add_argument("--base-revision", type=int, required=command == "close")
+            task_parser.add_argument("--base-snapshot", required=command == "close")
 
     pa_put = asub.add_parser("put", help="Save or update a process artifact (widget, lens, layout, script, view, note, data).")
     pa_put.add_argument("target", help="Path to a .gloss bundle or project directory")
@@ -1004,6 +1047,7 @@ def main(argv: list[str] | None = None) -> int:
                 include_comments=bool(args.include_comments),
                 include_evidence=bool(args.include_evidence),
                 full_grid=bool(args.full_grid),
+                answer_plans=_parse_json_arg(args.answer_plans),
             )
             return emit(res, args.out)
 
@@ -1084,6 +1128,38 @@ def main(argv: list[str] | None = None) -> int:
             return emit(res, args.out)
 
         if args.cmd == "artifact":
+            if args.artifact_cmd in ("save-unit", "unit", "open-unit", "export-unit"):
+                from .research_units import export_unit, open_unit, project_unit, save_unit
+
+                if args.artifact_cmd == "save-unit":
+                    result = save_unit(args.target, args.unit_id, plan=_parse_json_arg(args.plan),
+                                       unit_revision=args.unit_revision, review=_parse_json_arg(args.review),
+                                       task_id=args.task_id, base_revision=args.base_revision, base_snapshot=args.base_snapshot)
+                elif args.artifact_cmd == "export-unit":
+                    result = export_unit(args.target, args.unit_id, args.out, share_mode=args.share_mode,
+                                         allow_public=args.allow_public, expect_digest=args.expect_digest)
+                elif args.artifact_cmd == "open-unit":
+                    result = open_unit(args.target, args.unit_id, args.share_mode, open_browser=not args.no_browser)
+                else:
+                    result = project_unit(args.target, args.unit_id, args.share_mode)
+                return emit(result, None)
+            if args.artifact_cmd in ("live", "publish", "close"):
+                from .daemon import live_answer_command
+
+                return emit(live_answer_command(args.target, args.artifact_cmd,
+                            plan=_parse_json_arg(args.plan) if args.artifact_cmd == "publish" else None,
+                            task_id=getattr(args, "task_id", None), base_revision=getattr(args, "base_revision", None),
+                            base_snapshot=getattr(args, "base_snapshot", None)), None)
+            if args.artifact_cmd in ("context", "preview"):
+                from .answers import answer_context, preview_answer
+
+                if args.out and any(p.name.endswith((".gloss", ".gloss.zip")) for p in
+                                    (Path(args.out).resolve(), *Path(args.out).resolve().parents)):
+                    return emit({"ok": False, "gate_status": "FAIL", "error_code": "ERR_MUTATE_READONLY_CRYSTAL",
+                                 "summary": "Choose an output path outside the source crystal."})
+                if args.artifact_cmd == "context":
+                    return emit(answer_context(args.target, args.question, _parse_json_arg(args.focus)), args.out)
+                return emit(preview_answer(args.target, _parse_json_arg(args.plan)), args.out)
             if args.artifact_cmd == "put":
                 if args.content_file:
                     content_val: Any = Path(args.content_file).read_text(encoding="utf-8")

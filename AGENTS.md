@@ -24,3 +24,7 @@ Canonical specifications live in [`docs/README.md`](docs/README.md), [`docs/prod
 - `packages/canvas/`: Pure static web **Investigation & Constrained Styling Canvas** plus self-contained **Living Research Unit** exporter (superseding narrow static review cards).
 - `showcase/`: End-to-end reproducible hero workflows (open-world outlier investigation loop + one-crystal-multi-view intelligent publication loop).
 - `evals/`: Controlled benchmark suite measuring outlier attribution accuracy, zero-distortion intelligent styling, silent-drop recall, and quantitative claim reconciliation.
+
+## Release workflow
+
+Read [LESSONS.md](LESSONS.md), [product decisions](docs/product-decisions.md) and the [subsystem index](docs/subsystems/README.md) before changing behavior. Follow [verification and release checks](docs/code-standards.md). The [v0.8 plan](docs/upgrade-v0.8.md) covers the research-unit workflow.

@@ -28,6 +28,7 @@ from .bundle import load_bundle
 from .comments import add_comment, delete_comment, import_comments, list_comments, reply_comment, set_comment_status
 from .figure_diff import diff_figures
 from .fidelity_gate import verify_view
+from .live_answers import LiveAnswers
 from .living_grammar import load_active_living_spec
 from .living_unit import (
     _build_single_figure_entry,
@@ -39,6 +40,7 @@ from .living_unit import (
 from .perceptual_gate import audit_perceptual
 from .project_graph import build_project_index
 from .query import query_bundle
+from .research_units import project_unit, unit_html
 from .semantic_graph import build_semantic_graph, export_compact_canvas_graph, read_semantic_graph
 from .view_compiler import compile_view, promote_canvas_edits
 from .workspace import (
@@ -491,7 +493,9 @@ def _build_bootstrap_payload(
             "lineage_edges": idx_doc.get("lineage_edges") or [],
             "figures": fig_recs,
         },
-        "project_crystals": project_crystals,
+        # A different primary figure must not renumber a project's figures.
+        "project_crystals": {s["figure_id"]: project_crystals[s["figure_id"]] for s in figure_summaries}
+                            | project_crystals,
         "figure_summaries": figure_summaries,
         "semantic_graph": sem_graph_compact,
     }
@@ -510,6 +514,48 @@ def create_workbench_server(
     webapp_dir = load_webapp_dir()
     token = session_token or secrets.token_urlsafe(24)
     lock = threading.RLock()
+
+    # A preview URL must never double as an owner Canvas URL. Serve only a pinned
+    # projection on a separate loopback origin, with no bootstrap, API or query options.
+    previews: dict[str, tuple[Path, str, str, str]] = {}
+    preview_server: ThreadingHTTPServer | None = None
+
+    class UnitPreviewHandler(BaseHTTPRequestHandler):
+        def log_message(self, *args: Any) -> None:
+            pass  # Do not log capability URLs.
+
+        def do_GET(self) -> None:  # noqa: N802
+            with lock:
+                grant = previews.get(self.path)
+            if not grant or self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
+                self.send_error(404)
+                return
+            project, uid, mode, digest = grant
+            view = project_unit(project, uid, mode)
+            if not view.get("ok") or view["digest"] != digest:
+                with lock:
+                    previews.pop(self.path, None)
+                self.send_error(410)
+                return
+            raw = unit_html(view).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    def preview_url(project: Path, uid: str, mode: str, digest: str) -> str:
+        nonlocal preview_server
+        with lock:
+            if preview_server is None:
+                preview_server = ThreadingHTTPServer(("127.0.0.1", 0), UnitPreviewHandler)
+                threading.Thread(target=preview_server.serve_forever, daemon=True).start()
+            key = "/" + secrets.token_urlsafe(24)
+            previews[key] = project, uid, mode, digest
+            return f"http://127.0.0.1:{preview_server.server_port}{key}"
 
     workspaces: dict[str, dict[str, Any]] = {}
     state_ctx: dict[str, Any] = {
@@ -537,6 +583,7 @@ def create_workbench_server(
                 "project_dir": project_dir,
                 "primary_bp": primary_bp,
                 "primary_figure_id": primary_bp.stem,
+                "answers": workspaces.get(ws_id, {}).get("answers") or LiveAnswers(project_dir, ws_id),
                 "mounted_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             }
             workspaces[ws_id] = rec
@@ -591,7 +638,7 @@ def create_workbench_server(
 
         def _parse_url(self) -> tuple[str, dict[str, list[str]]]:
             u = urlparse(self.path)
-            return u.path, parse_qs(u.query)
+            return u.path, parse_qs(u.query, keep_blank_values=True)
 
         def _q1(self, qs: dict[str, list[str]], key: str) -> str | None:
             vals = qs.get(key)
@@ -679,6 +726,21 @@ def create_workbench_server(
             req_fig = self._q1(qs, "fig") or (ws["primary_figure_id"] if ws else "")
             ws_id = ws["ws_id"] if ws else ""
 
+            uid = self._q1(qs, "unit")
+            if "unit" in qs or "share_mode" in qs:
+                mode = self._q1(qs, "share_mode") or "review"
+                if not uid or not ws or self._q1(qs, "ws") != ws_id or any(
+                        len(qs.get(k, [])) > 1 for k in ("unit", "share_mode", "ws")):
+                    self._send_json(404, {"ok": False, "error_code": "WORKSPACE_NOT_MOUNTED"})
+                    return
+                if mode != "archive":
+                    view = project_unit(ws["project_dir"], uid, mode)
+                    if not view["ok"]:
+                        self._send_json(404, view)
+                        return
+                    self._send_bytes(200, unit_html(view).encode(), "text/html; charset=utf-8",
+                                     extra_headers={"Cache-Control": "no-store"})
+                    return
             if webapp_dir is not None and (webapp_dir / "index.html").is_file():
                 html_doc = (webapp_dir / "index.html").read_text(encoding="utf-8")
                 boot_cfg = {
@@ -808,6 +870,7 @@ def create_workbench_server(
                     {
                         "ok": True,
                         "service": "gloss-webapp",
+                        "research_units": True,
                         "pid": os.getpid(),
                         "host": host,
                         "port": state_ctx["port"],
@@ -842,6 +905,20 @@ def create_workbench_server(
 
             if ws is None:
                 self._send_json(400, {"ok": False, "error": "No workspace mounted. Mount via POST /api/workspaces/mount."})
+                return
+
+            if path == "/api/unit":
+                if self._q1(qs, "ws") != ws["ws_id"]:
+                    self._send_json(404, {"ok": False, "error_code": "WORKSPACE_NOT_MOUNTED"})
+                    return
+                mode = self._q1(qs, "share_mode") or "review"
+                if any(len(qs.get(k, [])) > 1 for k in ("unit", "share_mode", "ws")):
+                    self._send_json(400, {"ok": False, "error_code": "INVALID_UNIT_REQUEST"})
+                    return
+                view = project_unit(ws["project_dir"], self._q1(qs, "unit"), mode)
+                if view["ok"] and self._q1(qs, "frame") == "1":
+                    view = {"ok": True, "digest": view["digest"], "frame": unit_html(view, canvas=True)}
+                self._send_json(200 if view["ok"] else 409, view)
                 return
 
             if path == "/api/bootstrap":
@@ -941,6 +1018,9 @@ def create_workbench_server(
                 return
 
             if path == "/api/events":
+                if self._q1(qs, "ws") and self._q1(qs, "ws") != ws["ws_id"]:
+                    self._send_json(404, {"ok": False, "error_code": "WORKSPACE_NOT_MOUNTED"})
+                    return
                 # Fine-grained Delta SSE (<500 B events instead of re-sending multi-MB envelopes!)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -950,6 +1030,7 @@ def create_workbench_server(
                 with lock:
                     state_ctx["active_sse_clients"] += 1
                 ws_id = ws["ws_id"]
+                answer_seq = None
                 last_dir = ws["project_dir"]
                 last_fp, last_figs = _snapshot_workspace_fingerprints(last_dir)
                 try:
@@ -958,8 +1039,14 @@ def create_workbench_server(
                     while True:
                         time.sleep(0.35)
                         cur_ws = _resolve_ws(ws_id)
-                        if cur_ws is None:
+                        if cur_ws is None or cur_ws["ws_id"] != ws_id:
                             break
+                        changes = cur_ws["answers"].updates(answer_seq)
+                        if changes:
+                            payload = json.dumps(changes, separators=(",", ":"))
+                            self.wfile.write(f"event: answer_update\ndata: {payload}\n\n".encode())
+                            self.wfile.flush()
+                        answer_seq = changes["seq"] if changes else (answer_seq or 0)
                         cur_dir = cur_ws["project_dir"]
                         cur_fp, cur_figs = _snapshot_workspace_fingerprints(cur_dir)
                         if cur_dir != last_dir:
@@ -1039,9 +1126,33 @@ def create_workbench_server(
                 )
                 return
 
+            if path == "/api/answers" and (not isinstance(body, dict) or not isinstance(body.get("ws_id", ""), str)):
+                self._send_json(400, {"ok": False, "error_code": "INVALID_REQUEST"})
+                return
             ws = _resolve_ws(body.get("ws_id") or self._q1(qs, "ws"))
             if ws is None:
                 self._send_json(400, {"ok": False, "error": "No workspace mounted"})
+                return
+
+            if path == "/api/unit/preview":
+                mode, uid = body.get("share_mode"), body.get("unit_id")
+                if body.get("ws_id") != ws["ws_id"] or mode not in ("review", "public"):
+                    self._send_json(400, {"ok": False, "error_code": "INVALID_UNIT_REQUEST"})
+                    return
+                view = project_unit(ws["project_dir"], uid, mode)
+                if not view["ok"] or view["digest"] != body.get("digest"):
+                    self._send_json(409, {"ok": False, "error_code": "STALE_UNIT_VIEW"})
+                    return
+                self._send_json(200, {"ok": True, "url": preview_url(ws["project_dir"], uid, mode, view["digest"])})
+                return
+
+            if path == "/api/answers":
+                requested = {v for v in (body.get("ws_id"), self._q1(qs, "ws")) if v}
+                if requested != {ws["ws_id"]}:
+                    self._send_json(404, {"ok": False, "error_code": "WORKSPACE_NOT_MOUNTED",
+                                         "summary": "Open this project in the local Canvas before publishing."})
+                    return
+                self._send_json(200, ws["answers"].command(body))
                 return
 
             if path == "/api/switch-project":
@@ -1468,6 +1579,12 @@ def create_workbench_server(
 
     class _QuietThreadingHTTPServer(ThreadingHTTPServer):
         daemon_threads = True
+
+        def server_close(self) -> None:
+            if preview_server:
+                preview_server.shutdown()
+                preview_server.server_close()
+            super().server_close()
 
         def handle_error(self, request: Any, client_address: Any) -> None:
             exc = sys.exc_info()[1]

@@ -27,6 +27,7 @@ Demonstrates both Hero Loops end-to-end:
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -53,7 +54,7 @@ from gloss_tools import (  # noqa: E402
     upsert_hypothesis,
 )
 
-GLOSS_R_REPO = Path("/Users/xiayh/Projects/gloss")
+GLOSS_R_REPO = Path(os.environ.get("GLOSS_R_PATH", REPO_ROOT.parent / "gloss"))
 WORK_OUT = REPO_ROOT / "showcase" / "output"
 
 

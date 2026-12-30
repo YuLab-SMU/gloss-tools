@@ -19,8 +19,6 @@ from gloss_tools import (
 )
 from gloss_tools.cli import main as cli_main
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
 
 def test_a4_unified_receipts_across_python_cli_mcp_and_html(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     b1, gt = build_scatter_text_ground_truth(tmp_path, version=1)
@@ -151,13 +149,11 @@ def test_a8_generic_audit_feedback_and_cross_version_convergence_without_plugins
     assert conv["gate_status"] == "WARN"
 
 
-def test_baseline_fig2_feedback_and_convergence_fixed() -> None:
+def test_baseline_fig2_feedback_and_convergence_fixed(coffee_project: Path) -> None:
     """Verify baseline feedback & convergence defect on real showcase fig2_store_promo -> v2."""
-    src = REPO_ROOT / "showcase" / "output"
+    src = coffee_project
     old = src / "fig2_store_promo.gloss"
     new = src / "fig2_store_promo_v2.gloss"
-    if not ((old / "manifest.json").is_file() and (new / "manifest.json").is_file()):
-        pytest.skip("showcase/output bundles not built locally")
 
     fb = compile_feedback_packet(old, save=False)
     assert fb["gate_status"] == "WARN"

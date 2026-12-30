@@ -19,8 +19,10 @@ import os
 from pathlib import Path
 import struct
 import sys
+from tempfile import TemporaryDirectory
 import time
 from typing import Any
+from zipfile import ZipFile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,7 +42,7 @@ def _assert_close(a: float | None, b: float | None, tol: float = 1e-6, label: st
         raise AssertionError(f"Float parity mismatch for {label}: py={a!r} vs rs={b!r}")
 
 
-def _discover_sample_bundles() -> list[Path]:
+def _discover_sample_bundles(fallback: Path) -> list[Path]:
     cands: list[Path] = []
     for base in (ROOT / "showcase", ROOT / "packages" / "engine" / "tests"):
         if not base.exists():
@@ -48,6 +50,12 @@ def _discover_sample_bundles() -> list[Path]:
         for p in sorted(base.rglob("*.gloss")):
             if p.is_dir() and (p / "asset-map.json").is_file() and (p / "scene" / "scene.svg").is_file():
                 cands.append(p)
+    if not cands:
+        with ZipFile(ROOT / "packages" / "testdata" / "coffee.zip") as archive:
+            archive.extractall(fallback)
+        cands = sorted(fallback.glob("*.gloss"))
+    if not cands:
+        raise RuntimeError("No reference bundles for SVG parity")
     return cands[:8]
 
 
@@ -256,15 +264,16 @@ def main() -> int:
         print(json.dumps({"ok": False, "error": "Rust backend not active", "backend": info}, indent=2))
         return 1
 
-    bundles = _discover_sample_bundles()
-    report = {
-        "ok": True,
-        "backend": info,
-        "tabular_csc": _check_tabular_and_csc(),
-        "spatial_rtree": _check_spatial_rtree(),
-        "layout_algebra": _check_layout_algebra(),
-        "svg_fidelity_perceptual": _check_svg_fidelity_and_perceptual(bundles),
-    }
+    with TemporaryDirectory() as tmp:
+        bundles = _discover_sample_bundles(Path(tmp))
+        report = {
+            "ok": True,
+            "backend": info,
+            "tabular_csc": _check_tabular_and_csc(),
+            "spatial_rtree": _check_spatial_rtree(),
+            "layout_algebra": _check_layout_algebra(),
+            "svg_fidelity_perceptual": _check_svg_fidelity_and_perceptual(bundles),
+        }
     if args.json:
         print(json.dumps(report, indent=2))
     else:

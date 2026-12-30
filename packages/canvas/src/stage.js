@@ -643,8 +643,10 @@
     var hasSelLabels = Object.keys(selHits.labels).length > 0;
     var hasHovMarks = Object.keys(hovHits.marks).length > 0;
     var hasHovLabels = Object.keys(hovHits.labels).length > 0;
-    var hasSelFocus = selEnts.length > 0 || hasSelMarks || Boolean(selClade);
-    var hasHovFocus = hovEnts.length > 0 || hasHovMarks || Boolean(hovClade);
+    // Review selections survive editing, but their emphasis must not distort the style preview.
+    var reviewing = state.uiMode !== "edit";
+    var hasSelFocus = reviewing && (selEnts.length > 0 || hasSelMarks || Boolean(selClade));
+    var hasHovFocus = reviewing && (hovEnts.length > 0 || hasHovMarks || Boolean(hovClade));
     var hasAnyFocus = hasSelFocus || hasHovFocus;
     var hasAnyHitMarks = hasSelMarks || hasHovMarks;
     var hasAnyHitLabels = hasSelLabels || hasHovLabels;
@@ -655,16 +657,17 @@
     var isDistinctHoverOverSelection = hasSelFocus && hasHovFocus &&
       !(selClade && hovClade && selClade.nodeKey === hovClade.nodeKey) &&
       !(selEnts.length === 1 && hovEnts.length === 1 && selEnts[0] === hovEnts[0] && !selClade && !hovClade);
-    var hasCutoffMarks = Boolean(cutoffFilter && cutoffFilter.active && Object.keys(cutoffFilter.marks).length > 0);
+    var hasCutoffMarks = Boolean(cutoffFilter && cutoffFilter.active && Object.keys(cutoffFilter.scope).length > 0);
     var curtainActive = Boolean(state.curtainCompare && (crys.editDoc.activeViewId || "__original__") !== "__original__");
 
     // 1. Dense Canvas2D accelerated point leaves: O(K) highlights + single-element GPU dim!
     var hasDenseLeaves = Boolean(svg.__glossDense && typeof GlossDenseScatter !== "undefined");
     if (hasDenseLeaves) {
       GlossDenseScatter.renderHighlights(crys, svg, uiG, {
-        selMarks: selHits.marks,
-        hovMarks: hovHits.marks,
+        selMarks: reviewing ? selHits.marks : {},
+        hovMarks: reviewing ? hovHits.marks : {},
         cutoffMarks: cutoffFilter ? cutoffFilter.marks : null,
+        cutoffScope: cutoffFilter ? cutoffFilter.scope : null,
         hasCutoffMarks: hasCutoffMarks,
         hasSelFocus: hasSelFocus,
         hasHovFocus: hasHovFocus,
@@ -785,7 +788,7 @@
             setStyleIfChanged(node.style, "opacity", isDistinctHoverOverSelection ? "0.15" : "0.18");
             anyModified = true;
           }
-        } else if (!hasAnyFocus && hasCutoffMarks && em.semantic_role === "data_mark") {
+        } else if (!hasAnyFocus && hasCutoffMarks && cutoffFilter.scope[eid] && em.semantic_role === "data_mark") {
           // Context-preserving `dim_unmatched` projection (never deletes marks!)
           if (cutoffFilter.marks[eid]) {
             setStyleIfChanged(node.style, "opacity", "1");
@@ -2497,11 +2500,13 @@
       if (state.activeFigId === fid) { setActiveFigure(state.stageFigIds[0], true); return; }
     } else {
       state.stageFigIds.push(fid);
-      // Anti-"postage-stamp" yield on laptop viewports (<1220px) when opening 2+ charts side-by-side
-      if (state.stageFigIds.length >= 2 && window.innerWidth < 1220) {
+      // Use actual stage space: a wide window can still have both sidebars open.
+      if (state.stageFigIds.length >= 2) {
+        var viewport = document.getElementById("stage-viewport");
+        var narrowPair = viewport && viewport.clientWidth < 2 * 540 + 50;
         var yielded = false;
-        if (state.drawerOpen) { state.drawerOpen = false; state._drawerUserToggled = true; yielded = true; }
-        if (!keepInspector && window.innerWidth < 1060 && state.dockOpen) { state.dockOpen = false; yielded = true; }
+        if (window.innerWidth < 1220 && state.drawerOpen) { state.drawerOpen = false; state._drawerUserToggled = true; yielded = true; }
+        if (!keepInspector && narrowPair && state.dockOpen) { state.dockOpen = false; yielded = true; }
         if (yielded) showToast("已自动收起边栏以确保双图清晰可读（可随时从右上角重新展开）");
       }
     }
@@ -2619,10 +2624,21 @@
     var cols = totalBoards <= 1
       ? 1
       : (availW < 640 ? (totalBoards > 2 && availH / totalBoards < 175 ? 2 : 1) : (totalBoards <= 2 ? 2 : Math.min(3, Math.ceil(Math.sqrt(totalBoards)))));
+    var headerH = state.reading ? 0 : 34;
+    // Compare both fits using the smaller chart scale. Wide plots often read better stacked.
+    if (totalBoards === 2 && state.stageFigIds.length === 2 && cols === 2) {
+      var pair = state.stageFigIds.map(function (id) { return state.crystals[id]; });
+      function minScale(w, h) {
+        return Math.min.apply(null, pair.map(function (c) {
+          return c ? Math.min(w / c.widthPt, (h - headerH) / c.heightPt) : 0;
+        }));
+      }
+      if (minScale(availW, (availH - 14) / 2) > minScale((availW - 14) / 2, availH)) cols = 1;
+    }
     var rows = Math.max(1, Math.ceil(totalBoards / cols));
     var cellW = (availW - (cols - 1) * 14) / cols;
     var cellH = (availH - (rows - 1) * 14) / rows;
-    return { availW: availW, availH: availH, cols: cols, rows: rows, cellW: cellW, cellH: cellH, headerH: state.reading ? 0 : 34 };
+    return { availW: availW, availH: availH, cols: cols, rows: rows, cellW: cellW, cellH: cellH, headerH: headerH };
   }
 
   /* Zero-destruction 60fps geometry reflow for mounted Workbench boards (never wipes SVGs or Canvas2D!) */

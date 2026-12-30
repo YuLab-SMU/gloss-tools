@@ -59,6 +59,25 @@
       return html + escHtml(value.slice(last));
     }
 
+    function recordRef(c, id) {
+      var cap = c.workspace?.workspace?.source_capture_id || c.workspace?.source_capture_id || c.capture_id;
+      return [c.figure_id, cap, id].join("::");
+    }
+
+    function resolveRecord(kind, id, figures) {
+      var hits = [];
+      Object.values(figures).forEach(function (c) {
+        var ws = c.workspace, cap = ws?.workspace?.source_capture_id || ws?.source_capture_id;
+        if (!ws || (cap && cap !== c.capture_id)) return;
+        var list = kind === "evidence" ? ws.evidence : ws.hypotheses;
+        (list || []).forEach(function (entry) {
+          var local = entry[kind + "_id"];
+          if (local && (local === id || recordRef(c, local) === id)) hits.push({ c:c, entry:entry, id:local });
+        });
+      });
+      return hits.length === 1 ? hits[0] : null;
+    }
+
     function checkFeature(check) {
       if (typeof check.compared_feature === "string" && check.compared_feature) return check.compared_feature;
       // Older engine receipts have a fixed template but no compared_feature field.
@@ -66,15 +85,22 @@
       return m && m[1];
     }
 
-    function scope(check, figures, order) {
-      var raw = String(check.target_scope || "");
+    // Naming a file in prose is enough for navigation. Only a bound receipt
+    // can turn that name into a verified target for comparison.
+    function fileReference(raw, figures, order) {
       var split = /^(.*\.gloss(?:\.zip)?)(?::(.+))?$/i.exec(raw);
       var file = split ? split[1] : raw, table = split && split[2] || "";
       var fid = file.split(/[\\/]/).pop().replace(/\.gloss(?:\.zip)?$/i,"");
       var target = split && own(figures,fid);
-      var mismatch = target && check.bound_capture_id && target.capture_id !== check.bound_capture_id;
-      var i = target && !mismatch ? order.indexOf(fid) : -1;
-      return { file:file, table:table, number:i+1, mismatch:Boolean(mismatch), target:i >= 0 ? target : null };
+      return {file:file, table:table, number:target ? order.indexOf(fid)+1 : 0};
+    }
+
+    function scope(check, figures, order) {
+      var ref = fileReference(String(check.target_scope || ""), figures, order);
+      var target = ref.number && own(figures,order[ref.number - 1]);
+      var mismatch = Boolean(target && check.bound_capture_id && target.capture_id !== check.bound_capture_id);
+      var bound = target && check.bound_capture_id && !mismatch;
+      return {...ref, number:bound ? ref.number : 0, mismatch:mismatch, target:bound ? target : null};
     }
 
     // A comparison can be across columns of a matrix or rows of a table.
@@ -101,5 +127,5 @@
       }
     }
 
-    return { copyName:copyName, guide:guide, atom:atom, prose:prose, checkFeature:checkFeature, scope:scope, featureKind:featureKind };
+    return { recordRef:recordRef, resolveRecord:resolveRecord, copyName:copyName, guide:guide, atom:atom, prose:prose, checkFeature:checkFeature, fileReference:fileReference, scope:scope, featureKind:featureKind };
   })();

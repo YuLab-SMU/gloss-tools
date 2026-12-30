@@ -14,8 +14,6 @@ from gloss_mcp import call_mcp_tool
 from gloss_tools import audit_bundle, diff_figures, resign_bundle_manifest
 from gloss_tools.cli import main as cli_main
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
 
 def _tree_digest(path: Path) -> str:
     h = hashlib.sha256()
@@ -303,13 +301,11 @@ def test_d2_manuscript_anchoring_revision_checklist_zero_write_and_determinism(t
     assert Path(saved["saved_path"]).parent.name == "revisions"
 
 
-def test_flagship_coffee_shop_4_claim_revision_report(tmp_path: Path) -> None:
+def test_flagship_coffee_shop_4_claim_revision_report(coffee_project: Path, tmp_path: Path) -> None:
     """Reproduce the exact 4-sentence flagship scenario from docs/upgrade-plan.md §1 on real fig2 -> fig2_v2."""
-    src = REPO_ROOT / "showcase" / "output"
+    src = coffee_project
     old = src / "fig2_store_promo.gloss"
     new = src / "fig2_store_promo_v2.gloss"
-    if not ((old / "manifest.json").is_file() and (new / "manifest.json").is_file()):
-        pytest.skip("showcase/output bundles not built locally")
 
     ms = tmp_path / "coffee_paper.md"
     ms.write_text(

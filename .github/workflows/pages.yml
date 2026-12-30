@@ -7,6 +7,9 @@ on:
     paths:
       - "site/**"
       - "showcase/data/tree-notes/**"
+      - "showcase/run_research_unit.py"
+      - "packages/testdata/coffee.zip"
+      - "packages/engine/src/gloss_tools/**"
       - "docs/**"
       - "CHANGELOG.md"
       - "packages/canvas/**"

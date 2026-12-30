@@ -297,7 +297,7 @@ def test_perceptual_gate_detects_dynamite_truncated_bar_small_n_box_and_overplot
     assert "PERCEPTUAL_HEATMAP_UNCLUSTERED" in hm_codes
 
 
-def test_skill_rubric_and_mcp_integration(tmp_path: Path):
+def test_skill_rubric_and_mcp_integration(coffee_project: Path, tmp_path: Path):
     # Direct skill reference lookup + path traversal rejection
     sk = read_skill("gloss-view-design")
     assert sk["ok"] is True
@@ -324,10 +324,9 @@ def test_skill_rubric_and_mcp_integration(tmp_path: Path):
     assert "Points of View" in resp["result"]["contents"][0]["text"]
 
     # MCP gloss_audit with include_perceptual=True
-    fig3 = REPO_ROOT / "showcase" / "output" / "fig3_ops_heatmap.gloss"
-    if fig3.is_dir():
-        mcp_res = call_mcp_tool("gloss_audit", {"bundle_path": str(fig3), "include_perceptual": True})
-        assert mcp_res["isError"] is False
-        parsed = json.loads(mcp_res["content"][0]["text"])
-        assert "perceptual_audit" in parsed
-        assert parsed["perceptual_audit"]["perceptual_status"] == "PASS"
+    fig3 = coffee_project / "fig3_ops_heatmap.gloss"
+    mcp_res = call_mcp_tool("gloss_audit", {"bundle_path": str(fig3), "include_perceptual": True})
+    assert mcp_res["isError"] is False
+    parsed = json.loads(mcp_res["content"][0]["text"])
+    assert "perceptual_audit" in parsed
+    assert parsed["perceptual_audit"]["perceptual_status"] == "PASS"
