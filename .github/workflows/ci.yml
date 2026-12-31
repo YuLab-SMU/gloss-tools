@@ -91,3 +91,5 @@ jobs:
           python -m pip install playwright
           python -m playwright install --with-deps chromium
           python scripts/verify_research_units.py
+      - name: Verify the clusterProfiler gallery and offline files
+        run: python scripts/verify_studies.py

@@ -2,7 +2,7 @@
 
 **让你的 AI Agent 天生会画“可点击、不丢点、改不歪、能指着聊”的科研图表**
 
-**[用户教程](https://yulab-smu.top/gloss-tools/docs.html) · [在线交互练习](https://yulab-smu.top/gloss-tools/examples.html) · [打开自己的图](https://yulab-smu.top/gloss-tools/canvas/)**
+**[用户教程](https://yulab-smu.top/gloss-tools/docs.html) · [研究案例](https://yulab-smu.top/gloss-tools/studies.html) · [在线交互练习](https://yulab-smu.top/gloss-tools/examples.html) · [打开自己的图](https://yulab-smu.top/gloss-tools/canvas/)**
 
 **[v0.8.0 下载](https://github.com/YuLab-SMU/gloss-tools/releases/tag/v0.8.0)** · 保存追问和原始行，按字段生成可离线搜索的审阅件。[试着核对 S48](https://yulab-smu.top/gloss-tools/demos/stores-review.html) · [查看授权和导出步骤](docs/guide/11-research-units.md)
 
