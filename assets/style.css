@@ -244,7 +244,7 @@ html[data-lang="en"] .i18n-zh { display: none !important; }
 .nav-actions button:hover { background: var(--bg-subtle); }
 #btn-menu, [data-theme="light"] .sun, [data-theme="dark"] .moon { display: none; }
 
-@media (max-width: 900px) {
+@media (max-width: 1040px) {
   :root { --nav-h: 64px; }
   #btn-menu { display: grid; }
   .nav-links {

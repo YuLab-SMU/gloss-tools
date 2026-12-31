@@ -1,0 +1,33 @@
+"_row_id","gene","pathway","T1","T2","T5","FDR21","FC21","FDR52","FC52","label","contrast","change"
+1,"maker-LG06-augustus-gene-30.24","Sesquiterpenoid and triterpenoid biosynthesis",0.408898,1.003999,7.735517,3.91e-05,1.31224,7.76e-21,2.812607,"LG06 / 30.24","T2 / T1",1.31224
+2,"maker-LG06-snap-gene-32.13","Sesquiterpenoid and triterpenoid biosynthesis",0.995293,2.126934,19.80686,0.007789,1.123222,2.63e-38,3.07943,"LG06 / 32.13","T2 / T1",1.123222
+3,"maker-LG08-snap-gene-1093.3","Sesquiterpenoid and triterpenoid biosynthesis",0.652598,1.505193,21.84304,3e-06,1.23136,2.41e-53,3.728275,"LG08 / 1093.3","T2 / T1",1.23136
+4,"NewGene_5848","Ubiquitin mediated proteolysis",12.25933,51.91696,12.25202,7.06e-09,2.117093,5.91e-14,-2.21366,"NewGene_5848","T2 / T1",2.117093
+5,"maker-LG01-snap-gene-946.8","Ubiquitin mediated proteolysis",29.65188,81.63331,20.09136,6.59e-15,1.48485,1.64e-16,-2.15127,"LG01 / 946.8","T2 / T1",1.48485
+6,"maker-LG05-augustus-gene-1372.12","Ubiquitin mediated proteolysis",38.14839,82.62428,8.838019,6.17e-12,1.14164,2.99e-51,-3.35205,"LG05 / 1372.12","T2 / T1",1.14164
+7,"snap_masked-LG01-processed-gene-1786.16","Ubiquitin mediated proteolysis",4.671394,10.71011,4.200778,1.25e-09,1.221336,4.9e-08,-1.47453,"LG01 / 1786.16","T2 / T1",1.221336
+8,"snap_masked-LG03-processed-gene-155.6","Ubiquitin mediated proteolysis",185.2508,375.162,141.9134,1.73e-08,1.046148,1.11e-10,-1.53101,"LG03 / 155.6","T2 / T1",1.046148
+9,"NewGene_2916","Protein processing in endoplasmic reticulum",3.337416,52.59632,2.970704,1.56e-27,3.98038,4.64e-23,-4.23303,"NewGene_2916","T2 / T1",3.98038
+10,"NewGene_297","Protein processing in endoplasmic reticulum",352.2693,1067.567,359.2782,3.77e-63,1.626323,4.72e-12,-1.69953,"NewGene_297","T2 / T1",1.626323
+11,"NewGene_5535","Protein processing in endoplasmic reticulum",12.88159,309.8564,52.31252,5.64e-37,4.620333,0.001594,-2.73218,"NewGene_5535","T2 / T1",4.620333
+12,"augustus_masked-LG05-processed-gene-1369.0","Endocytosis",4.358277,84.62514,4.062983,6.96e-25,4.297718,7.43e-08,-4.50812,"LG05 / 1369.0","T2 / T1",4.297718
+13,"maker-LG01-snap-gene-1736.28","Endocytosis",562.8715,1742.47,741.9601,3.42e-22,1.656478,0.005475,-1.36168,"LG01 / 1736.28","T2 / T1",1.656478
+14,"maker-LG05-augustus-gene-1369.32","Endocytosis",343.4672,1079.799,247.6856,4.5e-58,1.680147,1.22e-20,-2.25255,"LG05 / 1369.32","T2 / T1",1.680147
+15,"maker-LG07-augustus-gene-1237.60","Endocytosis",53.3629,276.738,89.01974,3.82e-67,2.400737,1.71e-12,-1.76351,"LG07 / 1237.60","T2 / T1",2.400737
+16,"snap_masked-LG04-processed-gene-1211.0","Endocytosis",0.182998,5.376168,1.372995,8.11e-39,4.863112,0.003936,-2.09321,"LG04 / 1211.0","T2 / T1",4.863112
+17,"maker-LG06-augustus-gene-30.24","Sesquiterpenoid and triterpenoid biosynthesis",0.408898,1.003999,7.735517,3.91e-05,1.31224,7.76e-21,2.812607,"LG06 / 30.24","T5 / T2",2.812607
+18,"maker-LG06-snap-gene-32.13","Sesquiterpenoid and triterpenoid biosynthesis",0.995293,2.126934,19.80686,0.007789,1.123222,2.63e-38,3.07943,"LG06 / 32.13","T5 / T2",3.07943
+19,"maker-LG08-snap-gene-1093.3","Sesquiterpenoid and triterpenoid biosynthesis",0.652598,1.505193,21.84304,3e-06,1.23136,2.41e-53,3.728275,"LG08 / 1093.3","T5 / T2",3.728275
+20,"NewGene_5848","Ubiquitin mediated proteolysis",12.25933,51.91696,12.25202,7.06e-09,2.117093,5.91e-14,-2.21366,"NewGene_5848","T5 / T2",-2.21366
+21,"maker-LG01-snap-gene-946.8","Ubiquitin mediated proteolysis",29.65188,81.63331,20.09136,6.59e-15,1.48485,1.64e-16,-2.15127,"LG01 / 946.8","T5 / T2",-2.15127
+22,"maker-LG05-augustus-gene-1372.12","Ubiquitin mediated proteolysis",38.14839,82.62428,8.838019,6.17e-12,1.14164,2.99e-51,-3.35205,"LG05 / 1372.12","T5 / T2",-3.35205
+23,"snap_masked-LG01-processed-gene-1786.16","Ubiquitin mediated proteolysis",4.671394,10.71011,4.200778,1.25e-09,1.221336,4.9e-08,-1.47453,"LG01 / 1786.16","T5 / T2",-1.47453
+24,"snap_masked-LG03-processed-gene-155.6","Ubiquitin mediated proteolysis",185.2508,375.162,141.9134,1.73e-08,1.046148,1.11e-10,-1.53101,"LG03 / 155.6","T5 / T2",-1.53101
+25,"NewGene_2916","Protein processing in endoplasmic reticulum",3.337416,52.59632,2.970704,1.56e-27,3.98038,4.64e-23,-4.23303,"NewGene_2916","T5 / T2",-4.23303
+26,"NewGene_297","Protein processing in endoplasmic reticulum",352.2693,1067.567,359.2782,3.77e-63,1.626323,4.72e-12,-1.69953,"NewGene_297","T5 / T2",-1.69953
+27,"NewGene_5535","Protein processing in endoplasmic reticulum",12.88159,309.8564,52.31252,5.64e-37,4.620333,0.001594,-2.73218,"NewGene_5535","T5 / T2",-2.73218
+28,"augustus_masked-LG05-processed-gene-1369.0","Endocytosis",4.358277,84.62514,4.062983,6.96e-25,4.297718,7.43e-08,-4.50812,"LG05 / 1369.0","T5 / T2",-4.50812
+29,"maker-LG01-snap-gene-1736.28","Endocytosis",562.8715,1742.47,741.9601,3.42e-22,1.656478,0.005475,-1.36168,"LG01 / 1736.28","T5 / T2",-1.36168
+30,"maker-LG05-augustus-gene-1369.32","Endocytosis",343.4672,1079.799,247.6856,4.5e-58,1.680147,1.22e-20,-2.25255,"LG05 / 1369.32","T5 / T2",-2.25255
+31,"maker-LG07-augustus-gene-1237.60","Endocytosis",53.3629,276.738,89.01974,3.82e-67,2.400737,1.71e-12,-1.76351,"LG07 / 1237.60","T5 / T2",-1.76351
+32,"snap_masked-LG04-processed-gene-1211.0","Endocytosis",0.182998,5.376168,1.372995,8.11e-39,4.863112,0.003936,-2.09321,"LG04 / 1211.0","T5 / T2",-2.09321

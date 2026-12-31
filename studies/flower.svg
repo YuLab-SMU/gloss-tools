@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="691.20pt" height="453.60pt" viewBox="0 0 691.20 453.60">
+  <g class="svglite">
+    <defs>
+      <style type="text/css"><![CDATA[
+    .svglite line, .svglite polyline, .svglite polygon, .svglite path, .svglite rect, .svglite circle {
+      fill: none;
+      stroke: #000000;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-miterlimit: 10.00;
+    }
+    .svglite text {
+      white-space: pre;
+    }
+    .svglite g.glyphgroup path {
+      fill: inherit;
+      stroke: none;
+    }
+  ]]></style>
+    </defs>
+    <rect width="100%" height="100%" style="stroke: none; fill: #FFFFFF;" data-gloss-el="E0001"/>
+    <defs>
+      <clipPath id="cpMC4wMHw2OTEuMjB8MC4wMHw0NTMuNjA=">
+        <rect x="0.00" y="0.00" width="691.20" height="453.60"/>
+      </clipPath>
+    </defs>
+    <g clip-path="url(#cpMC4wMHw2OTEuMjB8MC4wMHw0NTMuNjA=)">
+</g>
+    <g clip-path="url(#cpMC4wMHw2OTEuMjB8MC4wMHw0NTMuNjA=)">
+      <g id="L001" data-gloss-leaf="L001" data-grob-name="GRID.rect.149">
+        <rect x="0.00" y="-0.00000000000011" width="691.20" height="453.60" style="stroke-width: 1.26; stroke: none; fill: #FFFFFF;" data-gloss-el="E0002"/>
+      </g>
+    </g>
+    <defs>
+      <clipPath id="cpOTAuOTB8Njc1LjI2fDExLjk2fDM3My43MA==">
+        <rect x="90.90" y="11.96" width="584.36" height="361.75"/>
+      </clipPath>
+    </defs>
+    <g clip-path="url(#cpOTAuOTB8Njc1LjI2fDExLjk2fDM3My43MA==)">
+</g>
+    <g clip-path="url(#cpOTAuOTB8Njc1LjI2fDExLjk2fDM3My43MA==)">
+      <g id="L002" data-gloss-leaf="L002" data-grob-name="panel.grid.major.x..polyline.118">
+        <polyline points="117.46,373.70 117.46,11.96 " style="stroke-width: 1.26; stroke: #E2E9EF; stroke-linecap: butt;" data-gloss-el="E0003"/>
+        <polyline points="170.59,373.70 170.59,11.96 " style="stroke-width: 1.26; stroke: #E2E9EF; stroke-linecap: butt;" data-gloss-el="E0004"/>
+        <polyline points="223.71,373.70 223.71,11.96 " style="stroke-width: 1.26; stroke: #E2E9EF; stroke-linecap: butt;" data-gloss-el="E0005"/>
+        <polyline points="276.83,373.70 276.83,11.96 " style="stroke-width: 1.26; stroke: #E2E9EF; stroke-linecap: butt;" data-gloss-el="E0006"/>
+        <polyline points="329.96,373.70 329.96,11.96 " style="stroke-width: 1.26; stroke: #E2E9EF; stroke-linecap: butt;" data-gloss-el="E0007"/>
+        <polyline points="383.08,373.70 383.08,11.96 " style="stroke-width: 1.26; stroke: #E2E9EF; stroke-linecap: butt;" data-gloss-el="E0008"/>
+        <polyline points="436.20,373.70 436.20,11.96 " style="stroke-width: 1.26; stroke: #E2E9EF; stroke-linecap: butt;" data-gloss-el="E0009"/>
+        <polyline points="489.33,373.70 489.33,11.96 " style="stroke-width: 1.26; stroke: #E2E9EF; stroke-linecap: butt;" data-gloss-el="E0010"/>
+        <polyline points="542.45,373.70 542.45,11.96 " style="stroke-width: 1.26; stroke: #E2E9EF; stroke-linecap: butt;" data-gloss-el="E0011"/>
+        <polyline points="595.57,373.70 595.57,11.96 " style="stroke-width: 1.26; stroke: #E2E9EF; stroke-linecap: butt;" data-gloss-el="E0012"/>
+        <polyline points="648.70,373.70 648.70,11.96 " style="stroke-width: 1.26; stroke: #E2E9EF; stroke-linecap: butt;" data-gloss-el="E0013"/>
+      </g>
+    </g>
+    <g clip-path="url(#cpOTAuOTB8Njc1LjI2fDExLjk2fDM3My43MA==)">
+      <g id="L003" data-gloss-leaf="L003" data-grob-name="GRID.segments.110">
+        <line x1="383.08" y1="373.70" x2="383.08" y2="11.96" style="stroke-width: 1.07; stroke: #6B7F94; stroke-linecap: butt;" data-gloss-el="E0014"/>
+      </g>
+    </g>
+    <g clip-path="url(#cpOTAuOTB8Njc1LjI2fDExLjk2fDM3My43MA==)">
+      <g id="L004" data-gloss-leaf="L004" data-grob-name="GRID.polyline.111">
+        <polyline points="611.39,270.98 143.59,270.98 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0015"/>
+        <polyline points="471.08,293.31 310.74,293.31 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0016"/>
+        <polyline points="461.96,114.67 268.80,114.67 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0017"/>
+        <polyline points="472.34,315.64 263.42,315.64 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0018"/>
+        <polyline points="443.73,137.00 205.01,137.00 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0019"/>
+        <polyline points="452.79,25.35 532.50,25.35 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0020"/>
+        <polyline points="442.75,47.68 546.67,47.68 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0021"/>
+        <polyline points="510.62,337.97 289.40,337.97 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0022"/>
+        <polyline points="448.49,70.01 581.14,70.01 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0023"/>
+        <polyline points="594.53,203.99 158.21,203.99 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0024"/>
+        <polyline points="469.48,226.32 292.79,226.32 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0025"/>
+        <polyline points="628.53,248.65 237.94,248.65 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0026"/>
+        <polyline points="495.55,92.34 265.48,92.34 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0027"/>
+        <polyline points="447.96,159.33 304.75,159.33 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0028"/>
+        <polyline points="438.66,181.66 301.75,181.66 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0029"/>
+        <polyline points="641.43,360.30 271.88,360.30 " style="stroke-width: 1.71; stroke: #B7C4D3; stroke-linecap: butt;" data-gloss-el="E0030"/>
+      </g>
+    </g>
+    <g clip-path="url(#cpOTAuOTB8Njc1LjI2fDExLjk2fDM3My43MA==)">
+      <g id="L005" data-gloss-leaf="L005" data-grob-name="geom_point.points.113">
+        <circle cx="452.79" cy="25.35" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0031"/>
+        <circle cx="442.75" cy="47.68" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0032"/>
+        <circle cx="448.49" cy="70.01" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0033"/>
+        <circle cx="495.55" cy="92.34" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0034"/>
+        <circle cx="461.96" cy="114.67" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0035"/>
+        <circle cx="443.73" cy="137.00" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0036"/>
+        <circle cx="447.96" cy="159.33" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0037"/>
+        <circle cx="438.66" cy="181.66" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0038"/>
+        <circle cx="594.53" cy="203.99" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0039"/>
+        <circle cx="469.48" cy="226.32" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0040"/>
+        <circle cx="628.53" cy="248.65" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0041"/>
+        <circle cx="611.39" cy="270.98" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0042"/>
+        <circle cx="471.08" cy="293.31" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0043"/>
+        <circle cx="472.34" cy="315.64" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0044"/>
+        <circle cx="510.62" cy="337.97" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0045"/>
+        <circle cx="641.43" cy="360.30" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0046"/>
+        <circle cx="532.50" cy="25.35" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0047"/>
+        <circle cx="546.67" cy="47.68" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0048"/>
+        <circle cx="581.14" cy="70.01" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0049"/>
+        <circle cx="265.48" cy="92.34" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0050"/>
+        <circle cx="268.80" cy="114.67" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0051"/>
+        <circle cx="205.01" cy="137.00" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0052"/>
+        <circle cx="304.75" cy="159.33" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0053"/>
+        <circle cx="301.75" cy="181.66" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0054"/>
+        <circle cx="158.21" cy="203.99" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0055"/>
+        <circle cx="292.79" cy="226.32" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0056"/>
+        <circle cx="237.94" cy="248.65" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0057"/>
+        <circle cx="143.59" cy="270.98" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0058"/>
+        <circle cx="310.74" cy="293.31" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0059"/>
+        <circle cx="263.42" cy="315.64" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0060"/>
+        <circle cx="289.40" cy="337.97" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0061"/>
+        <circle cx="271.88" cy="360.30" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0062"/>
+      </g>
+    </g>
+    <g clip-path="url(#cpMC4wMHw2OTEuMjB8MC4wMHw0NTMuNjA=)">
+</g>
+    <g clip-path="url(#cpMC4wMHw2OTEuMjB8MC4wMHw0NTMuNjA=)">
+      <g id="L006" data-gloss-leaf="L006" data-grob-name="GRID.text.127">
+        <text x="85.07" y="364.02" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="65.12px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0063">LG04 / 1211.0</text>
+        <text x="85.07" y="341.69" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="71.67px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0064">LG07 / 1237.60</text>
+        <text x="85.07" y="319.36" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="71.67px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0065">LG05 / 1369.32</text>
+        <text x="85.07" y="297.03" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="71.67px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0066">LG01 / 1736.28</text>
+        <text x="85.07" y="274.70" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="65.89px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0067">LG05 / 1369.0</text>
+        <text x="85.07" y="252.37" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="75.11px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0068">NewGene_5535</text>
+        <text x="85.07" y="230.04" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="69.33px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0069">NewGene_297</text>
+        <text x="85.07" y="207.71" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="75.11px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0070">NewGene_2916</text>
+        <text x="85.07" y="185.38" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="60.11px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0071">LG03 / 155.6</text>
+        <text x="85.07" y="163.05" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="71.67px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0072">LG01 / 1786.16</text>
+        <text x="85.07" y="140.72" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="71.67px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0073">LG05 / 1372.12</text>
+        <text x="85.07" y="118.39" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="60.11px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0074">LG01 / 946.8</text>
+        <text x="85.07" y="96.06" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="75.11px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0075">NewGene_5848</text>
+        <text x="85.07" y="73.73" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="65.89px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0076">LG08 / 1093.3</text>
+        <text x="85.07" y="51.40" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="60.11px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0077">LG06 / 32.13</text>
+        <text x="85.07" y="29.07" text-anchor="end" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="60.11px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0078">LG06 / 30.24</text>
+      </g>
+    </g>
+    <g clip-path="url(#cpMC4wMHw2OTEuMjB8MC4wMHw0NTMuNjA=)">
+      <g id="L007" data-gloss-leaf="L007" data-grob-name="GRID.text.124">
+        <text x="117.46" y="386.97" text-anchor="middle" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="9.23px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0079">-5</text>
+        <text x="170.59" y="386.97" text-anchor="middle" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="9.23px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0080">-4</text>
+        <text x="223.71" y="386.97" text-anchor="middle" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="9.23px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0081">-3</text>
+        <text x="276.83" y="386.97" text-anchor="middle" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="9.23px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0082">-2</text>
+        <text x="329.96" y="386.97" text-anchor="middle" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="9.23px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0083">-1</text>
+        <text x="383.08" y="386.97" text-anchor="middle" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="5.78px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0084">0</text>
+        <text x="436.20" y="386.97" text-anchor="middle" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="5.78px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0085">1</text>
+        <text x="489.33" y="386.97" text-anchor="middle" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="5.78px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0086">2</text>
+        <text x="542.45" y="386.97" text-anchor="middle" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="5.78px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0087">3</text>
+        <text x="595.57" y="386.97" text-anchor="middle" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="5.78px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0088">4</text>
+        <text x="648.70" y="386.97" text-anchor="middle" style="font-size: 10.40px;fill: #445971; font-family: &quot;Arial&quot;;" textLength="5.78px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0089">5</text>
+      </g>
+    </g>
+    <g clip-path="url(#cpMC4wMHw2OTEuMjB8MC4wMHw0NTMuNjA=)">
+      <g id="L008" data-gloss-leaf="L008" data-grob-name="GRID.text.130">
+        <text x="383.08" y="401.70" text-anchor="middle" style="font-size: 13.00px;fill: #1E3452; font-family: &quot;Arial&quot;;" textLength="95.45px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0090">log2 fold change</text>
+      </g>
+    </g>
+    <g clip-path="url(#cpMC4wMHw2OTEuMjB8MC4wMHw0NTMuNjA=)">
+      <g id="L009" data-gloss-leaf="L009" data-grob-name="GRID.points.142">
+        <circle cx="331.99" cy="432.51" r="4.37" style="stroke-width: 0.84; stroke: #007F82; fill: #007F82;" data-gloss-el="E0091"/>
+      </g>
+    </g>
+    <g clip-path="url(#cpMC4wMHw2OTEuMjB8MC4wMHw0NTMuNjA=)">
+      <g id="L010" data-gloss-leaf="L010" data-grob-name="GRID.points.144">
+        <circle cx="394.96" cy="432.51" r="4.37" style="stroke-width: 0.84; stroke: #DA4F32; fill: #DA4F32;" data-gloss-el="E0092"/>
+      </g>
+    </g>
+    <g clip-path="url(#cpMC4wMHw2OTEuMjB8MC4wMHw0NTMuNjA=)">
+      <g id="L011" data-gloss-leaf="L011" data-grob-name="GRID.text.136">
+        <text x="347.11" y="436.23" style="font-size: 10.40px; font-family: &quot;Arial&quot;;" textLength="32.73px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0093">T2 / T1</text>
+      </g>
+    </g>
+    <g clip-path="url(#cpMC4wMHw2OTEuMjB8MC4wMHw0NTMuNjA=)">
+      <g id="L012" data-gloss-leaf="L012" data-grob-name="GRID.text.139">
+        <text x="410.07" y="436.23" style="font-size: 10.40px; font-family: &quot;Arial&quot;;" textLength="32.73px" lengthAdjust="spacingAndGlyphs" data-gloss-el="E0094">T5 / T2</text>
+      </g>
+    </g>
+  </g>
+</svg>

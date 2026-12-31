@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-lang="zh" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>clusterProfiler · 研究案例 · gloss-tools</title>
+  <meta name="description" content="用交互图追溯 clusterProfiler 的 GO 富集结果、百香果花柱转录组和杨树干旱研究中的论文表格。">
+  <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./assets/style.css">
+  <link rel="stylesheet" href="./assets/studies.css">
+  <script defer src="./assets/studies.js"></script>
+</head>
+<body data-page="studies">
+  <header class="navbar"><script src="./assets/portal.js"></script></header>
+  <main class="container">
+    <nav class="studies" aria-label="研究案例 / Case studies">
+      <a href="#dose"><b>01</b><span class="i18n-zh">GO 富集</span><span class="i18n-en">GO terms</span></a>
+      <a href="#flower"><b>02</b><span class="i18n-zh">百香果花柱</span><span class="i18n-en">Passion fruit</span></a>
+      <a href="#poplar"><b>03</b><span class="i18n-zh">杨树与干旱</span><span class="i18n-en">Poplar</span></a>
+    </nav>
+    <p id="status" role="status"></p>
+    <article hidden>
+      <div class="kicker" id="origin"></div>
+      <h1 id="question"></h1>
+      <p id="lead"></p>
+      <div class="reader">
+        <figure>
+          <div id="viewport">
+            <div class="paper">
+              <img id="chart" alt="">
+              <svg id="overlay" aria-hidden="true"></svg>
+            </div>
+          </div>
+          <button id="zoom" aria-controls="viewport" aria-pressed="false"></button>
+          <figcaption id="hint"></figcaption>
+        </figure>
+        <aside aria-label="数据核对 / Inspect values">
+          <div class="picker">
+            <button id="prev" aria-label="上一项 / Previous">←</button>
+            <select id="entry" aria-label="选择条目 / Choose a record"></select>
+            <button id="next" aria-label="下一项 / Next">→</button>
+          </div>
+          <section aria-live="polite" aria-atomic="true" id="readout"></section>
+          <button class="compare" id="compare"></button>
+        </aside>
+      </div>
+      <div class="toolbar">
+        <a class="btn accent" id="canvas" target="_blank" rel="noopener">
+          <span class="i18n-zh">在 Gloss 画布中打开 ↗</span><span class="i18n-en">Open in Gloss Canvas ↗</span>
+        </a>
+        <a class="btn" id="review" download>
+          <span class="i18n-zh">下载离线对照表</span><span class="i18n-en">Offline comparison</span>
+        </a>
+        <a id="csv" download><span class="i18n-zh">绘图数据 CSV ↓</span><span class="i18n-en">Plot data CSV ↓</span></a>
+        <a id="svg" download><span class="i18n-zh">矢量图 SVG ↓</span><span class="i18n-en">Figure SVG ↓</span></a>
+      </div>
+      <footer>
+        <h2><span class="i18n-zh">如何读这张图</span><span class="i18n-en">Reading the figure</span></h2>
+        <p id="finding"></p>
+        <p id="limits"></p>
+        <div class="sources">
+          <a id="source" target="_blank" rel="noopener"></a>
+          <a id="doi" target="_blank" rel="noopener">DOI ↗</a>
+          <a id="license" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
+          <a href="https://github.com/YuLab-SMU/gloss-tools/tree/main/showcase/clusterprofiler" target="_blank" rel="noopener">
+            <span class="i18n-zh">复现步骤与校验记录 ↗</span><span class="i18n-en">Reproduce &amp; verify ↗</span>
+          </a>
+        </div>
+      </footer>
+    </article>
+  </main>
+</body>
+</html>

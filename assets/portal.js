@@ -13,6 +13,7 @@
   }
 
   const links = [
+    ["studies", "./studies.html", "研究案例", "Case studies"],
     ["examples", "./examples.html", "交互示例", "Examples"],
     ["setup", "./setup.html", "Agent 接入", "Agent setup"],
     ["reference", "./reference.html", "技术参考", "Technical reference"],
