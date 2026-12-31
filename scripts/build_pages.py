@@ -1155,7 +1155,10 @@ def build_pages(
 
     # Publish only the approved offline projection, never its backing project.
     sys.path.insert(0, str(REPO_ROOT / "showcase"))
+    from clusterprofiler.publish import publish as publish_studies
     from run_research_unit import build as build_review
+
+    studies = publish_studies(out_dir / "studies")
     with TemporaryDirectory() as tmp:
         project = Path(tmp) / "stores"
         receipt = build_review(project)
@@ -1204,6 +1207,7 @@ def build_pages(
         "ok": True,
         "out_dir": str(out_dir),
         "docs_compiled": len(doc_index),
+        "studies": studies,
         "demos_exported": sum(1 for d in demos_meta if d.get("url")),
         "canvas_bytes": eco["canvas_bytes"],
         "mcp_tools": eco["tools_count"],
